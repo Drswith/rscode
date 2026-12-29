@@ -8,7 +8,14 @@ const tab = (name) => click(panel + ' .action-item', name);
 const files = side + ' .monaco-list-row';
 const changed = click(files, 'lib.rs');
 const pref = '.settings-editor,[role=dialog],.modal-editor-part,.keybindings-editor';
+export const listScenes = {
+  stateExplorerRows: [side],
+  stateChangesRows: [side, 'Control+Shift+g'],
+  stateSearchRows: [side, 'Meta+Shift+f', { text: 'ROWMARK' }, 'Enter'],
+  stateQuickRows: ['.quick-input-widget', 'Meta+p', { text: 'probe-row-' }],
+};
 export const scenes = {
+  ...listScenes,
   graphActions: [side + ' .monaco-list-row:has(.history-item-current)', 'Control+Shift+g'],
   terminalToolbar: [panel + ' .monaco-dropdown-with-primary', term],
   statusWithPanel: ['.part.statusbar', term],
@@ -115,4 +122,44 @@ export function leftPolicy(t) {
   )
     return 'popup';
   return null;
+}
+
+export const navigation = ['activitySwitch', 'panelSwitch', 'fileOpen', 'layoutButtons'];
+export function navigationPath(scene, targets) {
+  const paths = [];
+  const seen = new Set();
+  const add = (t, p) => {
+    if (!seen.has(p.join())) {
+      paths.push({ t, p });
+      seen.add(p.join());
+    }
+  };
+  for (const t of targets) {
+    if (scene === 'fileOpen' && t.role === 'treeitem' && /\.(rs|ts|md)$/.test(t.name)) {
+      // A preview starts at a fresh tab on the next file. Exercise the icon
+      // side before the text to avoid treating an already-open preview as new.
+      const row = targets.find((v) => v.kind.includes('monaco-icon-label') && v.rect[1] === t.rect[1]);
+      if (row?.iconWidth) add(t, [row.rect[0] + Math.floor(row.iconWidth / 2), t.point[1]]);
+      add(t, t.point);
+    } else if (
+      scene === 'layoutButtons' &&
+      /^Toggle (Primary Side Bar|Secondary Side Bar|Panel)/i.test(t.name)
+    ) {
+      add(t, t.point);
+    } else if (t.role === 'tab' && ['activitySwitch', 'panelSwitch'].includes(scene)) add(t, t.point);
+  }
+  return paths;
+}
+
+export function navigationPoints(scene, t, p) {
+  if (scene === 'fileOpen' || t.name === 'Ports') return [p];
+  const [x,,w] = t.rect;
+  if (scene === 'panelSwitch') {
+    // The neighbouring tab can still receive clicks inside this tab's padding.
+    const label = t.runs.find((r) => r.axis === 'x' && r.inside && r.hit === 'action-label');
+    if (!label || label.from <= x) throw new Error('missing panel label: ' + t.name);
+    const inset = Array.from({ length: label.from - x }, (_, i) => [x + i, p[1]]);
+    return [...inset, [x + w - 4, p[1]], p];
+  }
+  return [[x + 3, p[1]], [x + w - 4, p[1]], p];
 }

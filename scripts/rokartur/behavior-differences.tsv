@@ -1,0 +1,1122 @@
+# id	test	expected panic message after the id
+RK-001	clicking_the_open_menubar_title_closes_it	menu still open after second click: Some(3)
+RK-004	opening_a_result_selects_the_match_in_the_editor	expected selection (6, 10), got (6, 6)
+RK-005	the_quick_input_stays_open_while_the_window_is_inactive	picker closed with focused=false
+RK-006	search_finds_the_text_of_an_unsaved_editor_instead_of_the_file	expected one dirty-buffer result, got 0
+RK-008	cursor_line_end	cursorLineEnd expected (13, 13), got (0, 0)
+RK-009	cursor_line_start_select	cursorLineStartSelect expected (13, 0), got (13, 13)
+RK-010	cursor_line_start	cursorLineStart expected (0, 0), got (13, 0)
+RK-011	cursor_line_end_select	cursorLineEndSelect expected (0, 13), got (0, 0)
+RK-012	a_single_chord_keybinding_with_an_empty_command_unbinds_it_cmd	cmd-k expected (false, false), got (true, false), waiting=false
+RK-013	a_multi_chord_keybinding_with_an_empty_command_is_not_a_command_cmd	cmd-i expected (false, false), got (true, false), waiting=false
+RK-014	issue_16498_chord_mode_is_quit_for_invalid_chords_cmd	backspace expected (true, false), got (false, false), waiting=false
+RK-015	a_single_chord_keybinding_with_an_empty_command_unbinds_it_ctrl	ctrl-k expected (false, false), got (true, false), waiting=false
+RK-016	a_multi_chord_keybinding_with_an_empty_command_is_not_a_command_ctrl	ctrl-i expected (false, false), got (true, false), waiting=false
+RK-017	issue_16498_chord_mode_is_quit_for_invalid_chords_ctrl	backspace expected (true, false), got (false, false), waiting=false
+RK-025	a_press_below_the_last_line_puts_the_cursor_at_its_end	below last line expected (23, 23), got (14, 14)
+RK-026	four_clicks_select_everything	fourth click expected (0, 23), got (0, 11)
+RK-027	keybindings_are_not_dispatched_while_an_ime_composition_is_in_progress	Cmd+K toggled the sidebar during IME composition
+RK-028	go_to_line_previews_the_line_before_enter	Ctrl+G did not reveal line 150 while typing
+RK-029	a_duplicate_name_keeps_the_new_file_editor_open	duplicate name dismissed the new file editor
+RK-406	a_keyboard_focused_action_shows_its_hover	activity item displayed a hover on keyboard focus
+RK-404	a_requested_above_side_is_re_evaluated_for_each_height	expected Top Bottom Top, got [Top, Top, Top]
+RK-405	a_tall_side_hover_stays_inside_the_window	expected top 2 and pointer 26, got (4.0, 26.0)
+RK-401	hovers_sit_where_the_reference_puts_them	hover origins (expected, actual, side) [((47.0, 87.5), (47.0, 88.0), Right), ((47.0, 700.5), (47.0, 701.0), Right), ((859.0, 32.5), (859.0, 33.0), Bottom), ((405.49, 32.5), (406.0, 33.0), Bottom), ((838.0, 32.5), (838.0, 33.0), Bottom), ((903.0, 32.5), (903.0, 33.0), Bottom), ((809.0, 32.5), (809.0, 33.0), Bottom)]
+RK-403	the_pointer_is_centered_vertically_for_odd_heights	expected vertical offsets [20, 20.5], got [22.0, 22.0]
+RK-402	the_requested_side_is_re_evaluated_for_each_hover_width	widths 102, 302, 1026 produced [[(777.0, Right), (721.0, Right), (0.0, Right)], [(145.0, Left), (0.0, Left), (0.0, Left)]]
+RK-201	switching_the_color_theme_moves_nothing	Outline moved by -2px horizontally after switching to Light Modern
+RK-202	the_picker_focuses_the_current_theme_before_preview	expected dark-2026 on opening theme picker, got light-modern
+RK-203	the_file_icon_theme_picker_previews_writes_and_restores	workbench.action.selectIconTheme did not open a picker
+RK-204	the_product_icon_theme_picker_writes_the_accepted_theme	workbench.action.selectProductIconTheme did not open a picker
+RK-205	the_command_palette_takes_focus_from_the_view_so_move_focused_view_is_not_listed	Move Focused View remained in the command palette
+RK-206	a_header_held_over_an_activity_item_opens_it_after_800ms	expected SourceControl at 800ms, got Explorer
+RK-207	outline_header_dragged_onto_the_source_control_item_gets_a_new_container_before_it	expected Outline before SourceControl, got Some(Search)
+RK-208	a_drop_takes_the_side_the_insert_line_shows	unexpected order after midpoint drag: [Explorer, Search, SourceControl]
+RK-209	a_drop_before_the_first_activity_item_goes_first	expected SourceControl first after drag, got Explorer
+RK-210	a_drag_over_the_panel_title_past_its_tabs_shows_no_line	Search stayed in PrimarySideBar after dropping on panel title
+RK-211	a_deactivated_window_hides_the_cursors_and_stops_the_blink	inactive editor still draws the caret
+RK-212	a_key_that_renames_an_untitled_editor_draws_the_title_bar	newUntitledFile did not create an editor
+RK-213	move_view_lists_only_the_visible_views	Move View did not open a picker
+RK-301	a_physical_mouse_wheel_scrolls_the_terminal_smoothly_with_smooth_scrolling	expected intermediate row at 40ms, got 3 of 3
+RK-302	a_second_physical_notch_mid_animation_restarts_from_the_current_position	reverse notch jumped from row 3 to 0
+RK-303	a_late_notch_extends_the_terminal_scroll_past_the_first_deadline	expected increasing rows at 112/128/240ms, got 3/6/6
+RK-304	an_outward_trackpad_delta_keeps_the_pending_wheel_animation_at_the_boundary	boundary update moved before first frame, reached bottom=true
+RK-305	immediate_scroll_and_input_supersede_the_first_smooth_scrolling_frame	scrollToTop left viewport at row 3
+RK-306	dragging_the_tabs_sash_resizes_the_list_and_stores_its_width	expected 220px after sash drag, got 120px
+RK-307	the_tabs_sash_is_at_the_right_of_a_list_at_the_left	expected left list width 160px, got 120px
+RK-308	a_double_click_on_the_tabs_sash_fits_the_labels_then_collapses_the_list	double click did not fit title, width 120px
+RK-309	each_panel_orientation_keeps_its_own_tabs_width	expected a 46px vertical list, got 120px
+RK-310	dragging_a_terminal_tab_over_an_editor_group_moves_it_into_the_group	expected second panel group only, got 2 groups
+RK-311	dragging_the_single_terminal_tab_over_an_editor_group_moves_it_into_the_group	single terminal stayed in 1 panel groups
+RK-312	in_tab_focus_mode_tab_leaves_the_terminal	Tab retained terminal focus with Tab Focus Mode requested
+RK-314	terminals_move_between_the_editor_area_and_the_panel	createTerminalEditorSameGroup created no terminal
+RK-101	the_tab_bar_menu_checks_the_current_mode	expected default tab mode checks, got None
+RK-102	blank_tab_bar_menu_order	tab bar menu was ["Open File...", "---", "Split Up", "Split Down", "Split Left", "Split Right", "---", "Configure Tabs"]
+RK-103	empty_group_context_menu_order	empty group menu was []
+RK-104	double_clicking_the_blank_rail_appends_an_untitled_editor	expected appended pinned Untitled-1, got ["a.txt", "b.txt"] active Some(("a.txt", false))
+RK-105	editor_context_command_anchors_below_caret	expected context menu at caret, got None
+RK-106	editing_a_split_shifts_the_left_cursor	expected shifted cursor at 9, got (3, 3)
+RK-107	disabling_preview_pins_the_existing_preview_too	expected three pinned tabs then a preview, got [true, false, false]
+RK-108	enabling_a_positive_limit_trims_to_the_active_editor	expected only b.txt after enabling editor limit, got ["a.txt", "b.txt"]
+RK-109	reopen_closed_editor_brings_back_the_last_closed_file	expected reopened b.txt, got ["a.txt"]
+RK-110	close_group_merges_its_editors_into_the_most_recent_group	expected merged tabs in first group, got ([["a.txt"], ["b.txt"]], 1)
+RK-111	editor_layouts_add_and_merge_groups	expected four groups, got 1
+RK-112	new_group_right_activates_empty_group	expected new group at 1, got ([["a.txt"]], 0)
+RK-113	new_group_left_activates_empty_group	expected new group at 0, got ([["a.txt"]], 0)
+RK-114	new_group_below_activates_empty_group	expected new group at 1, got ([["a.txt"]], 0)
+RK-115	new_group_above_activates_empty_group	expected new group at 0, got ([["a.txt"]], 0)
+RK-117	pin_chord_moves_the_active_editor_first	expected pinned c.txt first, got ["a.txt", "b.txt", "c.txt"]
+RK-118	title_more_menu_order	title menu was ["Show Opened Editors >", "---", "Close All", "Close Saved", "---", "Enable Preview Editors", "---", "(Lock Group)", "---", "Configure Editors"]
+RK-119	a_locked_group_opens_a_different_file_in_the_unlocked_group	expected a.txt in first group, got ([["a.txt", "b.txt"], ["b.txt", "a.txt"]], 1)
+RK-120	previous_recent_editor_crosses_group_boundaries	expected previous b.txt, got Some("c.txt")
+RK-122	tab_drag_to_editor_edge_splits_to_the_right	expected right edge split, got ([["a.txt", "b.txt"]], 0)
+RK-124	group_local_limit_preserves_each_groups_most_recent_file	expected most recent editor in each group, got ([["a.txt", "b.txt"], ["a.txt", "b.txt"]], 0)
+RK-125	editor_context_command_shows_editor_menu_actions	editor context menu was []
+RK-501	drag_text_to_second_line	expected moved text, got "abcDEFghi\n123456"
+RK-502	drag_text_selects_the_moved_range	expected moved range 10..13, got (4, 13)
+RK-503	drag_text_in_the_active_split	expected moved text in split, got "abcDEFghi\n123456"
+RK-504	drag_text_in_the_split_selects_the_moved_range	expected split moved range 10..13, got (4, 13)
+RK-505	click_before_zero_width_non_joiner	expected x before ZWNJ, got "مxی\u{200c}روم\n"
+RK-507	thai_clicks_land_on_cluster_boundaries	Thai click stops inside clusters [1, 2, 4, 5, 7, 9, 10]
+RK-508	find_off_waits_to_search_until_enter	expected old match 8..11 and caret 8, got ([16..19], (16, 19))
+RK-509	find_typing_keeps_cursor_when_configured	expected one match and unchanged caret, got (1, 19)
+RK-510	left_editor_does_not_inherit_right_find_widget	right find widget stayed open in left editor
+RK-511	multiline_find_input_accepts_ctrl_enter	expected multiline query and two matches, got ("abcd", 0)
+RK-513	typing_on_the_modified_side_recomputes_changes	expected xTWO in modified document, got "one\nTWO\nthree\ninserted\nfour"
+RK-515	inline_find_widget_reserves_space_above_the_document	expected inline find widget and top space, got (true, false)
+RK-517	hide_unchanged_settings_collapse_the_regions_around_the_change	expected two collapsed regions of 46 and 47 lines, got []
+RK-518	find_uses_original_side_word_after_click	expected original side word two, got (true, "one")
+RK-519	original_side_typing_preserves_both_documents	expected read-only original focus, got focused=false and modified="one\nTWO\nthree\ninserted\nfour"
+RK-520	diff_switch_side_translates_the_cursor	expected original and translated caret, got (false, (25, 25))
+RK-523	upper_half_of_a_diff_fill_uses_the_previous_line	expected original cursor after three, got (false, 0)
+RK-524	lower_half_of_a_diff_fill_uses_the_following_line	expected original cursor before four, got (false, 0)
+RK-525	compare_commands_navigate_the_modified_cursor	expected modified cursor lines 1,3,1, got [0, 0, 0]
+RK-526	clicking_the_diff_overview_track_scrolls_the_editor	diff overview press did not move the viewport
+RK-527	repeated_tabs_describe_their_folders	expected tab descriptions ["demo", "lib"], got []
+RK-528	tab_descriptions_keep_the_distinct_middle_of_the_path	expected tab descriptions ["…/one/…", "…/two/…"], got []
+RK-529	tab_descriptions_mark_the_root_with_a_dot	expected tab descriptions ["./", "demo"], got []
+RK-530	short_tab_labels_show_a_description_for_every_file	expected tab descriptions ["demo", "lib", "src"], got []
+RK-531	wrap_tabs_grows_the_tab_strip	expected multiple tab rows, got 1
+RK-532	active_last_tab_is_visible_in_a_long_strip	active tab 29 outside tab strip
+RK-533	hidden_tabs_move_editor_actions_to_title_bar	editor actions missing from the title bar with hidden tabs
+RK-534	zen_mode_hides_the_single_title_when_configured	single editor title stayed visible in zen mode
+RK-535	long_preview_label_fits_inside_the_maximum_tab	long preview label wider than the 400px tab cap
+RK-536	oversized_fit_tabs_wrap_onto_separate_rows	oversized tabs did not wrap into three visible rows
+RK-539	small_editor_line_height_has_an_eight_pixel_floor	expected 8px minimum, got 6
+RK-540	editor_line_height_uses_the_platform_auto_ratio	automatic line height differs from the platform default, got 20
+RK-541	editor_font_size_and_language_height_are_applied	expected 13.5px text and 24px height, matching metrics (false, false)
+RK-544	diff_starts_inline_when_requested	newly opened comparison is side by side
+RK-701	timeline_renders_embedded_github_icon	GitHub glyph missing from Timeline commit row
+RK-702	explorer_middle_button_pins_and_retains_focus	middle click did not pin a.txt in Explorer
+RK-703	explorer_repeated_create_uses_selected_folder	repeated New File expected sub, got Some("")
+RK-704	explorer_single_click_obeys_double_click_settings	single click opened a.txt with doubleClick configured
+RK-705	explorer_arrows_follow_tree_topology	Down expected sub expanded=false, focused=None
+RK-707	explorer_indent_uses_clamped_pixel_setting	tree indentation expected 8,8,12,40,0, got [8.0, 8.0, 8.0, 8.0, 8.0]
+RK-710	explorer_collapse_folders_hides_descendants	Collapse Folders left b.txt visible
+RK-711	search_only_open_editors_in_other_group	onlyOpenEditors expected (1, 2), got (2, 4)
+RK-712	search_typing_rejects_invalid_regex	beta( missing regex validation prefix, regex enabled=false
+RK-713	search_ctrl_enter_opens_side_group	Ctrl+Enter expected second active group, group count=1
+RK-714	search_keyboard_replace_preview_leaves_disk_unchanged	Enter on alpha with replacement omega did not show a diff
+RK-716	search_query_ctrl_delete_and_backspace_cut_words	Ctrl+Delete expected one three, got "oe two three"
+RK-717	search_seed_nearest_word_depends_on_editor_focus	nearest word expected alpha, got ""
+RK-718	explorer_open_with_names_resource_in_picker	Open With picker missing resource-specific placeholder for a.txt
+RK-720	timeline_first_toolbar_click_pins_active_resource	first Timeline action did not pin a.txt when switching editors
+RK-721	search_middle_click_collapses_and_pins_match	middle click did not collapse the search file
+RK-722	search_history_keys_walk_prior_queries	history Up expected "alpha", got "beta"
+RK-723	search_open_results_serializes_relative_path	Open Results in Editor did not open Search: alphabet
+RK-724	search_new_editor_from_command_palette	palette New Search Editor did not open Search
+RK-726	explorer_custom_dialog_warns_on_permanent_delete	deleteFile missing custom permanent delete warning for a.txt
+RK-727	explorer_alt_enter_invokes_permanent_delete	Shift+Enter dismissed the macOS Explorer menu
+RK-728	explorer_root_drag_orders_by_drop_position	dropping Third below the rows yielded ["one", "Third", "two"]
+RK-729	explorer_dirty_in_other_group_warns_before_delete	deleteFile did not warn of unsaved changes in another group
+RK-730	explorer_page_down_targets_last_whole_row	PageDown did not focus the last full Explorer row, index=None
+RK-731	explorer_first_layout_reveals_nested_file	f100.txt not centered below the sticky folder after first layout
+RK-732	explorer_reveal_modified_diff_side	Show Active File did not focus the diff modified side sub/b.txt
+RK-733	search_missing_saved_query_opens_error_editor	missing saved.code-search did not open a placeholder tab
+RK-735	search_copy_path_preserves_home_boundary	Copy Path did not abbreviate the HOME child to ~/a.txt
+RK-601	scm_repositories_sort_by_name	scm.repositories.sortOrder=name still places zeta above alpha
+RK-602	a_root_scm_input_has_symmetric_insets	expected 12px SCM input margins on both sides of the pane, measured (13.0, 14.0)
+RK-603	the_scm_input_takes_line_breaks_and_grows_with_its_lines	Enter and Shift+Enter should insert two SCM line breaks, got "subjectbody"
+RK-604	the_scm_input_keeps_its_first_line_at_the_top_in_its_font_size	scm.inputMinLineCount=3 at font size 13 should span 66px, measured 26px
+RK-605	the_scm_input_wraps_long_lines_and_grows_with_their_rows	[scminput] editor.wordWrap=off leaves a 200-character subject wrapped
+RK-606	scm_repositories_pane_virtualizes_offscreen_rows	the offscreen 60th repository still has a rendered label
+RK-607	the_scm_input_scrolls_with_the_wheel	12 SCM lines should scroll within a ten-line 206px field, measured 134px
+RK-608	the_repositories_selection_is_what_changes_shows	selecting alpha in Providers leaves zeta files visible in Changes
+RK-609	the_repositories_tree_takes_shift_clicks_and_keys	Down then Enter in Providers does not move the selected repository from alpha to beta
+RK-610	the_horizontal_activity_bar_shows_scm_count_and_progress	horizontal Activity Bar omits the count of 24 while Explorer is active
+RK-611	focus_next_input_and_resource_group_cycle	focusNextInput should cycle alpha, beta, alpha, observed [Some(RootId(0)), Some(RootId(0)), Some(RootId(0))]
+RK-614	a_subject_draws_its_icons	Graph does not render the github Codicon in the commit subject
+RK-615	a_changes_row_opens_on_double_click_in_double_click_open_mode	single click opens a Git diff even with workbench.list.openMode=doubleClick
+RK-616	a_merged_changes_view_shows_the_views_submenu_in_its_more_actions	Changes alone omits the Views submenu before View & Sort
+RK-617	a_changes_row_draws_its_count_and_hovers_its_path	resource tooltip should include the status after the path, got "a.ts"
+RK-618	the_tree_puts_folders_first_and_compresses_single_folders	SCM tree does not place folders and compressed src/deep before root files
+RK-619	the_list_sorts_by_path_then_by_name	SCM path order should place b.txt before a/c.txt, got ["c.txt", "b.txt", "a.txt"]
+RK-620	scm_tree_indentation_aligns_folder_and_file_icons_and_respects_tree_indent	workbench.tree.indent=16 gives 8px between SCM file label levels
+RK-621	the_more_actions_menu_shows_view_and_sort	View & Sort lists all five actions but leaves the default Sort Changes by Path unchecked
+RK-622	a_title_action_is_hidden_into_more_actions_and_reset	hiding Refresh removes its toolbar icon without adding it to More Actions
+RK-623	another_repositorys_scm_input_scrolls_with_the_wheel	wheel over the second repository six-line input moves the outer list before the last three lines
+RK-624	revealing_an_scm_resource_in_many_repositories_keeps_virtualization	the final resource of 24 repositories with 50 files each already has an offscreen label before reveal
+RK-805	files_revert_reloads_without_writing_and_is_undoable	revert did not reload clean disk contents, got ("xone\ntwo", true)
+RK-807	files_conflict_diff_original_is_the_disk_version	conflict diff original expected changed elsewhere, got "xone"
+RK-810	files_save_readonly_offers_three_actions	read-only Save did not offer the expected Overwrite warning
+RK-811	files_new_untitled_first_line_names	two New Untitled File commands did not create Untitled-1 and Untitled-2
+RK-812	files_untitled_new_edit_revert_disposes_models	both new untitled editors must exist before the dirty and revert sequence
+RK-814	files_associations_apply_to_unpicked_language	files.associations expected Markdown for open a.foo, got PlainText
+RK-815	files_associations_apply_in_inactive_group	inactive a.foo expected Markdown after association change, got PlainText
+RK-819	files_open_folder_with_workspace_document_as_file	folder and workspace document did not open w.code-workspace as a file
+RK-822	files_revert_and_close_keeps_other_dirty_editor	Revert and Close did not discard the active second editor
+RK-1001	settings_suggestion_replaces_the_trigger	expected second feature suggestion, got "font @"
+RK-1002	terminal_settings_command_opens_filtered_settings	expected terminal settings UI, got (false, "")
+RK-1004	enter_after_cmd_down_opens_the_recorder	Enter did not open Define Keybinding
+RK-1007	reopening_shortcuts_clears_the_previous_search	shortcut search persisted as "copy"
+RK-1008	exact_command_filter_selects_the_first_row	expected selected first command, got (None, 0, false)
+RK-1010	shortcut_modal_blocks_the_palette_key	command palette shortcut escaped the modal
+RK-1013	shortcut_table_type_navigation_follows_the_prefix	expected table type navigation, search became "to"
+RK-1014	shortcuts_search_for_cmd_f19_excludes_ctrl	expected only test.meta, got []
+RK-1015	typing_font_family_writes_the_selected_setting	editor.fontFamily has no editable input
+RK-1016	fractional_tab_size_reports_the_integer_error	invalid integer message "Enter a valid integer"
+RK-1017	zero_tab_size_reports_the_minimum	minimum value message "Value must be >= 1"
+RK-1020	default_keybindings_command_opens_the_default_bindings	expected Default Keybindings, got None
+RK-1021	workspace_json_without_folder_reports_the_prerequisite	missing workspace notification, got []
+RK-1022	switching_to_json_reveals_the_filtered_key	expected the editor.fontSize line, got "{\n"
+RK-1023	shortcut_table_navigation_updates_the_selected_row	expected selected row one, got (0, false)
+RK-1024	resize_column_opens_the_percentage_prompt	missing When column percentage prompt
+RK-1027	stable_excludes_preview	Stable filter result None
+RK-1028	experimental_excludes_stable	Experimental filter result None
+RK-1029	settings_filter_menu_checks_the_query	checked settings filters []
+RK-1031	copy_json_nested_setting	copied exclusion object Some("\"files.exclude\": {\"**/.git\":true}")
+RK-1032	colon_suggestion_consumes_escape_before_closing_settings	Escape after colon left modal=false and query="font @feature:chat @:"
+RK-1033	settings_contents_rail_drag_resizes_the_list	expected 60px settings list shift, got 0
+RK-1034	theme_picker_explains_automatic_scheme_detection	theme picker placeholder Some("Select Color Theme (Up/Down preview, Enter save)")
+RK-1035	theme_picker_includes_all_bundled_colors_in_order	bundled theme order ["Dark Modern", "Light Modern", "Dark 2026", "Light 2026", "Dark+", "Light+"]
+RK-1036	theme_preview_waits_two_hundred_ms	active theme at 199ms was light-2026
+RK-1037	next_theme_is_abyss_at_two_hundred_ms	active theme at 200ms was light-2026
+RK-1038	accepting_quiet_light_writes_only_its_setting	accepting quiet left theme and picker ("light-modern", true)
+RK-1039	accepting_default_theme_removes_the_override	default theme wrote {"workbench.colorTheme":"dark-2026"}
+RK-1040	translated_settings_filter_is_checked	first localized filter was Some(("Modified", false))
+RK-1042	removing_a_binding_from_dirty_json_reports_the_error	dirty keybinding errors []
+RK-1043	recorded_chord_appears_in_shortcuts_table	saved binding missing from the shortcut table
+RK-1046	layout_settings_without_named_layout_explain_the_requirement	named layout prerequisite []
+RK-1200	output_draws_its_sgr_styles_with_the_themes_ansi_colors	Debug Console does not strip the bold red SGR codes from the rendered output
+RK-1201	the_filter_keeps_include_matches_drops_exclude_matches_and_always_shows_evaluations	Debug Console inclusion, exclusion and escaped filters should preserve evaluations, got [[true, false, false, false], [false, false, false, false], [false, false, false, false], [false, false, false, false]]
+RK-1202	the_find_widget_filters_the_console_and_says_when_nothing_matches	repl.action.find leaves keyboard input in the expression field
+RK-1203	a_drag_selects_the_consoles_text_and_copy_copies_it	dragging from output through an evaluation did not copy the three console lines
+RK-1204	the_context_menu_copies_the_row_or_every_shown_row	right click on the first Debug Console output row produced []
+RK-1205	copy_and_clear_selection_copies_the_text_and_clears	copyAndClearSelection leaves the selected terminal cells highlighted
+RK-1206	tasks_json_errors_go_to_the_tasks_output_channel	an unknown task type was omitted without a Tasks output diagnostic
+RK-1207	a_paste_tells_the_host_the_selection_is_cleared	pasting copied text does not clear the active terminal selection
+RK-1208	paste_selection_with_an_empty_selection_clipboard_still_focuses_the_terminal	pasteSelection with no primary clipboard text does not focus the panel terminal
+RK-1209	a_terminal_tab_changes_its_color_and_icon	Change Color on a terminal tab does not open a color picker
+RK-1210	a_new_terminal_opens_in_the_editor_area_when_that_is_its_default_location	terminal.integrated.defaultLocation=editor still creates a panel group
+RK-1211	synchronized_output_holds_repaints_and_releases_on_end_or_timeout	synchronized output mode 2026 exposes a partial frame before the release sequence
+RK-1212	disabling_smooth_scrolling_keeps_the_current_wheel_animation	switching off smooth scrolling at 40ms shows no pending movement by 128ms
+RK-1213	pressing_the_terminal_slider_before_the_first_frame_stops_smooth_scrolling	grabbing the top of the scrollbar immediately after a wheel notch leaves the viewport below the first line
+RK-1214	the_terminal_scrollbar_drags_and_takes_track_presses	dragging 40px down the terminal right-side scrollbar area does not advance the first row
+RK-1215	the_window_edge_drags_and_presses_the_terminal_scrollbar	the right window edge does not forward a terminal scrollbar drag and track press
+RK-1216	shift_drag_selects_instead_of_reporting_to_the_terminal	Shift-drag from column 2 to column 4 should copy cd, got Some("cde")
+RK-1219	panel_terminals_revive_in_their_groups_after_a_restart	single and split terminal groups did not revive, restored group sizes [1]
+RK-1220	multi_root_workspace_tasks_are_not_duplicated_per_folder	the multi-root Task Picker should list the folder and workspace tasks once each, found ["folder-a-task"]
+RK-1221	a_new_terminal_in_a_multi_folder_workspace_starts_in_the_picked_folder	New Terminal does not ask for the working directory in a multi-folder workspace
+RK-1222	the_multi_line_prompt_answers	pasting the two-line fixture does not show a multiline preview
+RK-1223	paste_and_right_click_paste_check_the_text	rightClickBehavior=paste opens a context menu instead of pasting the fixture line
+RK-1224	middle_click_pastes_with_middle_click_behavior_paste	middleClickBehavior=paste did not deliver the fixture line to the echo PTY
+RK-1225	a_default_middle_click_tells_the_host_the_terminal_is_active	default middle click does not focus the terminal after editing a file
+RK-1229	a_commit_refused_by_the_focus_gate_ends_the_composition	an IME commit reaches the PTY while the terminal context menu owns focus
+RK-407	activity_hover_reports_the_unsaved_count	Explorer hover did not include the unsaved count
+RK-408	title_bar_focus_crosses_navigation_command_center_layout_then_activity	title bar focus did not return through the command center to Activity
+RK-409	panel_actions_show_maximize_on_keyboard_focus	focusing the Problems view did not open the panel
+RK-411	shift_tab_moves_focus_from_editor_to_tab_then_left_switches_to_b	Shift+Tab three times and Left from c.txt did not activate b.txt
+RK-412	editor_actions_and_close_buttons_are_distinct_tab_stops	editor actions and individual close buttons are not reversible Tab stops
+RK-1400	quick_cross_file_back_in_navigation_locations	Back in Navigation Locations did not restore a.txt line 100
+RK-1401	quick_definition_at_existing_cursor_preserves_origin	jumping to the existing b.txt cursor did not return to a.txt line 100
+RK-1402	quick_multiple_definitions_open_peek	multiple definitions jumped to the first location instead of opening Peek
+RK-1403	quick_goto_preference_advances_to_next_definition	gotoNextSymbolFromResult expected (3, 1), got (2, 5)
+RK-1404	quick_reveal_definition_aside_activates_second_group	Reveal Definition Aside did not activate a second group (0 definition requests)
+RK-1407	quick_unicode_offsets_and_clamped_lines	Go to Line mismatches (query, observed position): [("-1", (1, 1)), ("1,4", (1, 1)), ("1#-1", (1, 1)), (":5", (1, 1)), (":-1", (1, 1))]
+RK-1408	quick_goto_shows_absolute_line_numbers_temporarily	relative line numbers did not switch to absolute during Go to Line
+RK-1410	quick_drag_header_repositions_picker	dragging the palette header dismissed the picker
+RK-1411	quick_previous_editor_focuses_second_pick	Quick Open Previous Editor did not open a picker
+RK-1412	quick_previous_editor_typing_selects_first_filtered_pick	missing Quick Open Previous Editor picker before typing ts
+RK-1413	quick_open_view_initially_selects_explorer	Quick Open View did not select Explorer
+RK-1414	quick_file_reference_filters	Quick Open row mismatches (query, actual labels): [("", ["guide.md", "README.md", "notes.txt", "main.ts", "util.ts", "package.json"]), ("md", ["README.md", "guide.md"]), ("zzz", []), ("notes txt", []), ("\"main\"", []), ("docs guide", []), ("ut ts", []), ("./src/main.ts", [])]
+RK-1419	quick_document_symbol_accept_moves_to_name	symbol other expected (4, 7), got (4, 1)
+RK-1420	quick_task_template_picker_for_empty_profile	missing Select a Task Template for empty user tasks
+RK-1421	quick_user_and_folder_tasks_listed_together	expected folder lint and profile hello, got ["lint"]
+RK-1422	quick_task_picker_pin_and_gear_buttons	task picker rows do not expose pin and gear glyphs
+RK-1423	quick_debug_picker_launch_filter	Debug Select and Start did not show the launch picker
+RK-1424	quick_goto_symbol_command_opens_picker	Go to Symbol in Editor command did not open a picker
+RK-1425	quick_cross_file_definition_ends_mru_walk	previous recently used editor from c.txt did not activate b.txt
+RK-1426	quick_gallery_commands_in_palette	missing exact palette results for ["Extensions: Check for Extension Updates", "Extensions: Show Featured Extensions"]
+RK-1427	quick_definition_preview_at_caret	no preview at foo on line 2 (0 definition requests)
+RK-1428	quick_preview_reads_dirty_target_in_other_group	no preview for dirty a.txt in another group (0 definition requests)
+RK-1429	quick_command_hover_multiple_definitions	Cmd hover did not show the two-definition hint (0 definition requests)
+RK-1600	the_terminal_menu_lists_the_commands_the_port_has	Terminal should list new, split, newInNewWindow, runActiveFile, runSelectedText, got ["workbench.action.terminal.new", "workbench.action.terminal.split", "workbench.action.tasks.runTask", "workbench.action.tasks.build", "workbench.action.terminal.clear", "workbench.action.terminal.kill"]
+RK-1601	an_open_file_enables_save_and_revert	Opening a clean file should enable Save and Revert and disable Save All, got [Some(true), None, None]
+RK-1602	the_selection_menu_names_the_multi_cursor_modifier_it_switches_to	Expected Selection to switch from Cmd+Click to Alt+Click, got None then None
+RK-1603	native_menus_show_keybindings_as_key_equivalents_or_in_the_label	Expected About, Hide and Quit for RSCode in the Mac menu model, got ["About rscode", "Hide rscode", "Quit rscode"], missing (Cmd key, Shift) = [("p", true)]
+RK-1604	the_custom_help_menu_shows_the_update_state_before_about	Expected Check for Updates between the last two separators before About, got ["Show All Commands", "Keyboard Shortcuts Reference", "-", "Install 'rscode' Command in PATH", "-", "About"]
+RK-1605	open_recent_lists_folders_then_files_before_more	Expected Reopen Closed Editor, folder, file and More as separate groups, got ["/tmp/a&b", "/tmp/one.txt"]
+RK-1606	the_custom_open_recent_menu_lists_the_entries	Expected groups for folder, file and More in custom Open Recent, got ["/a", "/b.txt"]
+RK-1607	a_compact_menu_moves_to_the_activity_bar	Expected compact menu in the vertical activity bar only, got (title, activity) = (true, false)
+RK-1608	the_compact_menu_button_spans_the_activity_bar	Expected 42px compact button centered above Explorer, got width 22 and aligned = false
+RK-1609	enter_opens_the_focused_compact_menu	Shift+Tab then Enter from the focused activity bar did not open the compact menu
+RK-1610	the_activity_bar_compact_menu_lists_the_menus	Expected the compact popup to the right of the button, got popup x 12 vs button edge 34
+RK-1611	toggle_menu_bar_switches_between_classic_and_compact	Expected toggleMenuBar to produce compact, classic and classic from hidden, got ["classic", "classic", "hidden"]
+RK-1612	appearance_and_the_command_palette_toggle_the_menu_bar	Expected the Appearance Menu Bar toggle to be checked in classic and unchecked in compact, got [None, None]
+RK-1613	the_activity_bar_context_menu_toggles_the_compact_menu	Expected a checked Menu item in the compact activity bar context menu, got None
+RK-1614	the_activity_bar_context_menu_pins_view_containers	Expected Accounts unchecked by default and Search unchecked after unpin, got Some(true) and Some(true)
+RK-1615	titles_show_their_mnemonic_underlined_and_a_lone_ampersand_as_is	Expected ファイル(F) with the mnemonic F preserved, got ("ファイル", Some('F'))
+RK-1616	the_empty_window_menu_bar_matches_the_reference	Mac empty-window actions outside reference order, labels or enablement: ["Select All", "Move Line Up", "Move Line Down", "Add Next Occurrence", "Split Terminal"]
+RK-1617	the_folder_and_file_menu_bar_matches_the_reference	Mac folder/file actions outside reference order, labels or enablement: ["Split Terminal"]
+RK-1620	a_double_click_on_the_title_bar_of_a_frameless_linux_window_maximizes_it	Expected zoom only on double click then drag, got zoom=false move=true
+RK-1621	the_title_menu_reveals_each_folder_of_the_file_from_the_file_up	Cmd-click should reveal the file followed by its ancestor directories, got 0 path entries and Quick Open = true
+RK-1622	the_command_center_clears_the_menu_bar_in_a_narrow_window	Expected a command center beside the menu bar at 760px, got none
+RK-1623	the_windows_menu_bar_overflows_before_the_command_center_and_restores_on_resize	Expected overflow and command center at 1055px, got 8 titles and center visible = true
+RK-1624	the_windows_toggle_menu_bar_keeps_folded_help_open_after_redraw	Expected Alt+H to open Help in overflow at 700px, got visible title = true, direct = Some(7), nested = None
+RK-1625	the_editor_actions_toggle_restores_the_hidden_location	Expected checked Editor Actions in title context for titleBar location, got None
+RK-1628	a_click_on_the_title_bar_of_a_frameless_linux_window_within_the_drag_threshold_does_not_move_it	A 3 by 2 pixel motion on the title bar should stay below the window drag threshold
+RK-1629	a_press_whose_button_was_released_unseen_ends_the_drag	A move without the button held did not cancel the pending title bar drag
+RK-1630	extension_message_answers_the_picked_item_and_shows_in_the_bell	Expected singular bell tooltip for one extension message, got "1 New Notifications"
+RK-1631	notification_progress_reports_into_its_toast_and_stays_800ms	Completed notification progress should be removed after 800ms, got 1 retained item(s)
+RK-1632	the_purge_timeout_runs_in_the_background_and_waits_for_focus_only_once_it_ends	An expired background toast still shows after focus returns for 10s
+RK-1633	localized_notification_preserves_extension_text_and_action_handles	Expected Polish oneNotification from loaded language pack, got "1 New Notifications"
+RK-1808	command_dispatch_applies_next_code_action	after acceptSelectedCodeAction ("let x\n", true)
+RK-1809	quick_fix_menu_type_navigation	typing r left selection Some("Add a"), open=true
+RK-1810	quick_fix_menu_owns_typed_text	typing in actions changed text to "rlet x\n"
+RK-1811	quick_fix_menu_closes_on_blur	quick fix menu survived blur
+RK-1812	refactor_preview_defers_the_edit_until_apply	refactor apply left "let x\n"
+RK-1813	accepting_code_action_creates_a_file_and_edits_the_buffer	create and insert result (false, "a\nlet x\n")
+RK-1814	code_action_sorting_prioritizes_diagnostics	quick fix order ["preferred", "ai", "plain", "fix", "off"]
+RK-1815	explicit_save_organizes_imports	text and dirty state after organize-on-save ("ylet x\n", false)
+RK-1816	accepting_quick_fix_does_not_insert_a_newline	Enter also edited the document "blet x\n\n"
+RK-1817	document_words_appear_after_typing_f	automatic word suggestions []
+RK-1818	word_provider_accepts_the_next_suggestion_by_command	accepted document word "foo fob bar\nf"
+RK-1819	trigger_suggest_lists_all_words	manual document word suggestions []
+RK-1820	manual_suggestions_include_words_from_another_group	cross-group suggestions []
+RK-1824	recently_used_completion_gets_focus	focused item after accepting foo was 0
+RK-1825	tab_cycles_snippet_placeholders	text after editing two placeholders "    f(abc, y);"
+RK-1826	snippet_choices_open_the_completion_list	snippet choice list []
+RK-1827	plaintext_user_snippets_join_word_completion	plaintext snippet suggestions []
+RK-1830	ctrl_space_reaches_the_language_provider	Ctrl+Space did not request suggestions
+RK-1833	terminal_ime_blocks_a_user_binding	Cmd+K dispatched while terminal preedit was active
+RK-1834	spying_binding_runs_the_unprefixed_command	caret-prefixed binding toggled and waiting (false, true)
+RK-1839	focus_group_repeats_require_the_same_modifiers	focus group repeat dispatched [None, None, None]
+RK-1840	mouse_down_ends_group_move_repeat	mouse repeat start None, left moved=false
+RK-1841	focus_sidebar_reveals_hidden_search_and_focuses_it	focusSideBar visibility and search text (false, "")
+RK-1842	mac_scroll_keys_leave_the_cursor	page and line scroll, caret checks [(false, false), (false, false), (false, false), (true, true)]
+RK-1843	windows_linux_scroll_keys_leave_the_cursor	page and line scroll, caret checks [(false, false), (false, false), (false, false), (true, true)]
+RK-1846	define_keybinding_inserts_the_rule_in_the_user_file	recorded JSON rule "\n[\n]"
+RK-1847	semicolon_formats_an_unchanged_model	semicolon requests=0, document="const x=1;\nnext"
+RK-1848	resolve_completion_adds_the_late_edit	resolve invoked=false, accepted text "hello\nhallohello"
+RK-1849	typing_the_provider_trigger_shows_mentions	advertised trigger character produced ["@: closed"]
+RK-1850	mentions_reopen_on	mention sequence ["@: abc, index", "@i: index", "@iq: closed", "@i: closed", "@: closed"]
+RK-1855	mentions_move_left	mention sequence ["@: abc, index", "@i: index", "@i: index"]
+RK-1857	mentions_two_typos	mention sequence ["@: abc, index", "@i: index", "@iq: closed", "@iqx: closed", "@iq: closed", "@i: closed"]
+RK-2001	reference_sash_geometry	sash rectangles [[304.0, 35.0, 4.0, 701.0], [768.0, 35.0, 4.0, 701.0], [308.0, 484.0, 460.0, 4.0]]
+RK-2002	reference_window_selects_quarter_width_sidebars	default sidebar, auxiliary and panel allocations (300.0, 300.0, 308.0)
+RK-2004	right_panel_uses_one_quarter_of_the_window	wide editor and right panel (Rect { x: 352.0, y: 35.0, w: 448.0, h: 701.0 }, Rect { x: 804.0, y: 35.0, w: 296.0, h: 701.0 })
+RK-2005	left_panel_uses_one_quarter_of_the_window	wide left panel Rect { x: 352.0, y: 35.0, w: 296.0, h: 701.0 }
+RK-2006	odd_width_fixed_center_margins	fixed margins at 1201 (170.5, 170.5)
+RK-2007	fixed_center_gutters_obey_the_minimum	fixed margins at 1001 (70.5, 70.5)
+RK-2008	narrow_centered_editor_reserves_both_margins	narrow editor margins (0.0, 0.0)
+RK-2009	dragging_below_half_minimum_hides_primary	primary sidebar after drag to 84px (true, Some(170.0))
+RK-2010	oversized_sidebar_drag_reserves_the_editor_minimum	editor minimum column width 200
+RK-2012	compact_activity_bar_has_a_forty_pixel_column	compact rail Rect { x: 0.0, y: 35.0, w: 32.0, h: 707.0 }
+RK-2013	no_folder_starts_with_a_hidden_sidebar	empty window showed the sidebar
+RK-2014	cmd_j_closes_and_unmaximizes_the_panel	closing maximized panel left (false, true)
+RK-2015	dragging_panel_to_the_title_snaps_the_editor	panel snap at title (false, 217.0)
+RK-2016	dragging_from_under_title_restores_the_editor	dragging the snapped editor from the title did not restore it
+RK-2017	dragging_hidden_panel_up_from_status_restores_it	hidden panel stayed closed after status-edge drag
+RK-2018	hidden_panel_retains_its_status_edge_sash	hidden panel sash None
+RK-2019	shrinking_resized_sidebar_past_half_minimum_hides_it	sidebar after second drag Some(170.0)
+RK-2020	zen_mode_activates_centered_layout	Zen mode did not center the editor
+RK-2021	double_escape_leaves_restored_zen_mode	double Escape after restoring Zen (true, false, false, false)
+RK-2022	activity_bar_toggle_restores_the_previous_location	activity bar locations ["default", "default", "default"]
+RK-2024	right_panel_maximization_hides_the_editor	right panel maximization visible parts [true, true, true, true]
+RK-2026	auxiliary_maximize_command_hides_the_other_parts	auxiliary maximize command showed [true, true, false, true]
+RK-2027	cmd_b_restores_a_maximized_secondary_sidebar	Cmd+B from maximized auxiliary left [false, false, false, true]
+RK-2028	editor_open_restores_a_maximized_secondary_sidebar	editor stayed hidden under maximized auxiliary
+RK-2029	editor_open_restores_a_maximized_panel	editor stayed hidden under maximized panel
+RK-2031	justify_returns_a_right_panel_to_bottom	justified panel left edge 52
+RK-2035	arrows_expand_only_the_next_explorer_pane	Outline and Timeline after Down Right (false, false)
+RK-2036	focus_timeline_expands_its_header	timeline.focus left the pane collapsed
+RK-2037	focus_outline_expands_its_header	outline.focus left the pane collapsed
+RK-2038	default_panes_fill_the_sidebar	default pane stack height 667
+RK-2039	compact_panes_fill_the_sidebar	compact pane stack height 668
+RK-2041	removed_hidden_panel_view_falls_back_to_problems	panel fallback with terminal Some(ExtensionTree("portPanel"))
+RK-2042	removed_hidden_panel_view_without_terminal	panel fallback without terminal Some(ExtensionTree("portPanel"))
+RK-2043	removing_shown_trees_restores_default_views	active views after removal [Some(ExtensionTree("portPanes")), Some(ExtensionTree("portPanel"))]
+RK-2044	removed_view_with_no_explorer_uses_first_sidebar_view	sidebar fallback with Explorer moved Some(ExtensionTree("portPanes"))
+RK-2045	new_layout_prompts_for_a_valid_name	New Layout did not open a name prompt
+RK-2046	layout_control_owns_density_when_enabled	Manage still shows Layout Density with the layout control enabled
+RK-2901	showing_the_hover_again_focuses_it	Running Show Hover twice should transfer focus from the editor to the hover
+RK-2902	a_click_in_the_text_hides_a_focused_hover	A click in the text should dismiss the hover and return focus to the editor
+RK-2903	a_scroll_of_the_editor_hides_its_hover	A 40px scroll of the editor left its hover open
+RK-2904	the_keys_scroll_a_focused_hover	Down should scroll a long hover by a line after Show Hover twice
+RK-2905	the_copy_button_copies_the_part_and_announces_it	The rendered markdown hover has no per-part Copy button
+RK-2906	a_click_on_a_markdown_file_link_goes_to_its_position	Clicking a markdown file link with #L2,1 did not open its target
+RK-2907	middle_click_on_a_markdown_file_link_opens_it_in_the_modal_editor	Middle-clicking a markdown hover file link did not display the target document
+RK-2908	the_mouse_over_another_groups_editor_shows_its_hover	Leaving the inactive editor should dismiss its hover
+RK-2909	a_move_for_an_editor_closed_since_the_last_frame_does_nothing	Moving before the next frame after closing an editor left a stale hover or request
+RK-2910	the_hover_position_is_the_nearer_edge_of_a_tab	Expected hover tab edges 0, 1, 1, got [Some(0), Some(0), Some(1)]
+RK-2911	without_hover_evaluation_the_value_comes_from_the_scopes	Show Debug Hover on obj.b did not display the cached Local scope value 2 in the stopped editor
+RK-2912	a_panel_tab_hover_appends_the_badge_description	Problems hover with two LSP errors did not append Total 2 Problems
+RK-2913	focusing_a_hover_of_one_part_focuses_the_part	A one-part hover did not focus its sole part after a second invocation
+RK-2914	the_verbosity_actions_ask_the_provider_for_a_more_verbose_hover	The displayed hover is missing its decrease-verbosity control
+RK-2915	the_accessible_view_reads_the_focused_hover_part	Accessible View did not expose the hover text as the focused content
+RK-2916	a_tall_hover_above_a_line_sits_flush_with_the_line	Rendered tall hover text overlaps or extends below the anchored line instead of fitting above it
+RK-2917	a_hover_wider_than_the_window_keeps_clear_of_both_window_edges	At 600px the wide hover does not start 15px from the left edge
+RK-2201	testing_context_before_controller_registration	workbench context did not resolve testing.providerCount == 0 without controllers
+RK-2202	tree_enter_search_rechecks_the_whole_folder	Enter after a shortened alph result expected two alpha files, got [("a.txt", 2)]
+RK-2203	tree_only_open_search_reports_removed_folder	onlyOpenEditors did not identify the missing parent folder of only.txt
+RK-2204	tree_scm_has_nested_folders_to_collapse	nested SCM tree expected at least 4 folder rows before collapse, found 0
+RK-2206	tree_list_scroll_down_ten_pixels	list.scrollDown expected 10 px, got 0
+RK-2207	tree_list_focus_parent	list.focusParent expected deep, got Some("deep/f001.txt")
+RK-2208	tree_sticky_parent_after_scroll	clicking sticky deep should focus it and keep it expanded
+RK-2209	tree_debug_console_panel_tabs	toggleRepl did not open Debug Console in the panel without adding editors
+RK-3700	cli_diff_and_merge	diff=false, after diff=2 tabs, after merge=4 tabs with d.txt active
+RK-3705	cli_new_associated_file_created_on_save	requested new.txt, active=Some("marker"), existed=false, saved=false, wait before and after close=true/true
+RK-3724	shutdown_save_all_reaches_inactive_file	Save All in another group, disk="a", model=Some(("xa", true))
+RK-3725	shutdown_revert_all_reaches_inactive_file	Revert All in another group, disk="a", model=Some(("xa", true))
+RK-3732	shutdown_waiting_for_dirty_tab_confirmation	close dirty tab, prompt=false, tabs=0, model=None, disk="a"
+RK-3734	shutdown_close_key_preserves_unsaved_text	Ctrl+W dirty tab, prompt=false, tabs=0, model=None, disk="a"
+RK-3727	shutdown_late_answer_keeps_replacement	replacement editors after stale discard []
+RK-3728	shutdown_late_answer_saves_moved_file	after reordering and Save, a.txt="xa", editors=[]
+RK-3200	term_state_new_with_compact_window_request	newInNewWindow expected one auxiliary window request, got 0
+RK-3201	term_state_move_panel_session_to_window	moving a panel terminal expected an auxiliary window, no panel groups and the same live session
+RK-3202	term_state_create_editor_for_drop	createTerminalEditor did not create an active terminal editor for a file drop
+RK-3204	term_state_panel_drop_takes_focus	dropping two files at the center of the terminal did not focus it
+RK-3205	term_state_icon_search_height	Change Icon expected a 25 px search field above the icon list
+RK-3206	term_state_localized_rename_prompt	Polish terminal rename prompt Podaj nazwę terminala was not shown
+RK-3207	term_state_resize_overlay_lifetime	terminal size label visibility at 0, 400 and 600 ms expected [true, true, false], got [false, false, false]
+RK-3209	term_state_ai_shell_priority	Copilot CLI should precede bash for create and split, got ["bash", "Copilot CLI"] and ["bash", "Copilot CLI"]
+RK-3210	term_state_mouse_reporting_sash_drag	a 600 px tabs sash drag over a mouse-reporting terminal should clamp at 500 px, got 120
+RK-3211	term_state_tabs_text_and_actions_thresholds	terminal tab text at [46,63,80] and actions at [105,106] expected [false,true,true] and [false,true]
+RK-3213	term_state_box_drawing_contrast	U+2500 should keep its original color under terminal contrast correction
+RK-3214	term_state_overflowing_preedit_keeps_tail	a grid-wide terminal preedit should clip its start and show its last character
+RK-3215	term_state_empty_paste_restores_panel_focus	terminal.paste with empty clipboard text did not refocus the terminal
+RK-3216	term_state_multiline_paste_waits_for_its_owner	the active panel terminal received multiline input before confirmation in a two-session panel
+RK-3219	term_state_custom_powerline_separators	toggling customGlyphs did not change the six Powerline separator cells
+RK-3220	term_state_tabs_list_width_limits	terminal list limits expected 46 to 500 px, got 100 to 340
+RK-3400	each_cursor_style_draws_its_own_box	Line cursor should start 1px left at row top and cover 2x18, observed offset (0,1) and 2x16
+RK-3401	selection_corners_follow_the_neighbor_lines	A one-line selection rounds both leading corners, observed square fills [true, true]
+RK-3402	pinch_zooms_editor_text_only_with_mouse_wheel_zoom	Spreading two fingers with mouseWheelZoom enabled must enlarge editor text, font size remained unchanged
+RK-3403	a_moved_cursor_eases_from_its_last_box_over_80ms	An explicit move should begin at the previous painted box, observed an immediate jump
+RK-3404	the_animation_pauses_as_upstream	Typing should glide in on mode and move immediately in explicit mode, both moved immediately
+RK-3405	a_move_during_a_transition_starts_where_the_cursor_shows	A second move at 40ms should start at the currently displayed cursor, observed a jump
+RK-3406	the_animations_follow_view_cursors_css	Smooth blinking must still be solid at 600ms, observed the cursor disappear
+RK-3408	a_wrapping_indent_repeats_the_indent_guides	Wrapping with same indent must repeat a vertical guide at the first row's x, observed presence [false, false]
+RK-3409	without_a_wrapping_indent_wrapped_view_lines_have_no_indent_guides	Wrapping without indentation should draw a guide on the first row only, observed presence [false, false]
+RK-3410	line_numbers_render_as_line_numbers_ts	Interval mode should paint only line numbers 3, 10 and 12, got [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+RK-3450	legacy_fit_tabs_use_the_smaller_of_120_and_available_width	A legacy long tab must fit in 300px, the title and Close alone overflow its width
+RK-3451	wrapped_legacy_fit_tabs_grow_to_fill_their_row_beyond_the_unwrapped_cap	The final legacy tab should wrap under a row filled by the first two, all three stayed on one row
+RK-3452	connected_tab_shoulders_keep_the_neighbor_hover_fill	The connected neighbor should paint its customized hover #85574B at 12px from the join, got #2A2A2B
+RK-3453	connected_fit_tabs_reveal_clickable_close_without_add_tab	Activating connected tab 1 must reveal Close within the 285px strip, the glyph is clipped
+RK-3454	shrink_tabs_continue_to_use_available_space_for_exceptionally_long_labels	Shrink sizing must keep the second tab inside 240px after resize, Close overflows
+RK-3455	wrapped_legacy_fit_tabs_reserve_editor_actions_across_repeated_layouts	The last wrapped tab must sit below the first and end before editor actions, it shares the first row and overflows
+RK-3456	wrapped_legacy_fit_tabs_reflow_on_resize_and_release_row_end_bases	Legacy tab reflow at 700px should produce [0, 0, 1, 2], got [0, 0, 0, 0]
+RK-3457	fit_tabs_cap_exceptionally_long_labels_while_preserving_normal_widths_and_scrolling	Fit must cap the third tab at 400px while preserving ordinary and preview widths, its title and Close exceed the cap
+RK-3458	fit_tabs_reapply_the_viewport_limit_when_the_rows_are_too_tall	At 240px with sufficient height the short tab should wrap below the long tab, both stayed on the first row
+RK-3459	tab_labels_use_long_descriptions_when_medium_ones_clash	Equal src labels should fall back to the two distinct long descriptions, got []
+RK-3461	a_tab_is_revealed_by_the_smallest_scroll	Revealing an offscreen tab should scroll just until its right edge meets the 300px strip end, no scroll occurred
+RK-3500	a_first_diff_shows_in_its_group_after_another_one_became_active	After first layout in an inactive group the modified caret should be on line 30, got line 1
+RK-3501	a_first_change_found_before_the_layout_waits_for_the_layout_of_its_tab	First layout of the diff tab should reveal the change on line 30, the view stayed at the top
+RK-3502	a_whitespace_only_diff_offers_to_show_whitespace	A trailing-whitespace-only diff should offer Show Whitespace Differences, the hint is absent
+RK-3503	the_sash_resizes_the_sides_of_a_side_by_side_diff	Dragging the diff divider 80px left should move the modified pane by -80px, measured 0px after release
+RK-3504	both_diff_sides_read_the_scrollbar_sizes	Changing visible 5px scrollbars to 30px vertical and 20px horizontal should affect both overflowing panes, observed visual changes [false, false]
+RK-3505	revert_block_edits_the_modified_side_whichever_side_has_the_focus	Before Revert Block the secondary-side command should focus the original document, the modified one remained active
+RK-3506	a_deleted_first_line_shows_at_the_top_of_line_one	Leading and trailing deletions should place their glyphs at offsets 0px (clipped from -4) and 16px, got [17, 17]
+RK-3511	quick_diff_peek_body_is_an_editor_of_the_model	Next quick diff should render an embedded editor below the modified second line, every pixel below the change remained identical
+RK-3512	closing_the_quick_diff_in_another_group_removes_its_zone	Before moving the editor the peek zone should occupy the old line-three hit area, a click still reached line 3
+RK-3000	keybindings_json_leaves_the_main_group_unchanged	keybindings JSON modal and main groups (false, ([["a.txt", "keybindings.json"]], 0))
+RK-3001	escape_from_keybindings_json_restores_the_main_file	Escape from keybindings.json left (false, "keybindings.json", ([["a.txt", "keybindings.json"]], 0))
+RK-3002	modal_off_preference_tabs_join_the_active_group	modal off preferences (true, ["keybindings.json"])
+RK-3003	default_keyboard_shortcuts_open_beside_the_user_file	default and editable keybinding groups ([["keybindings.json"]], 0)
+RK-3005	settings_json_replaces_the_settings_list_in_the_modal	settings list and main tabs after opening JSON (true, ["settings.json"])
+RK-3007	settings_modal_wheel_scrolls_only_the_list	wheel did not move visible settings rows upward
+RK-3008	maximized_settings_header_preserves_modal_on_json_click	maximized Open JSON removed the modal dock action
+RK-3009	closing_settings_reveals_the_prior_keyboard_shortcuts_search	modal stack after closing settings (true, false, "")
+RK-3010	modal_all_opens_a_file_outside_of_the_main_grid	modal all file routing (false, ["a.txt"])
+RK-3011	modal_all_keeps_the_main_grid_empty_for_a_diff	modal all diff routing (false, ["a.txt", "b.txt (History)"])
+RK-3020	open_editors_shows_both_group_ordinals_after_splitting	Open Editors grouped rows ["b.txt", "a.txt", "a.txt"]
+RK-3021	open_editors_alphabetical_order_is_local_to_each_group	alphabetical Open Editors grouped rows ["b.txt", "a.txt", "a.txt"]
+RK-3022	three_open_editors_occupy_three_rows_and_the_header	three Open Editors total height 195.35135
+RK-3023	open_editors_collapses_to_the_header_when_the_last_editor_closes	empty Open Editors total height 195.35135
+RK-3024	focus_open_editors_reveals_the_default_hidden_pane	Open Editors focus action left visibility and focus (false, Editor)
+RK-3025	stale_second_row_double_click_still_targets_the_file_it_drew	stale second row activated c.txt
+RK-3029	open_editors_up_then_space_opens_the_first_file_as_preview	Open Editors Up and Space left ("c.txt", false, Editor)
+RK-3030	open_editors_pin_moves_the_second_row_to_the_top	pin second Open Editors row left ["a.txt", "b.txt"]
+RK-3031	open_editors_file_context_menu_lists_the_reference_actions	Open Editors row context actions []
+RK-3040	moving_to_an_editor_window_removes_only_the_target_from_the_main_grid	main group after moving b.txt to a new window ([["a.txt", "b.txt"]], 0)
+RK-3041	splitting_extension_details_activates_an_empty_group	split extension groups ([["Extension: Theme Defaults"], ["Extension: Theme Defaults"]], 1)
+RK-3042	twenty_editor_limit_keeps_the_last_twenty_permanent_files	last twenty pinned files ["1.txt", "2.txt", "3.txt", "4.txt", "5.txt", "6.txt", "7.txt", "8.txt", "9.txt", "10.txt", "11.txt", "12.txt", "13.txt", "14.txt", "15.txt", "16.txt", "17.txt", "18.txt", "19.txt", "20.txt", "21.txt", "22.txt"]
+RK-3043	cross_group_limit_first_evicts_the_old_file_from_the_active_column	limit two after c.txt ([["a.txt", "c.txt"], ["b.txt"]], 0)
+RK-3044	cross_group_limit_next_closes_the_inactive_column	limit two after d.txt ([["a.txt", "c.txt", "d.txt"], ["b.txt"]], 0)
+RK-3045	limit_three_closes_the_clean_file_before_dirty_or_sticky_files	limit three with pin and edit ["sticky.txt", "dirty.txt", "clean.txt", "new.txt"]
+RK-3046	excluding_dirty_files_leaves_an_extra_slot_for_the_new_editor	limit three excluding dirty files ["sticky.txt", "dirty.txt", "clean.txt", "new.txt", "last.txt"]
+RK-3048	restoring_a_pinned_third_file_keeps_it_first_in_tab_order	restored pinned tab order ["a.txt", "b.txt", "c.txt"]
+RK-3049	new_group_keeps_problems_focused	Problems focus and new right group (false, false, ([["a.txt"]], 0))
+RK-3050	applying_layouts_transfers_focus_only_when_the_editor_had_it	layout focus transitions (1, true) false (1, false)
+RK-3051	clearing_editor_history_requests_custom_confirmation	missing clear editor history confirmation
+RK-3053	edt_prefix_lists_open_files_in_grid_order	quick editor picks for "edt " []
+RK-3054	edt_mru_prefix_starts_with_the_newest_group	quick editor picks for "edt mru " []
+RK-3055	edt_prefix_reports_no_matching_editors	quick editor picks for "edt zzz" []
+RK-3060	external_file_dropped_near_right_edge_opens_pinned_in_right_group	external file drop on right (([["a.txt"]], 0), false)
+RK-3061	workspace_dropped_on_a_tab_is_inserted_as_a_file	workspace and text file tab drops (([["a.txt", "b.txt"]], 0), false)
+RK-3063	drag_to_left_five_percent_splits_left	drag at (0.05,0.5) axis None groups ([["a.txt", "b.txt"]], 0)
+RK-3064	drag_to_right_five_percent_splits_right	drag at (0.95,0.5) axis None groups ([["a.txt", "b.txt"]], 0)
+RK-3065	drag_to_top_five_percent_splits_above	drag at (0.5,0.05) axis None groups ([["a.txt", "b.txt"]], 0)
+RK-3066	drag_to_top_with_vertical_preference_splits_above	drag at (0.5,0.05) axis None groups ([["a.txt", "b.txt"]], 0)
+RK-3067	drag_to_bottom_with_vertical_preference_splits_below	drag at (0.2,0.95) axis None groups ([["a.txt", "b.txt"]], 0)
+RK-3068	dragging_over_the_middle_offers_drop_into_editor_but_the_edge_does_not	drop-into prompt center=false side=false
+RK-3069	focus_group_chord_repeats_until_a_plain_editor_arrow	group focus indices after chord, repeat, plain arrow 1 1 1
+RK-3070	move_group_chord_keeps_the_moved_group_active	group order after Cmd+K Left ([["a.txt"], ["b.txt"]], 1)
+RK-3072	active_pill_has_a_four_pixel_inset_and_twenty_four_pixel_height	active pill inset and height (6.0, 4.0, 25)
+RK-3073	connected_editor_tabs_use_the_modern_panel_border_override	connected tab border Rgba8 { r: 36, g: 37, b: 38, a: 255 }
+RK-3074	separate_pill_rows_put_the_pinned_file_above_the_next_row	pinned and ordinary pill label centers separated by 0px
+RK-3075	drop_past_end_of_pinned_row_keeps_the_new_file_before_regular_tabs	drop on pinned row order ["a.txt", "b.txt", "c.txt", "d.txt"]
+RK-3076	a_drag_beyond_the_last_active_tab_paints_an_unbroken_two_pixel_line	no uninterrupted 2px insertion line past the active last tab
+RK-3080	six_tab_labels_end_at_the_sum_of_shaped_widths	fractional tab label a.ts exceeded width or right edge tolerance
+RK-3081	workspace_folder_settings_title_reopens_the_owning_folder_in_settings	missing Open Settings (UI) action on folder settings.json
+RK-3082	workspace_file_title_reopens_workspace_settings	missing Open Settings (UI) action on the workspace file
+RK-3083	unpin_hover_returns_after_dismissing_the_tab_menu	unpin hover before=false menu=true after=false
+RK-3084	dragging_a_terminal_tab_into_the_right_editor_group_removes_it_from_the_panel	terminal drag left 2 panel groups, original alive=true, editor groups ([["a.txt"], ["a.txt"]], 0)
+RK-3751	output_open_in_editor_reuses_channel	tabs before=0 after=0, text=None
+RK-3752	output_log_wrapping	multiline default=false, Log override=false
+RK-3756	output_file_link_hit_regions	pointer in prefix and path for colon and parenthesis links=[false, false, false, false]
+RK-3753	output_filter_debug_exclude_and_append	visible indexes debug off=[0, 1, 2, 3], exclude=[], reset=[]
+RK-3750	output_title_commands	visible line indexes=[0, 1], locked=false
+RK-3755	output_troubleshooting_keydown	output shown=false, keydown logged=false
+RK-3761	tab_and_backtab_walk_workbench	tab starts ["other", "title", "activity", "sidebar", "editor", "panel", "status", "editor"], backtab starts ["other", "status", "panel", "editor", "sidebar", "activity", "title", "other"]
+RK-3762	toggle_panel_moves_focus	toggle (focus,visible)=[("editor", false), ("editor", true), ("editor", false)]
+RK-3763	toggle_problems_returns_focus	problems (focus,visible)=[("editor", true), ("editor", true)]
+RK-3764	sidebar_keyboard_focus_works_when_hidden	shown focus=editor, closed=false, hidden focus=editor, reopened=false
+RK-3765	panel_focus_key_tracks_keyboard	part and panelFocus=[("editor", false), ("panel", false), ("status", false)]
+RK-3770	history_restore_command_id_opens_picker	restoreViaPicker did not open a picker
+RK-3771	history_picker_compares_before_replacing	local picker after selection: diff original=None, disk="saved"
+RK-3773	command_center_follows_live_window_settings	title bar displayed custom literal=false, normalized multiline=false
+RK-3774	breadcrumbs_use_quick_pick_from_disabled	breadcrumbs shortcut with useQuickPick set: quick input visible=false, empty=true
+RK-4202	sort_name_keeps_both_default_extension_panes	extension panes for "@sort:name" ["Installed", "Popular"]
+RK-4203	sort_update_date_only_shows_installed_pane	extension panes for "@sort:updateDate" ["Installed", "Popular"]
+RK-4204	plain_extension_query_opens_the_marketplace	extension panes for "yaml" ["Installed", "Popular"]
+RK-4205	popular_extension_query_opens_the_marketplace	extension panes for "@popular" ["Popular"]
+RK-4206	category_query_opens_the_marketplace	extension panes for "category:themes" ["Installed", "Popular"]
+RK-4209	enabled_extension_query_shows_enabled_pane	extension panes for "@enabled" ["Installed"]
+RK-4210	disabled_extension_query_shows_disabled_pane	extension panes for "@disabled" ["Installed"]
+RK-4211	outdated_extension_query_shows_updates	extension panes for "@outdated" ["Installed", "Popular"]
+RK-4212	updates_query_shows_available_and_recent	extension panes for "@updates" ["Installed", "Popular"]
+RK-4213	builtin_query_groups_features_themes_and_languages	extension panes for "@builtin" []
+RK-4214	builtin_text_query_uses_one_builtin_pane	extension panes for "@builtin json" []
+RK-4215	recommended_query_splits_workspace_and_other	extension panes for "@recommended" ["Installed", "Popular"]
+RK-4216	recommended_query_without_workspace_omits_workspace_pane	extension panes for "@recommended" ["Installed", "Popular"]
+RK-4217	restart_query_shows_restart_required	extension panes for "@restartrequired" ["Installed", "Popular"]
+RK-4218	contributed_theme_query_shows_installed	extension panes for "@contribute:themes" ["Installed", "Popular"]
+RK-4219	ordinary_workspace_unsupported_query_has_the_restricted_mode_panes	extension panes for "@workspaceUnsupported" ["Installed", "Popular"]
+RK-4220	empty_available_updates_pane_collapses_to_one_header	empty updates pane headers ["Installed", "Popular"]
+RK-4222	gallery_auto_update_control_before_install	gallery detail lacks Auto Update before installation
+RK-4224	narrow_extension_settings_table_keeps_columns_inside_editor	settings columns visible inside the extension editor [false, false, false]
+RK-4225	narrow_feature_labels_show_commands_and_settings	whole Settings and Commands labels visible [false, true]
+RK-4226	drag_extension_description_and_copy	extension description clipboard None
+RK-4227	long_header_moves_away_at_narrow_width	extension header moved in 400px window false
+RK-4229	long_header_yields_before_feature_scrolling	first downward wheel over features left the long header stationary
+RK-4231	playground_opens_the_named_editor	active tab after opening the playground None
+RK-4234	terminal_startup_opens_a_terminal_editor	startup active tab URI scheme None
+RK-4004	panel_links_copy_filtered_related	Problems did not draw the matching second related-information row for copying
+RK-4005	panel_links_badge_excludes_hints	Problems header should count errors, warnings and information but omit hints, got [1, 2, 0]
+RK-4006	panel_links_shift_down_copies_two	Shift+Down in Problems should copy the first two messages, got None
+RK-4007	panel_links_open_to_side	problems.action.openToSide did not create a second group after selecting markers
+RK-4008	panel_links_keyboard_navigation	Up Up Enter did not collapse the Problems resource
+RK-4009	panel_links_resource_context_menu	right-clicking the Problems resource should offer Copy alone
+RK-4010	panel_links_copy_after_update	Problems menu should keep the second marker after a diagnostic insertion, got Some("bad 1")
+RK-4011	panel_links_resource_name_geometry	Problems name expected 30 px after the row origin, got 43
+RK-4012	panel_links_double_click_marker_opens_second_line	double clicking a marker did not focus the editor
+RK-4013	panel_links_marker_menu	expected Copy and Copy Message on a marker, got ["Copy", "Copy Message", "---", "Quick Fix..."]
+RK-4014	panel_links_call_stack_right_click	right-clicking the second call stack frame did not open a frame menu to restore tree focus
+RK-4015	panel_links_call_stack_initial_selection	first Debug reveal already paints the focused call stack frame as selected
+RK-4016	panel_links_scope_guide	no continuous indent guide at 16 px under the expanded Local scope
+RK-4017	panel_links_debug_polish_start_shortcut	Debug welcome did not show the localized Uruchom i debuguj (F5) action
+RK-4018	panel_links_editor_accessibility_help	Alt+F1 did not expose the editor accessibility help text
+RK-4019	panel_links_accessibility_help_polish	the Polish editor help provider did not expose Edytor kodu.
+RK-4020	panel_links_terminal_accessible_buffer	Accessible View did not expose the five lines of the OSC 633 terminal buffer
+RK-4021	panel_links_path_suffix	clicking terminal cell (33, 1) with the link modifier did not open src/main.rs
+RK-4022	panel_links_path_second_wide_cell	clicking terminal cell (18, 1) did not open the file ending in a wide character
+RK-4023	panel_links_wrapped_url_hover	hovering either half of a wrapped terminal URL should underline the complete link across both rows
+RK-4024	panel_links_cjk_punctuation_url_hover	modifier hover missed exact URL ranges 8..52 and 10..54 next to CJK punctuation
+RK-4025	panel_links_ascii_and_wide_wrapped_url_hover	expected underline ranges for ASCII, combining and wide-character URLs crossing a terminal wrap
+RK-4026	panel_links_deselected_marker_focus_outline	no focus outline 22 px below the resource after modifier-click deselects the first marker
+RK-4027	panel_links_copy_after_update_json	Problems Copy did not include the original marker message as JSON after diagnostic insertion
+RK-4028	panel_links_copy_after_update_related	Problems did not render the related row for bad 2 before diagnostic insertion
+RK-4029	panel_links_table_context_menu	Problems table row menu should offer Copy Message only, got ["Copy", "Copy Message", "Quick Fix..."]
+RK-4030	panel_links_inline_anchors	modifier hover should underline only the URL and the existing path including its line and column
+RK-3800	the_line_number_menu_selects_the_line_and_shows_contributed_items	Right-clicking line number 2 should select the entire second line, got (0, 0)
+RK-3803	gutter_presses_select_whole_lines_and_drags_extend_them	Gutter press and drags down then up should select (4,8), (4,18), (8,0), got (4, 4), (4, 14), (4, 0)
+RK-3804	shift_gutter_drag_extends_from_the_existing_column	Shift gutter selection should extend from the original column to the start of line 4, got (2, 8)
+RK-3805	a_middle_button_drag_past_every_line_end_adds_a_cursor_at_each_end	Middle drag past four line ends should leave one caret at each end, observed [Selection { anchor: 0, head: 0, preferred_visual_col: None }]
+RK-3806	a_middle_click_right_of_a_tabs_midpoint_lands_after_the_tab	Middle press at column 2.2 of a four-column tab should land after the tab, got (0, 0)
+RK-3807	a_selecting_drag_below_the_editor_scrolls_and_selects_to_the_bottom_line	Holding the selection 50px below the viewport for 50ms should scroll down, the editor stayed at the top
+RK-3808	a_drag_into_the_vertical_scrollbar_without_the_minimap_scrolls_right	Dragging to 5px from the editor edge without a minimap should scroll right, measured no horizontal movement
+RK-3809	the_bottom_edge_hit_test_leaves_out_the_horizontal_scrollbar	A bottom row showing only 5px below the horizontal scrollbar should select to its end, got offset 78 instead of 341
+RK-3810	the_scrollbar_menu_writes_the_minimap_settings	Right-clicking the scrollbar should expose the Minimap menu, that command is missing
+RK-3812	the_window_edge_beside_the_editor_reveals_and_presses_its_vertical_scrollbar	Pressing the window edge beside the track should scroll a 300-line editor down, it remained at the top
+RK-3813	the_compact_card_border_at_the_window_edge_presses_the_editor_scrollbar	A press on the compact card border half a pixel from the window edge should scroll down, it remained at the top
+RK-3814	the_window_edge_presses_the_scrollbar_of_the_group_that_is_not_active	An edge press should activate and scroll the right split, got active-right=false and scrolled=false
+RK-3815	the_window_edge_presses_the_modified_scrollbar_through_the_diff_overview	An edge press through the diff overview should scroll the modified pane, the diff stayed at the top
+RK-3816	the_code_editor_reads_the_scrollbar_sizes	Setting vertical and horizontal scrollbar sizes to 30 and 20 must change the overflowing editor's tracks, all viewport pixels remained identical
+RK-3817	a_right_click_on_a_line_the_model_lost_shows_no_menu	A right click on the former second text row should leave no menu and the caret at 11, got menu=true and (0, 0)
+RK-3818	a_double_click_on_the_wrapped_tab_bar_opens_an_untitled_editor	Before the double click twelve long tabs should wrap onto multiple rows, the title height stayed unchanged
+RK-3819	a_middle_click_on_injected_text_uses_its_model_column	With xyz anchored at column 2 a middle press at visual column 6 should land on model column 3, got (0, 0)
+RK-3820	a_column_selection_drag_over_injected_text_uses_its_model_column	Column selection through xyz inlays should create two carets at model column 3, got [(4, 9)]
+RK-3900	search_moved_into_the_explorer_is_one_of_its_panes_and_leaves_the_activity_bar	Search should become a pane under Timeline and leave the activity bar, got activity=true, pane=false
+RK-3901	outline_moved_into_problems_lies_beside_it_in_the_bottom_panel	Dropping Outline onto Problems should show two horizontally adjacent pane headers, the bottom panel has no such pair
+RK-3903	an_activity_item_drags_as_its_icon	Moving Explorer 10px should draw a 36px drag icon, no ink appeared beyond the stationary glyph
+RK-3904	the_compact_activity_bar_tabs_have_the_item_menu_and_drag	The top activity bar menu for Search should contain Hide 'Search', the item is missing
+RK-3905	compact_activity_tabs_are_36_pixels_apart	Top activities should form a 32px row with 36px spacing, got height 36 and pitch 30
+RK-3906	compact_search_drag_reorders_the_top_strip	Dragging Search before Explorer on top should reorder both items, got [Explorer, Search]
+RK-3907	a_view_dropped_on_a_bar_item_gets_a_new_container_at_the_drop_position	Dropping Outline on the trailing half of Search should insert its container immediately afterwards, got Some(SourceControl)
+RK-3908	a_container_dropped_on_a_pane_merges_its_views_beside_it	Dropping Problems above Outline should merge its pane into Explorer and remove its panel tab, the pair is missing
+RK-3909	a_header_dropped_on_a_panel_view_shown_alone_moves_into_its_container	Dropping the Outline header onto the first half of Output should insert an Outline pane inside Output, none appeared
+RK-3910	a_container_dropped_on_a_pane_puts_its_first_active_view_there	Dropping Source Control onto Output without a repository should insert Source Control: Changes, the pane title is missing
+RK-3912	the_secondary_side_bar_shows_icons_over_a_title_with_the_activity_bar_on_top	With top activities the secondary Problems title should sit below a 32px icon row, its title starts at y=10
+RK-3913	auto_hide_hides_the_secondary_side_bar_tabs_with_one_container	Auto-hide should replace the lone secondary tab with a title, the entire tab row remained unchanged
+RK-3914	a_header_dragged_over_a_bar_item_shows_the_insert_line_on_its_side	Dragging Outline into the top quarter of Source Control should paint a 2px insertion line, the strip is unchanged
+RK-3915	a_drop_on_a_tab_clears_its_delayed_open	Fresh Output hover should keep Problems at 500ms then activate Output at 900ms, got Problems then Problems
+RK-3917	the_compact_activity_bar_overflows_into_the_additional_views_menu	A 180px top strip with two contributed views should expose Additional Views, the overflow glyph is missing
+RK-3775	output_click_above_bottom_locks_scroll	clicking the first output line left auto scrolling enabled
+RK-4501	terminal_actions_split_osc99	completing the split OSC 99 should publish Hello World once, got []
+RK-4502	terminal_actions_edit_tab_replaces_appearance_group	the terminal appearance commands should fold into Edit Tab before Kill, got ["workbench.action.terminal.changeColorActiveTab", "workbench.action.terminal.changeIconActiveTab", "workbench.action.terminal.renameActiveTab", "workbench.action.terminal.killActiveTab"]
+RK-4503	terminal_actions_edit_tab_with_modal_disabled	right-clicking the terminal tab should offer Edit Tab instead of separate rename, icon and color actions
+RK-4504	terminal_actions_localized_edit_tab	terminal tab menu should display Rediger fane... with the appearanceCustomization.appearance action
+RK-4505	terminal_actions_change_icon_no_appearance_editor	Change Icon with appearance customization disabled should open the terminal icon picker
+RK-4400	expanding_outline_and_timeline_gives_each_its_header_and_minimum_body_as_the_reference_does	Expanding Outline and Timeline in 662px should produce [366, 148, 148], got [351.68, 166.72, 143.6]
+RK-4401	a_collapsed_pane_comes_back_at_its_expanded_size	Reopening Outline after dragging the sash 80px up should restore [406, 228, 28], got [353.4219, 280.57813, 28.0]
+RK-4404	a_drop_on_the_lower_half_puts_the_pane_after_the_target	Dropping Timeline below Folders should put it at index 1, got Some(2)
+RK-4405	numbers_past_999_show_thousands	1000 pending changes should show 1K on the activity badge, got Some("1000")
+RK-4406	a_right_click_on_a_pane_header_hides_the_view_and_lists_the_container_toggles	Outline context menu should begin with Hide 'Outline' and a separator then checked Folders (disabled), Outline and Timeline, got hide index None and toggles [None, None, None]
+RK-4408	the_debug_container_more_actions_list_its_view_container_title_items	Run and Debug More Actions should include a Views submenu headed by Debug Console, no Views submenu opened
+RK-4409	the_launch_picker_shrinks_before_the_run_and_debug_title	The long selected launch configuration should fit alongside Run and Debug, the picker label is absent from the title row
+RK-4410	a_row_s_contents_start_30px_into_the_row	The first Outline class icon should start 30px into the row, got 22px
+RK-4411	the_detail_follows_the_name_s_exact_width	The Outline detail d should follow Bb, only the symbol name was rendered
+RK-4412	the_outline_draws_only_the_rows_in_view	End in a 2000-symbol Outline should reveal s1999 and hide s0, visible first=true last=false
+RK-4413	the_keys_move_the_focus_and_the_list_commands_act_on_it	Down twice, focusParent and Space should collapse B and leave 41 rows, got 42
+RK-4414	explorer_help_follows_open_editors	Empty Explorer should offer Open Folder before opening an editor and add a folder after, observed open=false add=false
+RK-4417	scm_welcome_uses_the_pack_and_keeps_git_content_and_trust_command	Empty Source Control should display Brak dostawców. from the Polish pack, the translated provider message is absent
+RK-4418	scm_pending_change_counts_follow_the_same_activity_template	Source Control tooltip should include Oczekujące zmiany: 1, the translated count is absent
+RK-4420	extension_contents_map_the_view_and_sort_by_group_and_order	Explorer should list clone before learn and exclude SCM, visible clone=false learn=false
+RK-4421	a_welcome_button_draws_its_label_icons	The Publish to GitHub welcome action should draw the GitHub codicon, the glyph is absent from Explorer
+RK-4600	compact_language_status_hover_stacks_its_colors	Dark Modern compact status hover #434343
+RK-4602	language_status_hover_has_an_eighteen_pixel_pin	language status pin width None
+RK-4603	two_spinning_status_entries_render_distinct_codicons	sync and loading glyphs rendered from spin modifiers [false, false]
+RK-4604	status_sync_without_modifier_draws_static_glyph	static sync status entry lacks a sync glyph
+RK-4606	extension_entry_context_menu_includes_management_and_hide	extension management and hide actions present [false, false]
+RK-4610	editor_status_detects_tabs_on_open	tab-indented a.txt opened with insertSpaces enabled
+RK-4611	status_trim_after_convert_removes_trailing_spaces	after Trim Trailing Whitespace "    x  \n    y\n"
+RK-4612	indent_using_tabs_offers_a_size_choice	Indent Using Tabs did not offer a second tab size picker
+RK-4614	language_picker_includes_binary_after_the_identifier_separator	no Binary row under languages (identifier)
+RK-4615	encoding_picker_separates_reopen_from_save	encoding actions ["Save with Encoding: UTF-8", "Save with Encoding: GBK", "Save with Encoding: Shift_JIS", "Save with Encoding: Windows 1252", "Save with Encoding: UTF-16 LE", "Save with Encoding: UTF-16 BE"]
+RK-4616	status_save_utf16le_writes_a_bom_and_little_endian_space	first four UTF-16 LE file bytes [32, 0, 32, 0]
+RK-4620	middle_scroll_after_32ms_subtracts_the_five_pixel_dead_zone	middle drag scroll after 32ms (0.0, 0.0)
+RK-4621	middle_scroll_after_16ms_moves_half_as_far	middle drag scroll after 16ms (0.0, 0.0)
+RK-4622	diagnostics_limit_warning_appears_only_above_five_thousand	diagnostic limit badge at 5000, 5001, 5000 [false, false, false]
+RK-4623	diagnostics_limit_warning_follows_visibility_setting	diagnostic limit badge across visibility changes [false, false, false]
+RK-4700	changes_beside_wrapped_editor_scroll_frame_time	scroll frame time above original 8ms budget
+RK-4701	wrapped_editor_beside_changes_scroll_frame_time	scroll frame time above original 8ms budget
+RK-4702	problems_scroll_frame_time	scroll frame time above original 8ms budget
+RK-4703	settings_scroll_frame_time	scroll moved 60, expected more than 100
+RK-4704	settings_search_scroll_frame_time	scroll moved 43, expected more than 100
+RK-5407	no_folder_gitignore_warns	gitignore with no folder: []
+RK-5408	project_gitignore_offers_rust_template	no Rust template in Add Gitignore picker
+RK-5409	built_in_new_file_creates_untitled	expected untitled editor, got None
+RK-5410	display_language_picker_current_english	active language: "en — English (Built-in)", "Current display language"
+RK-5412	simple_file_dialog_shows_hidden_and_subdirectories	simple file dialog: []
+RK-5413	dirty_file_prompt_names_the_target	no save confirmation naming a.txt, pending=false
+RK-5414	palette_lists_import_and_default_profile	startup palette importSettings=false, openProfile.Default=false
+RK-5001	providers_stop_sidebar	a breakpoint stop left Explorer active instead of showing Run and Debug
+RK-5003	providers_call_stack_row	the stopped frame menu lacks Restart Frame, Copy Call Stack and Open Disassembly View
+RK-5004	providers_plain_text_debugger	starting a plain text file without a debugger did not offer the Plain Text debugger search
+RK-5006	providers_rename_word_without_prepare	rename requested prepareRename from a server that only advertised renameProvider true
+RK-5007	providers_rename_rejected	a prepareRename rejection left the rename input open
+RK-5008	providers_rename_edit_cancels	an editor change at the end of the second line did not cancel the rename input
+RK-5010	providers_rename_no_result	a null rename result left the document unchanged but did not notify Brak wyniku.
+RK-5011	providers_reference_open_to_side	openReferenceToSide on the second reference did not create a group
+RK-5013	providers_bulk_stale_edit	stale workspace edit should leave # hell intact, got "# heo worldll"
+RK-5014	providers_bulk_file_then_text	a workspace edit requesting CreateFile then insert did not produce both 1alpha and c.txt
+RK-5015	providers_bulk_text_between_creates	an insert between two CreateFile operations did not produce 1alpha, c.txt and d.txt together
+RK-5016	providers_bulk_closed_model	undo did not reload the closed b.txt model and restore both texts
+RK-5017	providers_bulk_group_redo	grouped inserts should undo to empty and redo to hi!, got "" then "h"
+RK-5018	providers_bulk_move_dirty	workspace RenameFile overwrite did not replace the open target with the dirty source
+RK-5019	providers_bulk_move_split	workspace RenameFile did not reconcile the open target in both groups
+RK-5020	providers_bulk_delete_parent	workspace DeleteFile on the parent should keep the modified text but soft-revert its dirty state
+RK-5021	providers_bulk_sequence	three workspace batches should undo to hello world, hello and empty, got ["hello world", "hello", "hell"]
+RK-5022	providers_bulk_before_stop	undo should respect the group before the space in hi yo!, got ["hi yo", "hi y", "hi "]
+RK-5026	providers_word_navigation	F7 and Shift+F7 should wrap among three occurrences of foo, got offsets [0, 0, 0, 0]
+RK-5027	providers_gutter_while_paused	empty second line gutter lacked the four breakpoint actions and Run to Line in a paused session
+RK-5030	providers_hint_word	inline labels did not align after value and before arg
+RK-5031	providers_hint_equals	the inlay label was not anchored at the equals token
+RK-5033	providers_frame_column_arrow	stopping at column 9 did not reserve the expected 18.4 px before f()
+RK-5034	providers_inlay_inactive_group	the inactive side group still painted its hint after focus returned to the other editor
+RK-5035	providers_marker_scroll_message	Next Problem did not lay out the 40-line marker message inside the editor
+RK-5036	providers_marker_wrap	Next Problem from line 3 should visit lines 5, 9 and 2, got [3, 3, 3]
+RK-5037	providers_add_configuration	Add Configuration did not insert a blank array line with suggestions in the unsaved launch draft
+RK-4800	inactive_manifest_lists_empty_feature_categories_in_label_order	inactive extension categories ["No declarative feature contributions declared in package.json."]
+RK-4803	command_feature_includes_shortcuts_and_menu_context_columns	command feature column visibility [false, false, false, false]
+RK-4805	settings_feature_lists_sorted_keys_and_default_column	settings columns [false, false, false], keys []
+RK-4806	settings_feature_lists_combined_go_and_mod_override	combined language override and settings visible [false, false, false]
+RK-4808	snippets_add_an_undeclared_language_to_the_feature_list	declared and snippet-only languages ["toml"]
+RK-4809	color_feature_keeps_named_light_default_as_code	no editor.background reference in color contribution
+RK-4811	product_icon_theme_and_startup_event_are_listed	product icon and activation event visible [false, false]
+RK-4812	views_feature_lists_locations_in_id_order	view locations table []
+RK-4823	missing_gallery_version_keeps_the_requested_id_and_version_in_the_error	missing version error "Open VSX transport error: HTTP 404"
+RK-4830	builtin_extension_manage_menu_disables_uninstall	built-in extension menu ["Enable (disabled)", "Enable (Workspace) (disabled)", "---", "Disable", "Disable (Workspace) (disabled)", "---", "Auto Update (disabled)", "Auto Update All (From Publisher) (disabled)", "---", "Install Specific Version... (disabled)", "Uninstall", "---", "Copy", "Copy Extension ID", "---", "Apply Extension to all Profiles (disabled)", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4831	application_scoped_extension_checks_apply_to_all_profiles	application scoped menu ["Enable (disabled)", "Enable (Workspace) (disabled)", "---", "Disable", "Disable (Workspace) (disabled)", "---", "Auto Update (disabled)", "Auto Update All (From Publisher) (disabled)", "---", "Install Specific Version... (disabled)", "Uninstall", "---", "Copy", "Copy Extension ID", "---", "Apply Extension to all Profiles (disabled)", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4832	manage_menu_begins_with_set_color_theme	color theme actions ["Enable (disabled)", "Enable (Workspace) (disabled)", "---", "Disable", "Disable (Workspace) (disabled)", "---", "Auto Update (disabled)", "Auto Update All (From Publisher) (disabled)", "---", "Install Specific Version... (disabled)", "Uninstall", "---", "Copy", "Copy Extension ID", "---", "Apply Extension to all Profiles (disabled)", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4833	manage_menu_begins_with_set_file_icon_theme	file icon theme actions ["Enable (disabled)", "Enable (Workspace) (disabled)", "---", "Disable", "Disable (Workspace) (disabled)", "---", "Auto Update (disabled)", "Auto Update All (From Publisher) (disabled)", "---", "Install Specific Version... (disabled)", "Uninstall", "---", "Copy", "Copy Extension ID", "---", "Apply Extension to all Profiles (disabled)", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4835	marketplace_menu_offers_install_version	marketplace version action in ["Install", "---", "Copy", "Copy Extension ID", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4836	publisher_auto_update_is_available_for_installed_extensions	publisher update action in ["Enable (disabled)", "Enable (Workspace) (disabled)", "---", "Disable", "Disable (Workspace) (disabled)", "---", "Auto Update (disabled)", "Auto Update All (From Publisher) (disabled)", "---", "Install Specific Version... (disabled)", "Uninstall", "---", "Copy", "Copy Extension ID", "---", "Apply Extension to all Profiles (disabled)", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4837	workspace_recommendations_can_add_a_marketplace_extension	workspace recommendation action in ["Enable (disabled)", "Enable (Workspace) (disabled)", "---", "Disable", "Disable (Workspace) (disabled)", "---", "Auto Update (disabled)", "Auto Update All (From Publisher) (disabled)", "---", "Install Specific Version... (disabled)", "Uninstall", "---", "Copy", "Copy Extension ID", "---", "Apply Extension to all Profiles (disabled)", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4838	gallery_update_in_extension_editor_identifies_the_new_version	no update action for test.pack 2.0.0
+RK-4839	installing_an_existing_specific_version_is_enabled	installed version action in ["Enable (disabled)", "Enable (Workspace) (disabled)", "---", "Disable", "Disable (Workspace) (disabled)", "---", "Auto Update (disabled)", "Auto Update All (From Publisher) (disabled)", "---", "Install Specific Version... (disabled)", "Uninstall", "---", "Copy", "Copy Extension ID", "---", "Apply Extension to all Profiles (disabled)", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4840	gallery_download_version_picker_has_an_entry_point	download picker action in ["Install", "---", "Copy", "Copy Extension ID", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4841	offline_extension_refresh_discovers_a_new_changelog	changelog visibility true -> true
+RK-4842	language_packs_need_no_apply_to_all_profiles_action	language pack contains profile toggle
+RK-4843	configured_extension_manage_menu_filters_its_contributed_actions	configured extension menu ["Enable (disabled)", "Enable (Workspace) (disabled)", "---", "Disable", "Disable (Workspace) (disabled)", "---", "Auto Update (disabled)", "Auto Update All (From Publisher) (disabled)", "---", "Install Specific Version... (disabled)", "Uninstall", "---", "Copy", "Copy Extension ID", "---", "Apply Extension to all Profiles (disabled)", "---", "Add to Workspace Recommendations (disabled)"]
+RK-4851	shared_binary_document_reloads_replacement_text	reread binary model produced "a\0\0\0b"
+RK-4852	edited_binary_placeholder_contains_only_the_users_edit	edited binary model contained "unsaveda\0\0\0b"
+RK-4854	opening_documents_in_successive_columns_preserves_grid_order	group count and active column [(1, 0), (2, 1), (3, 2), (3, 2)]
+RK-4875	missing_root_in_a_workspace_displays_an_error_marker	missing root does not show the error marker
+RK-5200	announce_cursor_position_reads_the_focused_visual_column	Announce Cursor Position after a tab should expose Line 2, Column 5, no such accessible label appeared
+RK-5201	errors_are_announced_on_a_new_line_and_at_each_position_on_them	Moving onto an error line should expose the German lineHasError announcement, no matching accessible label appeared
+RK-5202	multi_cursor_commands_announce_the_added_cursors	Add Cursor Below should announce line 2 column 1, matching accessible status absent and 1 cursors
+RK-5205	the_sound_help_writes_the_signal_toggled_in_the_pick	Sound help should open the signal picker before toggling the first error signal, no picker opened
+RK-5206	a_second_press_on_the_add_tab_button_picks_the_first_entry_and_the_picked_one_comes_first	The tab picker needs the enabled add button, none was drawn beside a.txt
+RK-5207	a_tab_dropped_on_the_add_tab_button_goes_last	Dropping a.txt onto Add Tab requires an add button after c.txt, no target was drawn
+RK-5209	pill_tabs_keep_the_revealed_close_action_clear_of_the_add_tab_button	The 700px pill layout should show Add Tab beside the last close action, no Add Tab is present
+RK-5210	the_add_tab_button_opens_a_pinned_untitled_editor_after_the_last_tab	The tab strip add button should appear when newTabButton is enabled, no add control appeared
+RK-5214	ctrl_shift_page_up_and_down_move_the_active_tab_in_its_group	Cmd+K Cmd+Shift+Left should move c.txt before b.txt, got [["a.txt", "b.txt", "c.txt"]]
+RK-5216	new_editor_group_adds_an_empty_group_beside_the_active_one	newGroupLeft should focus an empty group left of a.txt, got [["a.txt"]]
+RK-5217	split_editor_into_a_group_copies_the_editor_there	Splitting into the right group should copy and focus b.txt, got [["a.txt", "b.txt"]]
+RK-5218	ctrl_p_again_in_quick_open_navigates_and_releasing_ctrl_opens	Pressing Cmd+P twice should move the Quick Open highlight, it remained on the initial row
+RK-5219	ctrl_page_down_and_up_open_the_next_and_previous_editor_across_the_groups	cmd-alt-left should navigate across split editors to group 0 b.txt, got (1, "c.txt")
+RK-5220	ctrl_page_down_on_the_last_tab_of_the_only_group_opens_its_first	Cmd+Alt+Right on b.txt should wrap to a.txt, got b.txt
+RK-5221	ctrl_tab_walks_the_group_by_recency_and_releasing_ctrl_opens_the_pick	Ctrl+Tab should open the active group MRU picker with the edt active prefix, open=false
+RK-5222	the_group_navigation_keys_stay_in_the_group	In-group navigation with cmd-alt-right should stay in the first group on a.txt, got (0, "c.txt")
+RK-5224	ctrl_cmd_adds_a_cursor_with_the_key_of_the_os	With ctrlCmd a Command-click on line 2 should add a caret, got 1
+RK-5230	the_rulers_are_drawn_at_their_columns	A colored ruler at 5 and a numeric ruler at 10 should both reach the editor, got [10]
+RK-5231	the_rulers_show_beside_a_wrapped_line	A ruler should cross every wrapped view row, no vertical stroke at column 2 on row 0
+RK-5236	an_image_preview_offers_its_editors_in_the_breadcrumbs	PNG breadcrumbs should offer Image Preview as the active editor, opened=true with no Image Preview label
+RK-5237	an_untitled_file_offers_only_the_editors_that_can_open_it	Reopen With should present an Untitled-1 editor picker, no named picker appeared
+RK-5239	markdown_editor_files_offer_their_editors_in_the_breadcrumbs	With the optional Markdown editor installed a.txt should expose Text Editor in breadcrumbs, the picker label is missing
+RK-5244	the_hint_shows_in_an_empty_plain_text_untitled_editor_only	Creating an empty untitled text editor should show Select a language, the hint is missing
+RK-5245	escape_hides_the_classic_hint_and_dismiss_hides_the_list	Escape should dismiss the classic hint in an untitled editor, shown before Escape=false
+RK-5246	the_actions_hint_offers_the_last_picked_editor_first_and_escape_closes_it	The empty-editor actions should offer Select a Language and Open With Another Editor, got select=false another=false
+RK-5248	the_compare_commands_open_diff_editors	Cmd+K D after editing a.txt should open a compare-with-saved diff, no diff became active
+RK-5250	images_preview_opens_in_the_modal_group	Opening a carousel for the workspace PNG should display a modal editor, the workbench pixels are unchanged
+RK-5251	the_carousel_messages_follow_the_display_language_pack	A folder with only a.txt should show the German noImagesFound notification, none appeared
+RK-5252	a_repeated_placeholder_takes_the_typed_text_and_one_undo_takes_it_back	Tab after editing both mirrored name stops should select end, got ""
+RK-5253	a_snippet_inside_a_placeholder_joins_the_session	A nested snippet should step to "n", got "m"
+RK-5254	leaving_a_placeholder_applies_its_transform	Typing fix in the pending upcase transform should produce fix-b-, got "${1/(.*)/fix/}-b-"
+RK-5255	undoing_an_edit_of_a_repeated_placeholder_keeps_the_snippet_session	After undo and replacement of both mirrored placeholders Tab should select end, got ""
+RK-5259	a_failed_detection_warns_in_the_display_language	A failed language detection on extensionless alpha should show the German noDetection message, none appeared
+RK-5262	a_large_file_turns_off_folding_and_highlights_and_prompts_once	Opening a 300002-line document should show one tokenization warning, got 0
+RK-5271	an_image_previewed_in_another_group_gets_a_preview_in_the_active_one	A second group opening the same PNG should get a preview of its own, got [["image.png", "text.txt"], ["text.txt", "image.png"]] with active kind Some(Text)
+RK-5275	opens_a_startup_image_in_its_preview_without_a_resolver_cache	Starting with a PNG should open its image preview without a resolver cache, got Some(Text)
+RK-5278	reopening_as_text_and_back_keeps_one_tab	Reopening a PNG as text then preview should leave one image preview, text=true final=Some(Text)
+RK-5304	an_edit_in_a_read_only_editor_shows_why_and_escape_closes_it	Editing a configured read-only file should leave its text unchanged, got "xabc\ndef"
+RK-5309	the_session_commands_set_toggle_and_reset_the_override	After workbench.action.files.setActiveEditorReadonlyInSession expected read-only=true, text changed=true
+RK-5313	a_held_key_locks_scrolling_until_it_goes_up	Hold Locked Scrolling should engage from the bound shortcut or direct command, the status never appeared
+RK-5314	a_locked_scroll_moves_every_other_visible_editor	Locked split editors should move together from a 100px offset, left=60 focused=100
+RK-5315	a_single_modifier_release_ends_hold_mode	The second Shift press should lock until release even across a click, active on second press=false
+RK-5316	toggling_adds_and_removes_the_status_entry	Toggling locked scrolling should add Scrolling Locked to the status bar, no entry appeared
+RK-5318	a_cursor_reveal_scrolls_at_once_without_the_setting	cursorBottom without smooth scrolling should scroll immediately, offset stayed zero
+RK-5319	a_cursor_reveal_scrolls_smoothly_with_the_setting	Smooth cursor reveal should advance over 125ms, observed first=0 middle=0 end=0
+RK-5324	tab_completes_the_snippet_whose_prefix_is_selected	Tab over a selected snippet prefix should replace word with [], got "    word"
+RK-5326	sticky_lines_come_from_the_document_symbols	After receiving a symbol spanning lines 1 through 30 the sticky row should show its selection line 2, no such row appeared
+RK-5331	typed_words_focus_the_next_row_with_that_prefix	Repeating b after matching beta should advance focus to Bravo at index 2, got None
+RK-5333	a_shown_model_loses_its_ls_and_ps_and_an_undo_brings_them_back	Opening a document with automatic removal should strip LS and PS, got "a\u{2028}b\nc\u{2029}"
+RK-5334	the_question_follows_the_dialog_style	Opening a document with LS should show the custom unusual terminators dialog, its message is missing
+RK-5336	a_variable_row_menu_shows_its_items_and_runs_them_on_the_row	The variable without an evaluate name should offer Copy Value and the watch seven ordered entries, got variable=[] watch=["Copy Expression", "Copy All"]
+RK-5340	the_variable_and_watch_keys_act_on_the_clicked_row	Cmd+Backspace on the clicked watch should remove it, 1 watches remain
+RK-5801	term_extra_outside_cwd_keeps_first_root_title	terminal outside both folders should retain a after reordering, got ${workspaceFolderName} then ${workspaceFolderName}
+RK-5802	term_extra_shift_insert_delivers_drag_selection	Shift+Insert did not deliver selected to the PTY with copied on the ordinary clipboard
+RK-5803	term_extra_middle_click_delivers_multiline_selection	default middle click did not send both complete selected lines to the PTY
+RK-5804	term_extra_paste_selection_recovers_focus	pasteSelection after dragging selected and focusing a text editor did not refocus the terminal
+RK-5805	term_extra_paste_waits_before_following_input	the PTY received multiline paste and the following x before a confirmation prompt
+RK-5806	term_extra_osc633_git_failure_offers_fix	a failed OSC 633 git push did not offer Run: git push --set-upstream origin feat
+RK-6300	finder_drop_copies_and_opens	Finder drop into sub: original=Some("dropped"), copy=None, active=false
+RK-6302	finder_add_folder_in_open_workspace	roots after drop on Explorer blank space: ["a"]
+RK-6305	binary_editor_uses_open_anyway	binary 8-byte file: opened=true, lines=Some(2), Open Anyway=false
+RK-6306	missing_editor_offers_create_file	missing file: opened=false, Create File=false
+RK-6307	over_limit_editor_asks_first	file 1 byte over confirmation limit: opened=true, Open Anyway=false
+RK-6322	reveal_centers_under_six_sticky_ancestors	f100 center below sticky ancestors: before=None, after=Some(108), expected=174
+RK-6324	failed_inline_create_offers_retry	failed create at an occupied path offers no Retry action
+RK-6325	new_file_opens_beside_active_document	New File: picker=false, created=false, pinned=false
+RK-6303	folder_drop_in_text_replaces_root	workbench after folder dropped on text: ["folder"]
+RK-6315	recent_keyboard_cycles_files	Ctrl+R Ctrl+R Ctrl+Shift+R recent selection: None, None, None
+RK-6326	recent_item_icon_resolves_the_file	Open Recent has no file icon for app/main.rs
+RK-6327	recent_item_label_has_name_and_parent	recent picker did not split home/u/project into name and parent
+RK-6310	move_deleted_file_preserves_picked_language	moved model (groups, identity, language, deleted marker): (2, true, "rust", false)
+RK-6311	configured_default_language_of_new_file	files.defaultLanguage=javascript, new model=false, language=None
+RK-6312	inherited_default_language_of_new_file	files.defaultLanguage=${activeEditorLanguage}, new model=false, language=Some("typescript")
+RK-6313	untitled_value_renames_tab	title after setting first line to "foo": None
+RK-6316	remove_folder_uses_focused_root	after removing focused folder: ["folder"]
+RK-6317	remove_folder_does_not_consume_editor	Remove Root from file editor changed roots: ["folder"]
+RK-6321	task_configuration_with_user_tasks_alone	configure tasks with only user task u: []
+RK-5600	a_press_on_a_cut_line_the_model_lost_renders_nothing_whole	Clicking beyond a four-character rendering limit should reveal the live line tail, the glyph pixels stayed unchanged
+RK-5611	a_selection_over_changes_shows_the_selection_toolbar	Selecting ALP over a changed run should replace Revert Hunk with the selection toolbar, Revert Hunk stayed visible
+RK-5613	fit_tabs_preserve_compact_and_shrink_pinned_widths	In legacy compact mode the next title should follow a 38px pinned slot, the long pinned tab still takes its label width
+RK-5614	fit_tabs_keep_revealed_shoulders_and_close_between_sticky_tabs_and_add_tab	After activating the last long tab and resizing to 200px, Close should remain between the pinned tab and Add Tab, it overflows the strip
+RK-5615	wrapped_legacy_fit_tabs_preserve_pinned_row_end_widths	Legacy wrapped compact tabs should begin 38px apart at 110px width, the slot stayed wider
+RK-5674	quick_diff_peek_shows_next_changes_and_closes	With painted changes at 2 and 8, Next Quick Diff from line 1 should move the cursor to line 2, got line 1
+RK-5675	the_quick_diff_peek_reads_the_scrollbar_sizes	The outer quick-diff editor should honor 30px vertical and 20px horizontal scrollbars, measured 13px and 12px
+RK-5679	sticky_shrink_tabs_stay_in_place_while_the_others_scroll	Activating tab 30 should scroll the 28 ordinary tabs and keep the first two fixed, the active tab remains outside the strip
+RK-5680	fit_tabs_release_the_sticky_reserve_only_below_120_pixels	With 56px of pinned tabs the 120px reserve threshold should release the pins at 175px, both titles remained fixed
+RK-5681	a_clipped_connected_tab_keeps_its_cap_and_shoulder_in_the_bar	A connected tab clipped to five pixels should be hidden, its active fill still paints before the toolbar
+RK-5682	tabs_wrap_into_rows_that_keep_room_for_the_actions_after_the_last_tab	Three 100px tabs with action space should move the last tab to a new row at 290px, all titles stayed on row one
+RK-5683	the_add_tab_button_wraps_alone_when_it_does_not_fit_beside_the_last_tab	At 150px the add-tab button should wrap below the long second tab, no separate button row appeared
+RK-6002	glass_button_appears_once_per_draw_and_disappears_on_reset	title bar glass buttons across redraw and reset [0, 0, 0]
+RK-6030	solid_blinking_keeps_settings_search_caret_during_the_find_off_phase	visible carets in Settings and Find at 600ms (false, false)
+RK-6040	keyboard_table_columns_show_dividers_under_reduced_motion	column dividers with reduceMotion off and on [[false, false, false], [false, false, false]]
+RK-6042	control_and_shift_appear_while_held_in_the_recorder	modifier-only previews on the Windows/Linux keymap ["", ""]
+RK-6043	recorder_localizes_one_existing_command	single conflict link ["1 existing command(s) have this keybinding"]
+RK-6044	recorder_substitutes_count_in_polish_conflict_text	three-command conflict link ["3 existing command(s) have this keybinding"]
+RK-6045	recorder_uses_the_plural_english_conflict_text_without_a_pack	two-command conflict link ["2 existing command(s) have this keybinding"]
+RK-6046	empty_define_keybinding_input_paints_a_centered_one_pixel_caret	one-pixel caret columns across Define input center []
+RK-6050	settings_json_query_reveals_the_tab_size_key	caret after opening JSON from @id:editor.tabSize (0, 0)
+RK-6051	splitting_settings_json_retains_the_defaults_resource_in_both_views	defaultsettings/settings.json present at open and after split (false, false)
+RK-6052	switching_to_split_json_with_a_custom_association_opens_the_file	JSON switch opened the user file without the default settings side
+RK-6400	hover_extra_extension_status_check_takes_hover_red	hovered extension status item uses the red text color but does not render a red check icon
+RK-6401	hover_extra_sticky_key	x dismissed the locked Sticky tooltip after pointer exit
+RK-6402	hover_extra_accessible_view_takes_tooltip	Accessible View did not replace the workbench tooltip with Some docs
+RK-6403	hover_extra_markdown_breakpoint_wrap	the breakpoint tooltip should wrap into two lines in a 518 by 44 card above its anchor
+RK-6404	hover_extra_tall_tooltip_scroll	the 60-paragraph tooltip should occupy half a 768px viewport and remain open at the last paragraph after scrolling
+RK-6405	hover_extra_alt_click_file_link	Alt-clicking a rendered local file link did not open the second editor group
+RK-6406	hover_extra_positioned_file_links_keep_editor_type	positioned links should keep b.bin in the editor list and c.code-search out of regular file tabs
+RK-6409	hover_extra_link_copy_retains_url	the Follow link hover part lacks a button for copying its full URL
+RK-6410	hover_extra_keyboard_copy_from_two_links	Space after five Tab stops in the two-link hover did not copy see docs and more
+RK-6411	hover_extra_resize_drag	dragging the south and east borders did not shrink the content hover by 54px and 40px
+RK-6412	hover_extra_history_ref_icons_and_row	history hover should align main, origin/main and v0.21.0 with 14px target, cloud and tag icons on one row
+RK-6413	hover_extra_explorer_title_before_header	Tab after Views and More Actions did not make the first Explorer header expandable with Enter
+RK-6414	hover_extra_search_toggle_to_query	Tab after Toggle Replace did not put the typed needle in the Search query
+RK-6415	hover_extra_history_stats_colors	the history hover stats line should show green insertions and red deletions
+RK-7000	mod_double_taps_dispatch_once	double Shift and Command toggled the sidebar on taps [[false, false], [false, false]]
+RK-7001	mod_timeout_separates_300_from_299_ms	Shift at 0, 300 and 599ms dispatched [false, false, false]
+RK-7002	mod_typing_shifted_letters_does_not_count_as_modifier_taps	two uppercase letters then two Shift taps toggled [false, false, false]
+RK-7003	mod_taps_wait_for_composition_to_end	Shift taps during IME [false, false], dispatch control after IME [false, false]
+RK-6638	the_top_activity_bar_shows_contributed_containers	The top activity bar should gain a second contributed tree icon after runtime registration, both registered trees lack separate buttons
+RK-6640	a_collapsed_view_stays_collapsed_in_the_panel	The collapsed Networks pane should hide its body after moving into the panel, its content is visible
+RK-6641	a_moved_collapsed_view_keeps_its_descriptor_collapsed_in_another_workspace	A collapsed contributed view moved into the primary sidebar should open expanded in this workspace, its descriptor stayed collapsed
+RK-6642	an_extension_container_is_shown_from_the_command_palette	After two registrations, searching for Port Panes should offer exactly one View: Show Port Panes action, got 0
+RK-6643	an_extension_panel_container_is_a_panel_tab	The selected panel tree should draw its contributed tab title Port Panel, no matching tab appeared
+RK-6644	a_panel_container_moved_to_the_side_bar_draws_its_panes_there	After relocating both contributed trees to the sidebar their two pane headers should be visible together, only the selected tree draws
+RK-6646	a_container_dropped_on_the_panel_opens_focused	Moving Extensions to the panel should immediately focus the search input, typing without an extra click left the query empty
+RK-6649	a_side_bar_left_empty_by_a_removed_container_shows_extensions_again	Removing the last two contributed trees should hide the otherwise empty sidebar, a blank sidebar is still visible
+RK-6666	a_press_on_a_native_panel_activates_its_group	Pressing the docked Settings search field in the inactive right pane should focus its group on pointer down, the left group remained active
+RK-6801	scm_history_returns_commit_then_draft	Alt+Up did not recall the previous Git commit from the draft
+RK-6804	scm_tree_folder_context_stages_only_descendants	Git tree lacks a src folder row for the two nested changes
+RK-6806	scm_path_sort_keeps_nested_repository_by_its_parent	Git repository path order should be a, a/c, a-b
+RK-6807	scm_matching_repository_names_show_short_parent_descriptions	duplicate app repositories lack shortened a and b parent descriptions
+RK-6810	scm_tree_group_guide_at_twenty_pixels	changes tree lacks the vertical group guide at pane inset 4 plus 16 pixels
+RK-7700	part_underline_reaches_the_bottom_of_the_row	cursor (x,y,width,height) line (0, 1, 2, 16), underline (0, 16, 7, 2) should share a bottom edge
+RK-7701	part_thin_underline_is_one_pixel	cursor underline (0, 16, 7, 2), underline-thin (0, 1, 2, 16)
+RK-7702	part_thin_line_is_one_pixel	cursor line (0, 1, 2, 16), line-thin (0, 1, 2, 16)
+RK-7703	part_block_outline_is_hollow	block-outline measured 2x16, expected hollow 7x18
+RK-7704	part_cursor_down_respects_explicit_and_reduced_motion	vertical displacement at 0,40,80ms with explicit [18, 18, 18], reduced motion [18, 18, 18]
+RK-7716	first_dirty_key_updates_badge_and_open_editors	first dirty keystroke with Open Editors changed ["editor", "status"]
+RK-7717	cursor_bottom_enables_go_back_in_the_title_bar	cursorBottom, history=0, scrolled=false, changed regions []
+RK-7718	activity_keyboard_focus_uses_active_ink_without_selecting	Search icon keyboard focus: inactive before=true, active ink after=false, still unchecked=true
+RK-7713	explorer_right_window_edge_pages_the_list	right window edge revealed Explorer slider=false, page=549px, scrolled 0px
+RK-7725	explorer_keyboard_hover_then_list_scroll	Explorer list.showHover shown=false, hidden after list.scrollDown=true
+RK-7508	suggest_extra_lazy_word_fallback	expected current document words one,three,two after an empty provider reply, got ""
+RK-7509	suggest_extra_gutter_replacement	second-line gutter click selected (12, 12), typing f yielded "foo fob bar\nfbaz\nqux\n" and []
+RK-7510	suggest_extra_list_scroll	scrolling the 40-item completion popup by 50 px left first visible index 0
+RK-7511	suggest_extra_list_south_drag	visible suggestion rows before south drag, after and on reopen expected 12,9,9, got 10,10,10
+RK-7512	suggest_extra_details_panel	toggling completion details did not place a separate east panel next to the list
+RK-7513	suggest_extra_linked_mirror	linkedEditingRange calls=0, first and second mirror edits produced "<dxiv></div>\n" and "<dxyiv></div>\n"
+RK-7515	suggest_extra_preview_ghost	focusing hello with suggest.preview enabled drew no ghost suffix after h
+RK-7516	suggest_extra_shift_insert_replace	Shift left the text row unchanged instead of switching from h[ello]lo to h[el]lo
+RK-7518	suggest_extra_inspector_toggle	Inspect Editor Tokens and Scopes did not display the standard token type row for a.txt
+RK-7521	suggest_extra_glyph_occupies_margin	adding a first-line breakpoint should move the bulb to column zero, margin=true inline=false
+RK-7301	a_reopened_notebook_editor_brings_back_its_focused_cell_editor_and_selection	Reopening the notebook should restore the backward selection over the final digit of b = 22, it moved or collapsed
+RK-7303	workbench_open_shows_a_notebook_in_the_modal_group	Opening linked.ipynb with modal routing requested should keep it outside the editor grid, the grid has a normal file tab
+RK-7316	a_pinch_over_an_inactive_cell_zooms_without_moving_focus	A 1.1x pinch over the second Python source should increase notebook font size without moving the first selection, the editor stayed at its original size
+RK-7319	the_cell_list_takes_the_keyboard_and_enter_and_escape_move_into_and_out_of_a_cell	Down, Enter and Escape should move between the notebook list and editor without editing the document, Enter inserted a newline
+RK-7327	a_cell_dragged_by_its_left_column_moves_or_copies_to_the_drop_place	Dragging from the first entry's left column below the third should produce b, c, a. The file kept its original order
+RK-7328	the_notebook_list_scrolls_beyond_its_last_cell_with_the_wheel	A 50px wheel movement should scroll beyond a one-cell document by 50px, observed 0px
+RK-7331	the_window_edge_presses_the_notebook_list_scrollbar	Clicking one pixel from the window edge below the thumb should scroll the 40-cell notebook, offset remained zero
+RK-7332	the_outline_header_collapses_and_expands_the_notebook_s_headers	Notebook Outline should collapse Title and then expand to depths 0, 1, 0 for Title, Part and Other, those headings were not available
+RK-7333	markdown_headers_fold_their_sections	Folding the level-two Markdown header should hide its child y while retaining the header, both remain visible
+RK-7336	the_editor_status_of_a_notebook_opened_on_a_markdown_cell_stays_empty	Opening on Markdown should keep the notebook editor status empty when switching to code, the text editor displays a line and column
+RK-7342	the_cell_language_picker_changes_the_language_and_the_kind	Selecting Markdown with the first code source active should change that cell to Markdown, only the whole document language changed
+RK-7350	an_image_diff_shows_the_image_preview_of_each_side	A diff of two solid PNGs should draw the old color on the left and new color on the right, observed solid pixel counts [0, 0]
+RK-7353	an_image_diffs_status_and_zoom_follow_the_side_focused_last	Changing zoom on the original should leave the modified preview at 200% and original at 50%, the two SVG panes use one zoom value
+RK-7355	preview_translates_controls_and_escapes_the_image_name_and_script_text	The Polish zoom template should display % 125 in the image toolbar, SVG preview ignored the catalog
+RK-7356	previews_read_git_resources_and_show_git_lfs_pointers_as_a_message	The upstream 70-byte MP4 pointer should show the Git LFS preview warning, the file opened without that message
+RK-7357	the_image_of_an_open_diff_opens_in_its_own_tab	Opening the modified PNG should keep the diff and create an independent image preview, the group lacks this pair of tabs
+RK-7111	task_default_exit_shows_reuse_prompt	completed default task terminal lacks the reuse prompt
+RK-7112	task_new_panel_exit_shows_close_prompt	completed new-panel task terminal lacks the close prompt
+RK-7113	task_background_exit_with_explicit_keep_open_shows_reuse	background task with reveal=never and close=false lacks the reuse prompt
+RK-7123	task_running_folder_requires_confirmation	Explorer removed folder a without asking to stop its running build
+RK-7131	task_missing_matcher_offers_gulp_specific_choices	selected gulp task ran without a problem matcher prompt
+RK-7133	task_external_console_prompts_for_workspace_without_launching	Open Native Console did not ask for a workspace folder in a two-root workspace
+RK-7800	cancelled_definition_ignores_late_reply	Late definition after editor.cancelOperation moved the cursor from (9, 9) to (0, 0)
+RK-7801	definition_progress_after_delay	No pixel changed in the editor header or top edge while a definition stayed outstanding for 250 ms
+RK-7803	empty_definition_renders_editor_message	Empty definition result for foo did not display a No definition message in the editor
+RK-7802	definition_in_jar_requests_content	A definition at jar:/libs/stdlib-sources.jar!/kotlin/io/Console.kt did not open Console.kt
+RK-7808	command_click_respects_swapped_multicursor_binding	With multiCursorModifier=ctrlCmd a primary click still sent 1 definition request(s)
+RK-7804	reference_preview_keyboard_owns_selected_location	Typing x in the second reference preview should edit line 3, got "xfoo\nbar foo\nfoo\n"
+RK-7805	close_reference_from_second_group	closeReferenceSearch in the second editor group left the first group's References popup open
+RK-7806	hidden_find_options_for_next_match	Selecting the word the via Add Selection to Next Find Match did not reveal case and whole-word options
+RK-7807	hidden_find_options_for_case_toggle	toggleFindCaseSensitive with Find closed did not show the temporary options
+RK-7809	breadcrumbs_keyboard_reveals_parent	Breadcrumb focus, Left x3, Right and Space should reveal class A at (6, 6), got (11, 11)
+RK-7812	expand_selection_uses_provider_after_subword	Expand from foo(b|arBaz) should reuse one provider list for bar, barBaz and foo(barBaz), got 0 requests and [(5, 5), (5, 5), (5, 5)]
+RK-7814	current_line_lenses_offer_two_actions	CodeLens picker should show run and debug for line 1, visible=false, item count=0
+RK-8006	a_view_container_that_goes_away_while_its_layout_is_active_stays_in_the_layout_until_another_view_container_opens_in_its_part_and_shows_when_the_layout_next_applies	Losing the active contributed view should show Explorer temporarily, retain the saved id through registration, and let opening Search replace it. Fallback=false, restored=true
+RK-8009	while_named_layouts_are_enabled_the_layout_control_is_a_single_button_which_names_the_active_layout_once_the_window_restored	Named layouts should consolidate the title controls into a single layout button, observed 4 layout controls after restoration
+RK-8010	the_layouts_menu_lists_the_layouts_with_the_active_one_checked_what_the_window_shows_and_the_actions_that_apply_and_switches_to_a_layout_from_its_entry	The layout control should check Default and the visible parts, its picker lacks the checked Default entry or visibility state
+RK-8045	a_header_dropped_on_another_container_takes_the_drop_position	Dropping Outline immediately before Problems should place it after Timeline, got [Explorer, Timeline, Problems]
+RK-8046	a_moved_container_tab_shows_its_progress_badge	After 400ms the relocated Extensions tab should show a 16px progress badge, no panel-header pixels changed during a pending offline search
+RK-8047	a_drop_past_the_items_goes_after_an_unpinned_last_item	Hiding Extensions then dragging Explorer into the trailing gap should put Explorer last. Hidden=false, last=Some(Extensions)
+RK-8100	workspacemore_user_data_revert_diff	Reverting the settings conflict left its diff open
+RK-8102	workspacemore_associated_initial	New empty memory document associated with an absent file started clean
+RK-8104	workspacemore_default_emptied	Emptying the default memory document left it dirty
+RK-8105	workspacemore_initial_value	Memory document created with Hello World started clean
+RK-8107	workspacemore_untrusted_entry_prompt	Entering an unfamiliar workspace with startupPrompt once showed no trust prompt
+RK-8109	workspacemore_directory_link_focus	Clicking a local folder link in the hover did not focus sub in Explorer
+RK-8800	new_window_without_folder_requests_one_window	vscode.newWindow emitted 0 UI open requests
+RK-8200	debug_more_new_launch_replaces_the_ended_output	relaunching the same debug configuration did not replace the ended session output
+RK-8202	debug_more_user_restart_clears_console	user Restart kept the pre-restart debug output
+RK-8206	debug_more_repl_completions_filter_and_insert	the REPL did not list print, print(0), process and accept the third item
+RK-8207	debug_more_repl_dot_replacement_and_selection	REPL completion start and length did not replace the dot suffix of obj.ba
+RK-8208	debug_more_snippet_respects_console_focus	inserting the value snippet at the focused REPL cursor did not select its first placeholder
+RK-8209	debug_more_snippet_tab_in_repl	x, Tab, y did not fill two snippet placeholders in the REPL with filename replinput
+RK-8216	debug_more_repl_selection_start_between_parentheses	accepting the baz completion did not place the cursor inside its parentheses
+RK-8220	debug_more_offline_welcome_conditions	empty Debug view did not draw the conditional and unconditional viewsWelcome contributions
+RK-8222	debug_more_breakpoint_warning_waits_four_seconds	Debug breakpoints header had no warning after 4 s for an unverified JavaScript breakpoint
+RK-8223	debug_more_disassembly_around_stopped_frame	Open Disassembly View did not request instructions for the stopped frame at 0x1000
+RK-8230	debug_more_inline_values_after_locals_and_continue	no three inline values on the source rows naming a and b followed by removal on continue
+RK-8231	debug_more_inline_hover_shows_the_two_locals	hovering the second line end did not show a code block with b = 2 followed by a = 1
+RK-8232	debug_more_move_editor_clears_its_inline_values	the paused inline value should be present before moving the file and absent after
+RK-8400	explorer_context_preview_follows_clicked_resource	Open Text Preview on a.txt and sub should follow the clicked filename and extension, got [false, false]
+RK-8401	palette_lists_contributed_gitignore_once_with_canonical_title	The contributed gitignore.addgitignore should appear once with canonical title Add Gitignore, got []
+RK-8404	extension_tree_welcome_follows_empty_row_transitions	Tree welcome GitHub icon should appear for an empty provider and hide when populated, got [false, false]
+RK-8405	explorer_command_click_toggles_the_second_row_on_macos	Explorer row fills should mark sub then add and remove a.txt with Cmd-click, counts 1 and [1, 1]
+RK-8408	timeline_select_older_then_newer_exposes_compare_selected	Cmd-selecting the newer Timeline entry after First should expose Compare Selected on the second row
+RK-8409	timeline_without_provider_after_last_editor_closes	Without a workspace provider closing the last editor should explain that the active editor cannot provide timeline information, got ["No active editor."]
+RK-8600	ext9_empty_saved_workspace_prompts_at_startup	No localized trust question at startup for a saved workspace with an empty folders list
+RK-8601	ext9_first_unverified_install	First unverified MS-CEINTL install expected publisher consent before installation, downloads=["MS-CEINTL.pack.vsix"], disk=["ms-ceintl.pack@2.0.0"]
+RK-8602	ext9_cross_publisher_pack_consent	alpha.pack expected consent naming two other publishers and verified ownership, disk=["alpha.pack@2.0.0"]
+RK-8606	ext9_disabled_store_drops_hits	Disabling open-vsx in extensions.stores retained gallery hits ["a.yaml"]
+RK-8607	ext9_resource_link_visibility	Gallery detail resource labels with and without a store page were [] and []
+RK-8608	ext9_detail_install_counts	Extension details did not display grouped 9,442,581 and ungrouped 999 download counts, visible=[false, false]
+RK-8609	ext9_detail_author_and_unsupported_contributions	Gallery details with Zed metadata showed cleaned author names=false, unsupported contributions=false
+RK-8610	ext9_copy_info_last_line	Copy extension info ended with "Package (pub.ext)" for a linked item and "Package (pub.ext)" for a linkless item
+RK-8900	history9_undo_reloads_closed_user_file	after undo across the closed profile file: active="alpha", User/b.txt=None
+RK-8902	history9_named_entry_in_localized_diff	localized comparison with Version {2} has tab title "notes.txt (History)"
+RK-8920	scm_focus_orders_nested_providers_above_changes	Repositories should start hidden and focus should show zeta, indented sub, then alpha above Changes
+RK-8921	scm_nested_provider_paints_the_parent_guide	Selecting the nested sub repository should draw its parent guide 20px from the pane edge
+RK-8922	scm_toggle_and_escape_keep_provider_contents_separate_from_selection	Down and Ctrl+Space should select alpha and beta, Escape should clear row fills, and both should leave only alpha files visible until switching repositories
+RK-8923	scm_reopen_preserves_visible_beta_and_sorts_late_delta_by_name	Reopening should restore beta alone and a newly discovered delta should show all repositories in alpha, beta, delta, gamma order
+RK-8940	locale_more_english_and_french_keep_sorted_display_labels	expected installed labels English and français, got ["en — English (Built-in)", "fr — Français (French)"]
+RK-8941	locale_more_french_description	installed French description should be (fr), got "MS-CEINTL.vscode-language-pack-fr"
+RK-9000	hover_actions_auto_focus_immediately	Right still moved the editor caret after Show Hover with autoFocusImmediately
+RK-9001	hover_actions_alt_middle_click_image	Alt-middle-clicking the local image link did not display image.png over a single editor group
+RK-9002	hover_actions_debug_value_at_cursor	Show Debug Hover at obj.b did not display its Object value in the stopped editor
+RK-9003	hover_actions_diff_next_change_localized	Next Change tooltip did not use Następna zmiana from the Polish editor catalog
+RK-9004	hover_actions_explorer_new_file_localized	Explorer New File tooltip did not use Nowy plik... from the Polish catalog
+RK-9005	hover_actions_problems_localized	Problems tooltip did not use Problemy from the Polish markers catalog
+RK-9006	hover_actions_change_keybinding_localized	a bound shortcut showed Change Keybinding instead of Zmień
+RK-9007	hover_actions_add_keybinding_localized	an unbound shortcut showed Add Keybinding instead of Dodaj
+RK-9008	hover_actions_link_colors_without_override	rendered markdown link did not use #123456 at rest and #654321 under the pointer
+RK-9009	hover_actions_link_colors_with_override	editorHoverWidget.linkForeground did not paint the link #abcdef before and during hover
+RK-9202	preferences_interactions_description	Resting on main.rs's folder description for 1500ms did not display the description tooltip
+RK-9204	preferences_interactions_focus_keys	The !inputFocus shortcut should toggle the sidebar only outside a text editor, got true -> true -> true
+RK-9205	preferences_interactions_fresh_focus	Expected b and terminal-only m to toggle the sidebar, then m in the editor to leave it alone, got true -> true -> true -> true
+RK-9207	preferences_interactions_word_highlights	Both occurrences of “the” should highlight before and after Quick Open, got [false, false] -> [false, false] -> [false, false]
+RK-9208	preferences_interactions_unknown_while_open	After 200ms the editor did not show Unknown Configuration Setting over editor.unknownSetting on line 3
+RK-9209	preferences_interactions_pencil	The editor.wordWrap enum line did not show an edit pencil in the settings gutter
+RK-9210	preferences_interactions_stores	Problems did not show the duplicate extension store warning at line 4 column 3
+RK-9211	preferences_interactions_language_override	Expected separate window-scope and unknown hints in [plaintext], got false and false
+RK-9212	preferences_interactions_scope	Expected workspace-only hints over update.mode and git.path, got false and false
+RK-9213	preferences_interactions_nested	Only nested settings.nope.too should show Unknown Configuration Setting, got outer=false, inner=false, mcp=false
+RK-9214	preferences_interactions_unknown_ranges	Expected faded keys and values of nope.unknown and é, got faded=[false, false, false, false], hints=[false, false, false, false]
+RK-9215	preferences_interactions_modifier_mismatch	Shift and two Command taps then Right and two more Command taps toggled [false, false, false] and [false, false]
+RK-9102	scm_snippet_wraps_the_selected_message_without_editing_the_file	Expanding the selected SCM text should show feat(fix): subject in the message and leave the open file unchanged
+RK-9103	scm_multiline_snippet_uses_the_commit_line_and_indentation	A multiline SCM snippet should use the second line, current word x and four spaces before item
+RK-9104	scm_snippet_tab_navigates_type_scope_subject	Typing through SCM snippet tab stops should change the commit message to feat(scm): wrap
+RK-9105	scm_commit_hint_updates_when_rebound	The commit placeholder should display the configured F8 shortcut
+RK-9106	terminal_panel_focus_resumes_after_text_editing	After editing text, Focus Terminal should return typing to the same visible panel session
+RK-9107	terminal_narrow_right_panel_preserves_120px_for_content	Narrowing the right panel should clamp the tab list to retain 120 pixels of terminal content and widening should restore the list
+RK-9108	terminal_named_profile_at_editor_location	Choosing Named with the editor location should open a Named terminal in the editor area
+RK-9109	terminal_named_profile_uses_ansi_red_for_its_icon	The Named terminal tab icon should use the configured terminal.ansiRed color
+RK-9300	problems_table_excludes_matching_messages	Typing !missing in the Problems table should leave only the unused warning at b.ts line 1
+RK-9301	problems_tree_sorts_files_by_their_worst_marker	The Problems tree should place both files with errors before the warning-only b.ts and order children by severity then line
+RK-9302	problems_tree_preserves_the_parent_of_a_matching_location	Filtering for declared should retain the a.ts problem with its matching declared here location
+RK-9303	problems_tree_negated_glob_excludes_one_file	The negated Problems glob !**/a.ts should keep the warning from b.ts and hide a.ts
+RK-9304	problems_focused_filter_uses_the_free_title_space	The focused Problems filter should grow to 255 pixels in the 710 pixel title
+RK-9305	panel_moved_extensions_tab_keeps_its_install_count	Moving the Extensions view to the panel should preserve a one-extension badge on its tab
+RK-9306	marker_back_at_the_end_of_a_word_selects_its_empty_marker	Previous Problem from the end of value should select the empty diagnostic at column 6
+RK-9307	marker_next_in_files_visits_the_next_resource	Next Problem in Files from b.ts should open the error in c.ts at line 1
+RK-9308	marker_previous_in_files_uses_the_last_position_in_the_previous_resource	Previous Problem in Files with position ordering should open the error on line 5 of a.ts from b.ts
+RK-9309	marker_polish_counts_keep_the_original_message	The marker widget should localize both Polish problem counts while preserving the diagnostic message Error
+RK-9310	output_runtime_arguments_open_the_configured_file_pinned	Running Configure Runtime Arguments in the command palette should open the configured argv.json in a pinned tab
+RK-9312	language_status_diff_tracks_the_modified_documents_limit	With the diff open the modified side should show a language warning at 5001 diagnostics and clear it at 5000
+RK-9313	language_status_folding_limit_shows_configure_in_the_hover	The language hover should explain the ten-region folding limit and offer Configure
+RK-9314	marker_next_in_files_groups_by_resource_then_severity	With default severity order F8 should visit the error and information in a.ts before the error in c.ts
+RK-9401	explorer_filter_visible_results	Explorer rows after highlight, filter, Escape and reopen were ["sub", "a.txt", "other.md"], ["sub", "needle.rs"], ["sub", "a.txt", "other.md"], ["sub", "a.txt", "other.md"]
+RK-9402	explorer_drop_folder_import_keeps_existing_rows	Dropping inner on sub should show added.txt next to kept.txt under inner, saw ["sub", "inner", "kept.txt", "a.txt"]
+RK-9403	explorer_drag_to_folder_shows_child	Dragging a.txt into sub should leave only the nested copy, saw ["sub", "a.txt", "a.txt"]
+RK-9404	explorer_rename_after_reactivation	After Enter, window reactivation and editing the filename the Explorer should show c.txt, got ["sub", "a.txt"]
+RK-9406	search_shift_click_selects_multiple_rows	Shift-click on the fifth Search row did not highlight the first five rows together
+RK-9407	graph_change_rows_have_path_order	Commit change rows should put root files before subfolders in case-insensitive path order, got ["Tests.cs", "Program.cs", "Zeta.md", "alpha.md", "readme.md"]
+RK-9408	graph_auto_ref_picker_categories	Clicking Auto on the graph with branches a and b and tag v1 did not show the grouped reference picker
+RK-9409	graph_filter_uses_translated_auto	The graph reference filter did not display Automatycznie from the Polish history view language pack
+RK-9410	graph_manual_paging_row	The bottom of the 60-commit page lacked the manual Load More row with pageOnScroll disabled
+RK-9412	scm_sort_menu_uses_view_translation	View & Sort should use Drzewo zmian from scmViewPane for View as Tree
+RK-9413	graph_ref_change_while_scrolled	A background ref update should leave the scrolled list marked Outdated until Refresh reveals the new tip
+RK-9414	explorer_tree_visibility_conditions	Expected state and trusted tree headers in the empty Explorer, got []
+RK-9415	explorer_fallback_for_unknown_tree_container	The fallback and surviving Explorer tree headers should be Moved and Seven, got []
+RK-9416	graph_merge_and_join_ink	The M-A/B-C graph should carry both branches between merge and join and paint the primary color at both disc centers
+RK-9417	scm_tree_shows_folder_before_nested_file	SCM tree has no visible compressed lib/sub folder row above a.ts
+RK-9418	search_preview_preserves_space_and_period	The truncated Search preview failed to preserve the last character before the ellipsis for " pixel …"
+RK-9419	explorer_menu_rename_keeps_selection	The renamed c.txt row lost its selection highlight after window reactivation and Enter
+RK-9500	explorer_context_renders_the_polish_copy_path_label	Explorer should display Kopiuj ścieżkę beside ⌥⌘C
+RK-9501	editor_tab_context_renders_the_polish_copy_path_label	Editor title should display Kopiuj ścieżkę beside ⌥⌘C
+RK-9502	palette_theme_query_ranks_the_theme_selector_first	Color theme should select Preferences: Color Theme as the first match
+RK-9503	palette_no_match_displays_empty_results_label	An empty command palette should show No matching commands
+RK-9504	palette_removed_pick_leaves_the_visible_list	Removing the first recent pick should leave exactly the two other picks
+RK-9505	palette_removal_retains_the_active_command	The active second command should remain selected after removing the first
+RK-9506	quick_open_preserves_the_selected_file_when_its_row_moves	Guide should stay selected and open on Enter after its row moves from second to third
+RK-9507	workspace_symbol_empty_query_lists_by_name	Empty workspace symbol search should list Main, rename, run in name order
+RK-9508	workspace_symbol_description_uses_the_container_bullet_and_path	The run symbol should show Runner • src/main.ts beside its name
+RK-9509	workspace_symbol_two_words_match_name_and_container	Searching r runner should keep the run symbol from Runner
+RK-9510	goto_line_pinned_ctrl_on_windows_opens_to_the_side	With pinned Quick Open, Ctrl+Enter should open the position in a side editor on Windows
+RK-9511	goto_line_pinned_command_on_mac_opens_to_the_side	With pinned Quick Open, Cmd+Enter should open the position in a side editor on macOS
+RK-9512	goto_line_alt_enter_keeps_the_source_cursor_in_place	Alt+Enter on 3:2 should open the location in the second group
+RK-9513	goto_symbol_side_button_targets_the_existing_group	The other symbol row should show its Open to the Side button
+RK-9514	scm_toolbar_new_window_picks_up_the_hidden_action	A second workbench with the same profile should start with Refresh hidden and Commit visible
+RK-9515	scm_toolbar_hiding_another_action_updates_the_other_window	Hiding Commit in the first window should hide both SCM actions in the second window
+RK-9516	scm_toolbar_reset_updates_the_other_window	Reset Menu in the first window should restore the hidden action in the second
+RK-9517	command_center_renders_an_extension_default_title	Command Center should display the installed extension's MyTitle default
+RK-9518	command_center_separator_default_alone_leaves_search	With a single file and only a default title separator the command center should show Search
+RK-9519	editor_floating_content_toolbar_filters_contributions_by_extension	A txt editor should show only the matching Text Action from editor/content
+RK-9600	activity_drop_in_place_opens_search	Dropping Search in its existing position before Source Control did not open the Search input
+RK-9601	activity_search_dropped_before_output	Dropping Search at the left edge of Output should place its input in the panel immediately before Output, saw ["problems", "output", "debug console", "terminal", "ports"]
+RK-9602	activity_drag_scm_before_explorer	Dragging Source Control before Explorer should leave it first now and on reopening, got false and false
+RK-9603	outline_is_last_panel_tab	The new Outline tab should be last in the panel, saw ["problems", "output", "debug console", "terminal", "outline", "ports"]
+RK-9604	secondary_to_panel_returns_problems	Moving the secondary side bar back to the panel should restore the Problems tab in its previous order, saw ["output", "debug console", "terminal", "ports"]
+RK-9605	panel_to_secondary_keeps_problems_active	Move Panel to Secondary Side Bar should transfer all tabs and keep Problems visible, got []
+RK-9606	explorer_activity_drag_to_secondary_title	Dragging Explorer to the secondary title should show its file there and remove the activity item
+RK-9607	explorer_returns_from_secondary_by_drag	Dropping the secondary Explorer tab on the Search activity icon did not return Explorer to the primary side bar
+RK-9608	explorer_activity_move_menu_destinations	The default Explorer Move To menu should offer only Secondary Side Bar and Panel, got ["Primary Side Bar", "Secondary Side Bar", "Panel", "Reset View Locations"]
+RK-9609	explorer_tab_reset_location	The relocated Explorer panel tab does not offer Reset Location in its context menu
+RK-9610	explorer_panel_tab_move_menu_destinations	The Explorer panel tab Move To menu should show just the two side bars, got ["Primary Side Bar", "Secondary Side Bar", "Panel", "Reset View Locations"]
+RK-9700	remove_root_opens_a_picker_before_changing_the_tree	Remove Folder must offer a and c in Select workspace folder before dropping a root
+RK-9702	workspace_root_identity_obeys_platform_path_case	Folder and folder should be distinct only on Linux and removing Folder must hide its contents
+RK-9703	saving_a_changed_user_file_must_keep_the_conflict_actions	Save must keep the external snippets.json contents and offer Compare and Overwrite
+RK-9704	saving_a_modified_diff_must_keep_the_conflict_actions	Save in the working-tree diff must retain the dirty tab, preserve the external file and offer Compare and Overwrite
+RK-9705	closing_a_draft_onto_a_dirty_hard_link_preserves_the_draft	saving and closing a draft onto a dirty hard-link alias should keep the draft visible and unsaved
+RK-9706	closing_a_draft_onto_a_clean_open_file_preserves_the_draft	a clean destination open in another group must not consume the closing draft
+RK-9707	closing_a_draft_onto_a_dirty_open_file_preserves_the_draft	a dirty destination open in another group must not consume the closing draft or overwrite the saved file
+RK-9708	trailing_separator_variants_open_the_same_project_path	opening project, project/ and project/. should expose the same normalized folder in Copy Path
+RK-9709	saving_an_associated_draft_must_ask_before_overwriting_a_read_only_file	saving an associated draft over a read-only file should first ask for confirmation in the custom dialog
+RK-9800	close_only_inactive_groups	Close Editors in Other Groups should retain one a.txt tab after two splits, saw 3
+RK-9801	auto_lock_only_split_group	With autoLockGroups enabled for default editors only the split group should show a lock in its menu, saw [false, false]
+RK-9802	swap_comparison_titles	Swap Sides should put b.txt on the left and a.txt on the right, the displayed title and modified filename did not swap
+RK-9803	diff_highlights_follow_last_edit	After prepending zero and typing again the two existing tinted rows should move to 3 and 5 until the 200ms delay expires, saw [1, 3, 5] then [1, 3, 5]
+RK-9804	diff_reload_collapsed_gaps	The comparison should show four collapsed unchanged regions before reload and three after reload, saw 0 and 0
+RK-9805	modified_side_selected_ranges_menu	Stage Selected Ranges should be absent on the original side and present on the modified side, saw [false, false]
+RK-9806	history_open_changes_shows_file_list	Open Changes on a one-file commit should show the history editor title and b.txt in its file list
+RK-9807	reopened_gutter_uses_new_disk_text	A tracked change should mark line 2, then clear after closing and reopening the restored file, saw [] then []
+RK-9808	gutter_waits_for_typing_to_stop	The gutter should mark only line 3 until 200ms after the final edit, then mark lines 1 and 3, saw [1, 3] then [1, 3]
+RK-9809	marker_navigation_reserves_a_row_before_moving	Next Problem should reserve an inline zone below line one for the marker before moving the tab, the second line remained unchanged
+RK-9810	merge_conflict_opens_named_result	Choosing Resolve in Merge Editor on the conflicted file did not open a Merging: result.txt tab
+RK-9811	merge_json_prompts_with_clipboard	Open Merge Editor State from JSON did not display Enter JSON prefilled with the clipboard payload
+RK-9812	condition_editor_reserves_a_row_before_moving	Add Conditional Breakpoint should open an inline editor at line one before moving the tab, line two was not displaced
+RK-9900	explorer_restores_sash_then_reorders_collapsed_timeline	Moving collapsed Timeline above Files should retain 28, 300, 334 pixels, got ["project", "Outline", "Timeline"] [300, 334, 28]
+RK-9901	explorer_open_editors_body_clamp_reallocates_space_to_files	Expected 94 and 506 then 28 and 572 twice, got [160, 440] with three editors, [160, 440] empty and [160, 440] reopened
+RK-9902	scm_history_split_accounts_for_the_bottom_gap	Equal-weight Changes and Graph panes should occupy 328 and 334 pixels including the bottom gap, got [331.0, 331.0]
+RK-9903	dialog_cancel_is_next_to_the_rightmost_primary_button	The macOS three-button close dialog should place Cancel between Don't Save and Save All & Close, got ["cancel", "discard", "primary"]
+RK-9904	debug_stopped_session_uses_five_weighted_panes	A stopped session with loaded sources and three breakpoint rows should allocate 201, 148, 191, 28 and 94 pixels to the five Debug panes, got [44.0, 56.0] then None for the split around Loaded Scripts
+RK-10000	reopening_an_arranged_workspace_restores_the_right_hand_panel	the reopened workspace must retain all four visible bounds, including the right-hand Output panel
+RK-10001	changing_title_bar_style_prompts_before_restart	switching the title bar to native must ask to restart before changing the controls
+RK-10002	changing_hidden_caption_controls_prompts_before_restart	switching window controls from hidden to custom must ask to restart
+RK-10003	opening_json_from_the_language_filter_places_the_caret_inside_a_new_block	opening JSON for the json language should reveal its new block at line 3, column 9
+RK-10004	reopen_with_lists_split_settings_before_the_text_editor	Reopen Editor With for settings.json should list the split settings editor before Text Editor
+RK-10005	installing_the_configured_abyss_theme_should_repaint_without_a_manual_preview	installing the already configured Abyss theme should immediately paint the active editor with #000c18
+RK-10006	file_icon_picker_keeps_the_package_label_beside_translated_none	File Icon Theme should show Ingen and the contributed None label with its Default settings ID
+RK-10007	product_icon_picker_translates_the_default_entry	Product Icon Theme should show the localized default entry Standard
+RK-10008	clicking_the_markdown_shortcut_source_opens_the_matching_extension	clicking the Extension source of Open Preview to the Side must open the Markdown Language Features editor
+RK-10009	show_hover_explains_the_unknown_key_under_the_caret	Show Hover at column 13 inside cmd+nokey must explain that the combination cannot be produced
+RK-10010	valid_shortcuts_stay_unmarked_while_an_untypable_key_shows_the_error	the US layout should flag ctrl+abnt_c1 without flagging ctrl+k ctrl+; or shift+ctrl+p
+RK-10011	the_import_notification_names_the_extension_missing_from_both_sources	an import notification should name beta.two when it is unavailable from the registry and the local source
+RK-10012	the_import_of_two_extension_publishers_prompts_once_for_trust	importing Red Hat and Beta extensions should ask for publisher trust once
+RK-10013	keybinding_array_marks_the_two_key_strings_in_their_own_columns	keybindings.json should mark ctrl+abnt_c1 as an error and cmd+oem_1 as information at their respective key strings
+RK-10014	a_second_command_tap_must_still_release_the_terminal_link_modifier	on the second Command tap the terminal link should highlight while held and return to its original pixels on release
+RK-10015	disabling_the_seti_file_icons_removes_the_explorer_glyph	setting workbench.iconTheme to null should remove the visible Seti glyph from the a.txt Explorer row
+RK-10100	problems_bulb_after_opening_file	opening b.ts after hovering its closed-file diagnostic left the Problems row without a quick-fix lightbulb
+RK-10101	problems_bulb_in_other_group	hovering bad x with a.ts open in the other editor group showed no quick-fix lightbulb
+RK-10102	problems_bulbs_survive_second_hover	hovering bad x then bad y did not keep both Problems lightbulbs until the marker list changed
+RK-10103	diagnostic_hover_opens_its_quick_fix	hovering the marked let did not expose a Quick Fix link opening the Fix action
+RK-10104	lenses_above_both_functions	the resolved reference count and extra vertical space above the second function were missing
+RK-10105	selection_format_with_range_provider	Format Selection at the end of line two did not apply the range-only formatter edit to b=2
+RK-10106	keyboard_parameter_hint_retrigger	typing ( after foo and then a comma did not display the first and second signatures in turn
+RK-10107	standalone_color_picker_captures_input	showing the standalone color picker twice left typed x in the document instead of focusing the picker
+RK-10108	document_highlight_read_write_colors	moving to bar did not paint distinct write and read highlights on the first and third foo
+RK-10109	semantic_readonly_variable_and_function_colors	full semantic tokens did not give readonly x and function foo distinct foreground colors
+RK-10110	color_box_moves_after_typed_character	typing x before #ff0000 did not leave a red color swatch immediately after x
+RK-10111	inlay_maximum_is_shared_between_labels	with maximumLength 8 the rendered second inlay after abcdef differed from gh followed by an ellipsis
+RK-10112	inlay_space_and_tab_have_no_break_width	inlay text containing a space and a tab did not match the rendered nonbreaking-space control
+RK-10113	crlf_selection_in_find_field	Find opened on the multiline CRLF selection without the LF-normalized text in its input
+RK-10114	suggest_completion_with_inline_continuation	a visible hello suggestion for h did not paint both the ello suffix and the separate world continuation
+RK-10115	suggest_prefers_continued_item	the widget did not focus hello and draw its inline world continuation when hallo also matched
+RK-10116	inline_suffix_shortens_while_typing	the inline suffix after foo did not appear, shorten after b and disappear on incompatible i
+RK-10117	plaintext_snippet_suggestions_after_file_edit	editing snippets/plaintext.json did not expand the suggested hello prefix into hello and help
+RK-10118	declined_highlights_keep_textual_match	moving to bar with a provider declining highlights did not paint the single textual bar match
+RK-10119	manual_word_highlight_replaces_ranges	two word-highlight triggers at the same caret did not change the two highlighted foo occurrences to only the second
+RK-10120	explicit_parameter_hint_cycle	manually invoked signatures did not wrap from the second overload to the first and back before an empty answer
+RK-10121	rangeless_completion_shifts_closing_paren	an inline foobar) item without a range did not preview bar before the existing closing parenthesis
+RK-10122	inline_toolbar_above_second_line	typing b after foo on line two with the inline toolbar always enabled did not show its 1/1 counter above that row
+RK-10123	fix_all_reports_no_actions_in_editor	invoking Fix All with an empty set of available actions did not show the editor message
+RK-10200	explorer_fuzzy_find_prefers_the_extension_boundary	Fuzzy Explorer Find should highlight t after the dot in notes.txt
+RK-10201	explorer_shows_problem_count_before_git_modified_badge	Explorer should show 2, M for a modified file with two problems
+RK-10202	open_editors_counts_shared_dirty_file_once_after_split	Open Editors should show 1 unsaved both before and after splitting the same dirty file
+RK-10203	terminal_history_renders_multiline_command_in_one_row	Run Recent Command should show echo a⏎b⋯c for the completed multiline command
+RK-10204	terminal_history_abbreviates_only_complete_home_components	Recent command descriptions should abbreviate HOME/src as ~/src and keep a sibling with the same prefix absolute
+RK-10205	terminal_failed_command_hover_shows_action_and_exit_code	Hovering the finished terminal command marker should offer Show Command Actions and report failed (Exit Code 2)
+RK-10206	terminal_ctrl_space_requests_suggestions_for_a_live_prompt	Ctrl+Space at git ch with shell ghost text should open terminal suggestions containing checkout
+RK-10207	timeline_first_action_is_pin_current_timeline	The first visible Timeline toolbar action should be Pin Current Timeline
+RK-10300	bundled_zed_catppuccin_has_its_publisher_and_source_without_settings	the bundled Zed Community catalog should list Catppuccin and identify its source without an extensions.stores setting
+RK-10301	disabled_galleries_offer_the_store_manager_instead_of_packages	disabling both stores should replace the TOML results with No stores are enabled and a Manage Stores action
+RK-10302	a_scoped_query_for_a_disabled_store_uses_the_ordinary_empty_message	an explicit disabled Open VSX filter should show No extensions found without an unscoped store warning or old results
+RK-10303	both_toml_rows_name_their_stores_in_search_order	a TOML search across Open VSX and Mirror should list both publishers with their store names in configuration order
+RK-10304	the_mirror_filter_removes_the_open_vsx_toml_card	filtering the results to Mirror should leave only beta.toml and remove the Open VSX result
+RK-10305	a_failed_gallery_has_an_inline_retry_while_the_mirror_still_lists_toml	the unavailable Open VSX store should have its own Retry row alongside the Mirror result beta.toml
+RK-10306	the_latest_offline_refresh_replaces_an_older_visible_toml_result	the latest offline Marketplace reply should replace redhat.toml with the offline message
+RK-10307	opening_a_search_editor_from_alpha_carries_case_and_one_context_line	Open New Search Editor with Alpha selected and Match Case enabled should display Search: Alpha
+RK-10308	a_completed_search_hints_at_history_until_previous_is_rebound	a focused Search box with prior queries should lose its history hint when Previous is rebound to Alt+Up
+RK-10309	adding_a_workspace_folder_offers_child_for_directory_navigation	Add Folder to Workspace with simple dialogs should offer child and another from the parent of the workspace
+RK-10310	entering_a_missing_folder_prompts_to_create_it	accepting missing in the simple folder picker should retain the path and ask whether to create the directory
+RK-10311	a_tilde_replaces_the_cleared_folder_path_with_the_isolated_home	a tilde typed in the cleared simple folder picker should expand to the home folder with a trailing separator
+RK-10400	long_ascii_hover_uses_the_pointed_cell	hovering column 19995 of the 20000-character overflow line did not use that cell as its anchor
+RK-10401	replaced_row_ignores_the_next_press	pressing the old sixth row before repaint moved the caret from after x to before it after Select All and replace
+RK-10402	indentation_fold_controls_across_edits	plaintext indentation controls did not appear on line four and follow the delayed edits in the single and split editors
+RK-10403	contributed_editor_title_run_dropdown	an installed editor/title/run contribution did not show the split Run action with Port Run and Port Debug before Preview
+RK-10404	word_highlights_follow_editor_refocus	moving the caret from the empty row to foo with Explorer focused and then refocusing the editor did not restore both foo highlights
+RK-10405	shift_drop_picks_nearest_root_or_all_absolute	Shift-drop did not insert a.md for the nested root and absolute paths for the mixed workspace and external selection
+RK-10500	zen_mode_hides_relative_digits_and_restores_them_on_exit	Zen Mode should hide relative line numbers and restore the relative digit after leaving
+RK-10501	editor_type_chevron_layout	At 2x the 1px chevron canvas after Text at 11px should start at 26.5 logical pixels
+RK-10502	media_zoom_at_half_size_is_reported_in_the_status_bar	At half scale the image preview should show 50% in the status bar
+RK-10503	media_status_bar_formats_byte_kilobyte_and_megabyte_sizes	The media status bar should show 1000B, 1.50KB and 5.00MB for the three loaded files
+RK-10504	tree_resource_free_folder_and_file_display_theme_icons	A resource-free TreeView item should draw its requested folder or file Codicon
+RK-10505	tree_nested_checkbox_is_visible_before_the_click	The first child a/1 should expose its unchecked TreeView checkbox before selection
+RK-10600	find_preserves_white_match_text_past_a_thousand_hits	Expected white foreground in a highlighted non-active match among 1001 hits.
+RK-10601	typed_prefix_keeps_the_rangeless_inline_suffix_through_two_matching_keys	Typing foo, b and a should preview bar, ar and r from a rangeless inline item.
+RK-10602	deleting_a_typed_character_previews_world_on_the_original_line	Deleting x after hello on line one should preview world before moving to line two.
+RK-10603	inline_preview_precedes_the_explicit_hello_suggestion	Typing h should preview ello world before the explicit hello suggestion opens.
+RK-10604	quick_suggest_waits_for_the_suffix_after_abcd	Typing d after abc with offWhenInlineCompletions should preview Suffix without a quick suggestion popup.
+RK-10800	markdown_editor_and_preview_are_separate_choices	Open With for readme.md showed Markdown Preview but did not offer the separate Markdown Editor
+RK-10801	custom_editor_when_filters_picker_even_with_association	changing the editor contribution condition around an explicit Markdown association did not show, hide, hide and restore its Open With choice
+RK-10802	conflicting_default_editors_offer_a_choice	opening a.bin with two matching default editors did not show the warning with both Configure Default and Keep Test Edit
+RK-10803	oversized_custom_document_reports_text_fallback	opening the eight-byte big.bin in text mode did not report the four-byte limit of Test Editor in the notification center
+RK-10700	debug_unsupported_attach_offers_install_or_open_launch	Starting a mono attach should offer Install mono Extension, Open 'launch.json' and Cancel in the unsupported-type dialog
+RK-10701	debug_exception_stops_with_widget_in_focused_editor_before_escape	Stopping on the first line of a.txt with an exception should show boom in the focused editor before Escape
+RK-10702	debug_candidate_placeholder_after_f9_on_a_stopped_source_line	A stopped adapter offering breakpointLocations should reserve one 0.9em candidate slot at column 10 after adding a line breakpoint

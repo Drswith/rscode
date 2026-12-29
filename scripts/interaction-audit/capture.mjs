@@ -1,3 +1,4 @@
+import { closeReference } from './close.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -12,9 +13,13 @@ import {
   VIEWPORT_W,
   VIEWPORT_H,
 } from '../ref-dump/common.mjs';
-import { recordStates } from './states.mjs';
+import { controlScenes, recordPanel } from './panel.mjs';
+import { listSize, recordStates } from './states.mjs';
+import { recordMenu } from './menu.mjs';
+import { recordOverlays } from './overlays.mjs';
 import { inspector } from './dom.mjs';
-import { scenes, probes, leftPolicy } from './scenes.mjs';
+import { environment } from '../rokartur/fixture.mjs';
+import { scenes, listScenes, probes, leftPolicy, navigation, navigationPath, navigationPoints } from './scenes.mjs';
 
 const pointOutside = [704, 730];
 export function fixture(root, delay, theme, scene) {
@@ -40,11 +45,16 @@ export function fixture(root, delay, theme, scene) {
         'user.email=fixture@example.invalid',
         ...args,
       ],
-      { cwd: ws },
+      { cwd: ws, env: environment(root) },
     );
+  const rows = Object.hasOwn(listScenes, scene)
+    ? Array.from({ length: listSize }, (_, i) => path.join(ws, 'probe-row-' + String(i).padStart(3, '0') + '.txt')) : [];
+  for (const name of rows) fs.writeFileSync(name, 'ROWMARK\n', { flag: 'wx' });
   git('init', '-q', '-b', 'main');
   git('add', '.');
   git('commit', '-qm', 'initial');
+  if (scene === 'stateChangesRows')
+    for (const name of rows) fs.appendFileSync(name, 'changed\n');
   fs.appendFileSync(path.join(ws, 'src/lib.rs'), '\n// modified\n');
   const settings = path.join(root, 'profile/User/settings.json');
   writeJson(settings, {
@@ -110,8 +120,10 @@ async function record(page, dir, plan, config, app, ws) {
         const data = {};
         document.addEventListener(
           'wheel',
-          ({ wheelDeltaY, deltaY, deltaMode }) => {
-            Object.assign(data, { wheelDeltaY, deltaY, deltaMode });
+          (event) => {
+            const { wheelDeltaY, deltaY, deltaMode } = event;
+            const overList = event.composedPath().some(e => e.classList?.contains('monaco-list'));
+            Object.assign(data, { wheelDeltaY, deltaY, deltaMode, overList });
           },
           { capture: true, passive: true, once: true },
         );
@@ -138,8 +150,11 @@ async function record(page, dir, plan, config, app, ws) {
       if (op === 'scroll') await page.mouse.wheel(0, Number(key));
       if (op === 'down') await page.mouse.down();
       if (op === 'up') await page.mouse.up();
-      if (op === 'right' || op === 'click')
-        await page.mouse.click(x, y, { button: op === 'right' ? 'right' : 'left', delay: 25 });
+      if (op === 'right' || op === 'click') {
+        // Holding the right button can dispatch mouseup to a new panel menu item.
+        const delay = op === 'right' && target?.zone === 'panel' ? 0 : 25;
+        await page.mouse.click(x, y, { button: op === 'right' ? 'right' : 'left', delay });
+      }
       cursor = point;
     }
     if (wait) await page.waitForTimeout(wait);
@@ -172,13 +187,15 @@ async function record(page, dir, plan, config, app, ws) {
       assert(b, 'missing route ' + route.selector);
       const pt = [Math.floor(b.x + b.width / 2), Math.floor(b.y + b.height / 2)];
       await step('move', 90, pt);
+      await step(route.button || 'click', 540, pt, '', 'entry', null, true);
       if (plan.scene === 'profiles') {
-        // Opening the profile list can trigger a toolbar refresh on first use.
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const opened = await step('click', 650, pt, '', 'entry', null, true);
-          if (opened.menus.length) break;
-        }
-      } else await step(route.button || 'click', 540, pt, '', 'entry', null, true);
+        // The first click can leave either app with its menu closed. Record it,
+        // then reset both before opening the menu with the same input.
+        await step('key', 280, pt, 'Escape', 'reset', null, true);
+        await step('move', 140, pointOutside);
+        await step('move', 90, pt);
+        await step('click', 540, pt, '', 'entry', null, true);
+      }
     }
   }
   if (scope !== '.monaco-menu') await step('move', 120, pointOutside);
@@ -208,36 +225,32 @@ async function record(page, dir, plan, config, app, ws) {
   }
   // These traversals exercise the live tab order (including newly contributed
   // tabs), and keep the intermediate target inventories for coverage accounting.
-  if (['activitySwitch', 'panelSwitch', 'fileOpen', 'layoutButtons'].includes(traversal)) {
-    const paths = [];
-    const seen = new Set();
-    const add = (t, p) => {
-      if (!seen.has(p.join())) {
-        paths.push({ t, p });
-        seen.add(p.join());
-      }
-    };
-    for (const t of targets) {
-      if (plan.scene === 'fileOpen' && t.role === 'treeitem' && /\.(rs|ts|md)$/.test(t.name)) {
-        // A preview starts at a fresh tab on the next file. Exercise the icon
-        // side before the text to avoid treating an already-open preview as new.
-        const row = targets.find((v) => v.kind.includes('monaco-icon-label') && v.rect[1] === t.rect[1]);
-        if (row?.iconWidth) add(t, [row.rect[0] + Math.floor(row.iconWidth / 2), t.point[1]]);
-        add(t, t.point);
-      } else if (
-        plan.scene === 'layoutButtons' &&
-        /^Toggle (Primary Side Bar|Secondary Side Bar|Panel)/i.test(t.name)
-      ) {
-        add(t, t.point);
-      } else if (t.role === 'tab' && ['activitySwitch', 'panelSwitch'].includes(traversal)) add(t, t.point);
-    }
+  if (navigation.includes(traversal)) {
+    const paths = navigationPath(traversal, targets);
+    const probe = plan.scene !== 'stateWindow' && !config.limit;
     assert(paths.length, 'empty navigation path');
-    plan.distinctPoints = paths.length;
+    plan.distinctPoints = probe ? new Set(paths.flatMap(({t,p}) =>
+      navigationPoints(traversal,t,p).map((pt) => pt.join()))).size : paths.length;
     plan.reached = [];
     for (const { t, p } of paths) {
+      if (probe) await step('move', 220, pointOutside);
       const target = await inspect(p);
       if (/trash|kill|discard|commit|delete|install|close/.test(target.hit)) continue;
-      await step('move', 75, p, '', 'center', t);
+      if (probe) {
+        const matches = (point) => api.evaluate((a, v) => a.matches(v), { ...t, point });
+        for (const point of navigationPoints(traversal, t, p)) {
+          await step('move', 70, point, '', point === p ? 'center' : 'child', t);
+          assert(await matches(point), 'stale navigation hit ' + point);
+          await step('wait', config.delay + 130, point, '', 'dwell', t, true);
+          if (t.name === 'Ports') continue;
+          const menu = await step('right', 160, point, '', 'context', t, true);
+          if (menu.menus.length) await step('key', 250, point, 'Escape');
+          await step('move', 180, pointOutside);
+        }
+        await step('move', 75, p);
+        assert(await matches(p), 'moved before press ' + p);
+        await step('wait', 0, p, '', 'ready', t, true);
+      } else await step('move', 75, p, '', 'center', t);
       await step('down', 68, p, '', 'press', t, true);
       const state = await step('up', 465, p, '', 'release', t, true);
       if (plan.scene === 'stateWindow') {
@@ -290,8 +303,17 @@ async function record(page, dir, plan, config, app, ws) {
       await step('wait', config.delay + 130, point, '', 'dwell', t, true);
   }
   await step('move', 240, pointOutside, '', 'leave', null, true);
+  const more = async () => {
+    const options = { plan, scope, step, api, enter, base, targets, scan };
+    await recordMenu(options);
+    await recordOverlays(options);
+    await recordPanel(options);
+    if (events.some((e) => e.phase === 'ready'))
+      plan.distinctPoints = new Set(events.filter((e) => e.owner != null).map((e) => e.point.join())).size;
+  };
   // A click that dismisses an existing overlay is not a context-menu probe.
   if (menuScene) {
+    if (!config.limit) await more();
     await step('key', 180, cursor, 'Escape', 'escape', null, true);
     return;
   }
@@ -330,10 +352,18 @@ async function record(page, dir, plan, config, app, ws) {
       !t.kind.includes('statusbar-item')
     )
       continue;
+    const check = policy === 'toggle' && controlScenes.includes(plan.scene);
+    if (check) await step('wait', 0, point, '', 'ready', t, true);
     await step('down', 65, point, '', 'press', t, true);
-    const state = await step('up', 230, point, '', 'release', t, true);
-    if (policy === 'toggle') await step('click', 130, point, '', 'restore', t, true);
-    else if (
+    const persist = plan.scene === 'settings' && policy === 'toggle';
+    const state = await step('up', persist ? 1100 : 230, point, '', 'release', t, true);
+    if (policy === 'toggle') {
+      const restored = await step('click', persist ? 1100 : 130, point, '', 'restore', t, true);
+      if (persist || check) {
+        assert(before.selected && state.selected !== before.selected, 'checkbox did not change');
+        assert.equal(restored.selected, before.selected, 'checkbox failed to restore');
+      }
+    } else if (
       state.menus.length ||
       state.quick ||
       state.notifications ||
@@ -349,6 +379,7 @@ async function record(page, dir, plan, config, app, ws) {
       await step('key', 140, cursor, 'Escape');
     }
   }
+  if (!config.limit) await more();
 }
 export async function capture(scene, out, config) {
   const dir = path.join(out, scene);
@@ -362,6 +393,8 @@ export async function capture(scene, out, config) {
       executablePath: DEFAULT_VSCODE_BIN,
       timeout: 30000,
       args: [
+        '--new-window',
+        '--use-mock-keychain',
         '--user-data-dir=' + path.join(tmp, 'profile'),
         '--extensions-dir=' + path.join(tmp, 'extensions'),
         '--locale=en-US',
@@ -378,11 +411,11 @@ export async function capture(scene, out, config) {
         ws,
         path.join(ws, 'src/app.ts'),
       ],
-      env: { ...process.env, ZDOTDIR: tmp },
+      env: environment(tmp),
     });
     const page = await app.firstWindow({ timeout: 30000 });
     await page.waitForSelector('.part.titlebar');
-    if (scene === 'stateWindow') plan.initialSize = await page.evaluate(() => [innerWidth, innerHeight]);
+    plan.initialSize = await page.evaluate(() => [innerWidth, innerHeight]);
     const size = [VIEWPORT_W, VIEWPORT_H];
     await app.evaluate(({ BrowserWindow }, [w, h]) => {
       const win = BrowserWindow.getAllWindows()[0];
@@ -395,7 +428,7 @@ export async function capture(scene, out, config) {
   } catch (e) {
     plan.error = e.message;
   } finally {
-    if (app) await app.close().catch(() => {});
+    if (app) await closeReference(app);
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
     writeJson(path.join(dir, 'baseline.json'), plan);
   }

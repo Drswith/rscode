@@ -1,0 +1,345 @@
+{
+  "keyboard": {
+    "a_multi_chord_keybinding_is_dispatched": {
+      "bindings": [
+        [
+          "cmd+k cmd+i",
+          "myCommand",
+          false
+        ]
+      ],
+      "steps": [
+        {
+          "command": null,
+          "key": "cmd-k",
+          "waiting": true
+        },
+        {
+          "command": "myCommand",
+          "key": "cmd-i",
+          "waiting": false
+        }
+      ]
+    },
+    "a_multi_chord_keybinding_with_an_empty_command_is_not_a_command": {
+      "bindings": [
+        [
+          "cmd+k cmd+i",
+          "myCommand",
+          false
+        ],
+        [
+          "cmd+k cmd+i",
+          "",
+          false
+        ]
+      ],
+      "steps": [
+        {
+          "command": null,
+          "key": "cmd-k",
+          "waiting": true
+        },
+        {
+          "command": null,
+          "key": "cmd-i",
+          "waiting": false
+        }
+      ]
+    },
+    "a_single_chord_keybinding_is_dispatched": {
+      "bindings": [
+        [
+          "cmd+k",
+          "myCommand",
+          false
+        ]
+      ],
+      "steps": [
+        {
+          "command": "myCommand",
+          "key": "cmd-k",
+          "waiting": false
+        }
+      ]
+    },
+    "a_single_chord_keybinding_with_an_empty_command_unbinds_it": {
+      "bindings": [
+        [
+          "cmd+k",
+          "myCommand",
+          false
+        ],
+        [
+          "cmd+k",
+          "",
+          false
+        ]
+      ],
+      "steps": [
+        {
+          "command": null,
+          "key": "cmd-k",
+          "waiting": false
+        }
+      ]
+    },
+    "can_trigger_command_that_is_sharing_keybinding_with_chord": {
+      "bindings": [
+        [
+          "cmd+k cmd+x",
+          "chordCommand",
+          false
+        ],
+        [
+          "cmd+k",
+          "simpleCommand",
+          true
+        ]
+      ],
+      "steps": [
+        {
+          "context": true
+        },
+        {
+          "command": "simpleCommand",
+          "key": "cmd-k",
+          "waiting": false
+        },
+        {
+          "context": false
+        },
+        {
+          "command": null,
+          "key": "cmd-k",
+          "waiting": true
+        },
+        {
+          "command": "chordCommand",
+          "key": "cmd-x",
+          "waiting": false
+        }
+      ]
+    },
+    "cannot_trigger_chord_if_command_is_overwriting": {
+      "bindings": [
+        [
+          "cmd+k cmd+x",
+          "chordCommand",
+          true
+        ],
+        [
+          "cmd+k",
+          "simpleCommand",
+          false
+        ]
+      ],
+      "steps": [
+        {
+          "command": "simpleCommand",
+          "key": "cmd-k",
+          "waiting": false
+        },
+        {
+          "context": true
+        },
+        {
+          "command": "simpleCommand",
+          "key": "cmd-k",
+          "waiting": false
+        },
+        {
+          "command": null,
+          "key": "cmd-x",
+          "waiting": false
+        }
+      ]
+    },
+    "issue_16498_chord_mode_is_quit_for_invalid_chords": {
+      "bindings": [
+        [
+          "cmd+k cmd+x",
+          "chordCommand",
+          false
+        ],
+        [
+          "backspace",
+          "simpleCommand",
+          false
+        ]
+      ],
+      "steps": [
+        {
+          "command": null,
+          "key": "cmd-k",
+          "waiting": true
+        },
+        {
+          "command": null,
+          "key": "backspace",
+          "waiting": false
+        },
+        {
+          "command": "simpleCommand",
+          "key": "backspace",
+          "waiting": false
+        }
+      ]
+    }
+  },
+  "language_blocks": {
+    "a_code_editor_reads_its_language_block": {
+      "[plaintext]": {
+        "editor.guides.indentation": true,
+        "editor.renderWhitespace": "all"
+      },
+      "editor.guides.indentation": false,
+      "editor.renderWhitespace": "none"
+    },
+    "bracket_pair_colorization_takes_the_language_block": {
+      "[plaintext]": {
+        "editor.bracketPairColorization.enabled": false
+      },
+      "editor.bracketPairColorization.independentColorPoolPerBracketType": true
+    },
+    "the_mouse_find_scroll_and_minimap_options_take_the_language_block": {
+      "[plaintext]": {
+        "editor.columnSelection": true,
+        "editor.contextmenu": false,
+        "editor.definitionLinkOpensInPeek": true,
+        "editor.doubleClickSelectsBlock": false,
+        "editor.find.addExtraSpaceOnTop": false,
+        "editor.find.findOnType": false,
+        "editor.find.loop": false,
+        "editor.minimap.autohide": "scroll",
+        "editor.minimap.enabled": false,
+        "editor.minimap.renderCharacters": false,
+        "editor.minimap.scale": 2,
+        "editor.minimap.side": "left",
+        "editor.mouseMiddleClickAction": "openLink",
+        "editor.mouseWheelZoom": true,
+        "editor.multiCursorModifier": "ctrlCmd",
+        "editor.scrollOnMiddleClick": true,
+        "editor.selectedTextMatchMode": "caseSensitive",
+        "editor.smoothScrolling": true,
+        "editor.stickyScroll.maxLineCount": 2
+      }
+    }
+  },
+  "line_edges": {
+    "cursorLineEnd": [
+      [
+        0,
+        0
+      ],
+      [
+        13,
+        13
+      ]
+    ],
+    "cursorLineEndSelect": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        13
+      ]
+    ],
+    "cursorLineStart": [
+      [
+        13,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "cursorLineStartSelect": [
+      [
+        13,
+        13
+      ],
+      [
+        13,
+        0
+      ]
+    ]
+  },
+  "options": {
+    "CURSOR_BLINKING": [
+      [
+        "solid",
+        "solid"
+      ]
+    ],
+    "CURSOR_STYLE": [
+      [
+        true,
+        "line"
+      ]
+    ],
+    "FONT_SIZE": [
+      [
+        null,
+        "default"
+      ],
+      [
+        0,
+        "default"
+      ],
+      [
+        2,
+        6
+      ],
+      [
+        500,
+        100
+      ],
+      [
+        "13.5px",
+        13.5
+      ]
+    ],
+    "LINE_HEIGHT": [
+      [
+        null,
+        0
+      ],
+      [
+        -3,
+        0
+      ],
+      [
+        1.6,
+        1.6
+      ],
+      [
+        500,
+        150
+      ]
+    ],
+    "RENDER_WHITESPACE": [
+      [
+        null,
+        "selection"
+      ],
+      [
+        "everything",
+        "selection"
+      ],
+      [
+        "all",
+        "all"
+      ]
+    ],
+    "TAB_SIZE": [
+      [
+        null,
+        4
+      ]
+    ]
+  }
+}

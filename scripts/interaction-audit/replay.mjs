@@ -3,11 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { relativeMenus } from './menu-relative.mjs';
 import { fixture } from './capture.mjs';
+import { environment } from '../rokartur/fixture.mjs';
 
 export async function replay(out, names, jobs = 1) {
   const cargo = [
     'build',
+    '--locked',
     '-p',
     'rscode-workbench',
     '--example',
@@ -35,11 +38,14 @@ export async function replay(out, names, jobs = 1) {
       try {
         fixture(root, plan.config.delay, plan.config.theme, scene);
         fs.rmSync(path.join(dir, 'replay.json'), { force: true });
-        await promisify(execFile)(executable, [root, dir], {
+        const run = folder => promisify(execFile)(executable, [root, folder], {
           cwd: root,
           timeout: 240000,
-          env: { ...process.env, HOME: root, ZDOTDIR: root, XDG_CONFIG_HOME: root },
+          env: environment(root),
         });
+        fs.rmSync(path.join(dir, 'relative.json'), { force: true });
+        await run(dir);
+        await relativeMenus(plan, dir, path.join(root,'relative'), run);
         console.log('replayed', scene);
       } catch (e) {
         console.error(scene, e.message);

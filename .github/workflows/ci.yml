@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      strict_interactions:
+        description: Fail on every measured difference or unresolved prerequisite
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,6 +48,22 @@ jobs:
       - name: Run zero-Cargo structural & architecture guardrails
         run: sh ./scripts/guardrails.sh
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Verify pinned interaction corpus, imports and reporting
+        run: |
+          node --test scripts/interaction-audit/audit.test.mjs scripts/rokartur/*.test.mjs
+          map=scripts/rokartur/behavior-map.tsv
+          if git cat-file -e "HEAD^1:$map" 2>/dev/null; then
+            git show "HEAD^1:$map" > "$RUNNER_TEMP/previous.tsv"
+            python3 scripts/rokartur/behavior.py --previous-map "$RUNNER_TEMP/previous.tsv"
+          else
+            python3 scripts/rokartur/behavior.py
+          fi
+          python3 -B scripts/rokartur/behavior_test.py
+          python3 -B scripts/rokartur/cleanup_test.py
+
       - name: Enforce Apache-2.0 allowlist & zero GPU/WebView crate bans
         if: steps.plan.outputs.platforms != '[]'
         uses: EmbarkStudios/cargo-deny-action@v2
@@ -66,6 +87,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
       - name: Install Rust 1.100.1 toolchain
         uses: dtolnay/rust-toolchain@master
         with:
@@ -79,7 +104,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked --no-deps -- -D warnings
 
       - name: Workspace unit, zero-alloc & headless cpui-test suites
-        run: cargo test --workspace --locked --no-fail-fast
+        run: python -B scripts/rokartur/cleanup.py -- cargo test --workspace --locked --no-fail-fast
 
       - name: 4-Pillar 180-frame live-Electron visual audit & SHA-256 verification
         if: runner.os == 'macOS'
@@ -95,3 +120,132 @@ jobs:
       - name: Coverage ledger verification (>= 442 units, 0 broken anchors)
         if: runner.os == 'Linux'
         run: cargo run -p xtask --locked -- ledger-check
+
+  interaction:
+    name: VS Code 1.151.1 · full interaction audit
+    needs: [guardrails, accessibility]
+    # Always run the hosted checks when the optional AX job is skipped or reports differences.
+    if: ${{ !cancelled() && needs.guardrails.result == 'success' && needs.guardrails.outputs.platforms != '[]' }}
+    runs-on: macos-15
+    timeout-minutes: 240
+    env:
+      PAIR_JOBS: '3'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@v2
+      - name: Install isolated reference and offline themes
+        id: reference
+        run: |
+          ./scripts/bootstrap-vscode-src.sh
+          sh scripts/rokartur/ci-reference.sh
+      - name: Check interaction examples
+        run: |
+          cargo test --locked -p rscode-syntax --example rokartur_inputs
+          cargo test --locked -p rscode-workbench --example interaction_replay --example rokartur_regions --example rokartur_corners --example rokartur_registry
+      - name: Check behavior assertions and known differences
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: python3 scripts/rokartur/behavior.py --run
+      - name: Include native results from the authorized desktop
+        if: ${{ !cancelled() && needs.accessibility.outputs.artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.accessibility.outputs.artifact }}
+          merge-multiple: true
+          path: target/rokartur
+      - name: Capture application menus, command registries and localization keys
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: |
+          if test -f target/rokartur/registry/summary.json; then
+            node scripts/rokartur/registry.mjs --report
+          else
+            node scripts/rokartur/registry.mjs
+          fi
+          node scripts/rokartur/inputs.mjs
+      - name: Run every upstream scenario and optional window × theme
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: node scripts/rokartur/run.mjs all
+      - name: Verify both captures and publish differences
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: |
+          node scripts/rokartur/report.mjs || status=$?
+          cat target/rokartur/runs/summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit "${status:-0}"
+      - name: Replay hover and context menu targets in all four reference themes
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: node scripts/rokartur/run.mjs all probe
+      - name: Verify target coordinates, transitions and menu metadata
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: |
+          node scripts/rokartur/report.mjs --probes || failed=$?
+          cat target/rokartur/reference/summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"
+      - name: Recheck shifted debug controls with live DOM positions
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: |
+          node scripts/rokartur/run.mjs all debug-hit || failed=$?
+          node scripts/rokartur/report.mjs --debug-hits ${{ inputs.strict_interactions && '--strict' || '' }} || failed=$?
+          cat target/rokartur/debug-hits/summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"
+      - name: Verify full-resolution pixels against reference DOM regions
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: node scripts/rokartur/regions.mjs
+      - name: Compare all Chromium and CPU corner samples
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: node scripts/rokartur/corner-check.mjs
+      - name: Sweep individual hit areas, menus, hover transitions and focus
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: node scripts/interaction-audit/run.mjs --jobs 3 --out target/rokartur/interaction
+      - name: Summarize all audit layers
+        if: ${{ !cancelled() && steps.reference.outcome == 'success' }}
+        run: |
+          node scripts/rokartur/summary.mjs ${{ inputs.strict_interactions && '--strict' || '' }} || failed=$?
+          cat target/rokartur/verification.md >> "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"
+      - name: Retain frame pairs, differences, traces and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interaction-macos-${{ github.run_attempt }}
+          path: target/rokartur
+          if-no-files-found: error
+          retention-days: 7
+
+  accessibility:
+    name: Native accessibility tree and editor navigation
+    # Requires a logged-in, AX-authorized Mac. Never run untrusted PR code on it.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.RSCODE_AX_RUNNER != ''
+    runs-on: ${{ vars.RSCODE_AX_RUNNER }}
+    outputs:
+      artifact: ${{ steps.retain.outputs.artifact-id }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: |
+          cargo build --locked -p rscode --bin rscode
+          node scripts/rokartur/a11y.mjs
+      - name: Capture both native menu trees on the same desktop
+        if: ${{ !cancelled() }}
+        run: node scripts/rokartur/registry.mjs
+      - uses: actions/upload-artifact@v4
+        id: retain
+        if: always()
+        with:
+          name: interaction-ax-${{ github.run_attempt }}
+          path: |
+            target/rokartur/a11y
+            target/rokartur/registry
+          if-no-files-found: error
+          retention-days: 7

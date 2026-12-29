@@ -3,6 +3,8 @@
 > **状态**：`V1.0–V3.5`（`M0–M24`，`DRS-290–DRS-366`，`v0.3.5`）已**全部已完成 / Done**；当前活跃攻坚里程碑为 **`V3.6`（`M25` / `ADR-0013`：承认 `Route B` 跨引擎物理基线与真机 9 项确定性 UI/交互修复）**
 > **开源协议**：`Apache-2.0`
 
+工作台跨引擎验证见[上游脚本、行为测试与 CI 对拍](../scripts/rokartur/README.md)和[分区交互审计](../scripts/interaction-audit/README.md)。这些测试只在本地或 CI 使用隔离的 Electron 参考进程，产品仍由 cpui 纯 CPU 渲染。
+
 ## 一、项目定位与核心刚性红线
 
 `Drswith/rscode` 基于 `DEEIX-AI/cpui`（`v0.4.3`，`Apache-2.0`）构建一款**毫秒级冷启动、100% 纯 CPU 软件渲染、原生对齐 Code - OSS（VS Code 开源底座）核心交互与视觉生态**的轻量级代码编辑器：

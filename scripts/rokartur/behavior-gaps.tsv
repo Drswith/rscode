@@ -1,0 +1,759 @@
+# upstream file::test	remaining assertion or fixture gap, not an exemption
+editor_view/diff_editor_view/tests.rs::the_delay_of_an_edit_made_while_a_diff_runs_starts_with_the_edit	The comparison recomputes synchronously, without a first pending diff to hold for 150ms and then check visibility at 190ms and 200ms from the edit.
+editor_view/diff_editor_view/tests.rs::a_diff_stopped_early_offers_to_remove_the_limit	No timeout event for a comparison stopped at 5000ms is available to trigger the Remove Limit action. A manually posted notification would supply the expected UI.
+editor_view/diff_editor_view/tests.rs::a_thread_on_the_original_side_opens_room_in_the_modified_side	No comment controller and thread zone can be placed on the original side to measure the matching first-line fill height on the modified side.
+editor_view/diff_gutter.rs::the_toolbar_stays_inside_its_change	The fixed header actions have no scroll-following hunk toolbar to center, clamp to its bottom margin, and recenter over a single line.
+editor_view/injected_text_view.rs::hidden_text_is_not_drawn	No hidden spans can accompany the xyz injection in t('ab') x. End-of-line hint pills cannot test the two removed character ranges.
+editor_view/merge_editor_view/tests.rs::ignore_is_undone_and_redone_on_the_results_stack	There is no Ignore action on a conflict tied to a merge result's own undo and redo history.
+editor_view/merge_editor_view/tests.rs::toggle_between_inputs_moves_the_keyboard_focus	A merge result and two read-only inputs cannot exchange focus, take Find, or restore the previous pane after closing help.
+editor_view/merge_editor_view/tests.rs::complete_merge_is_gits_floating_button_over_a_conflicted_result	No merge result canvas can gain the git.mergeChanges context and show a floating Complete Merge button only during a merge.
+editor_view/merge_editor_view/tests.rs::the_overlays_stay_inside_their_code_editor	There is no merge acceptance overlay clipped to the code area to test hits below the editor, under sticky scroll and inside the pane.
+editor_view/merge_editor_view/tests.rs::each_pane_draws_the_last_focused_editors_conflict	No three merge panes can display the second conflict selected in the most recently focused editor.
+editor_view/multi_diff_editor_view/tests.rs::a_file_that_does_not_load_shows_the_binary_placeholder_and_reveal_scrolls_to_its_line	No multi-diff list can combine an unloadable binary card with a second file whose line must be revealed below it.
+editor_view/multi_diff_editor_view/tests.rs::a_reveal_of_a_file_does_not_wait_for_its_diff	There is no second file card that can be activated while its comparison is still pending.
+editor_view/multi_diff_editor_view/tests.rs::a_reveal_waits_for_the_diffs_above_unless_the_list_scrolls	No pending upper card can delay a lower file reveal or allow a list scroll to cancel it.
+editor_view/multi_diff_editor_view/tests.rs::a_late_diff_does_not_reveal_over_a_newer_navigation	No pending multi-diff list reveal can be superseded by a later selection before the earlier comparison completes.
+editor_view/multi_diff_editor_view/tests.rs::a_reveal_in_an_open_editor_waits_for_the_diff_of_an_edited_file	An already open multi-diff file cannot be edited and revealed again while its comparison is being recomputed.
+editor_view/multi_diff_editor_view/tests.rs::a_reveal_expands_a_collapsed_file	No collapsed multi-diff file can receive a line 301 reveal and expand automatically.
+editor_view/multi_diff_editor_view/tests.rs::an_scm_group_editor_follows_the_group_and_keeps_each_file_state	No multi-diff editor follows the SCM Changes group while preserving a.txt's collapsed state on insertion of c.txt.
+editor_view/multi_diff_editor_view/tests.rs::focus_file_list_takes_the_keys_and_enter_opens_the_file	No separate multi-diff file list can take Down without moving selection and then return focus to file two on Enter.
+editor_view/multi_diff_editor_view/tests.rs::the_content_menu_floats_over_the_diffs	There is no multi-diff content overlay to test Keep and Undo placement or its 28px and 30px heights.
+editor_view/sticky_scroll_view.rs::cmd_over_a_sticky_span_with_definitions_underlines_it	No sticky-scroll span hit testing or modifier-based definition underline in an editor overlay.
+find_widget/tests.rs::an_edit_through_the_tab_moves_the_focused_peek_editors_cursor_before_the_highlights	No focused embedded peek code editor sharing the tab model. The normal split case is separate.
+explorer_actions/tests.rs::dragging_in_a_provider_folder_moves_the_provider_resources	There is no memfs-backed Explorer root to drag a.txt from or receive the provider ENOPRO notification.
+explorer_actions/tests.rs::cmd_v_pastes_the_files_finder_copied	The harness accepts text paste and dropped paths but has no Finder file-list clipboard entry. A drop would exercise a different route.
+explorer_actions/tests.rs::a_moved_folder_views_actions_follow_the_container_it_is_in	The Folders pane cannot be moved into Source Control independently of the Explorer container to test the relocated title actions.
+explorer_actions/tests.rs::a_vfs_root_has_the_resource_keys_of_its_uri	A local folder cannot reproduce a vscode-vfs root with a provider-only child, missing Finder actions and Delete Permanently.
+explorer_actions/tests.rs::the_carousel_of_no_selection_opens_the_media_of_the_first_file_root	The media action uses external Quick Look. Headless execution cannot verify that the first root image opens without a notice.
+search_actions/tests.rs::search_editor_match_foreground_follows_only_the_high_contrast_themes	The search hits cannot be opened in a Search Editor with the match style ranges needed to compare the four different themes.
+search_actions/tests.rs::search_editor_keys_select_matches_delete_file_results_and_focus_the_query	There is no editable results document with its own query input for Select Matches, deleting a file result block and Escape.
+timeline_view/tests.rs::keys_move_the_focus_select_a_range_and_type_to_a_label	Timeline lacks a keyboard focus target, row selection handles and injectable item menu.
+timeline_view/tests.rs::show_hover_focuses_the_focused_actions_hover_and_escape_returns_to_it	No keyboard focus path to a Timeline Pin action or managed hover focus trap.
+scm_actions/tests.rs::an_inline_submenu_opens_with_the_toolbar_arguments	No provider-owned inline SCM title submenu can be contributed with a source-control handle and a git.stash action.
+scm_actions/tests.rs::git_1_148_scm_welcome_and_open_merge_editor_follow_their_context_keys	With an actual three-stage merge conflict, Resolve in Merge Editor appears for both a clean file and the conflict. Its static presence cannot establish activeResourceHasMergeConflicts filtering or the openingLocation welcome.
+scm_graph_view/tests.rs::all_and_auto_are_exclusive_in_the_ref_picker	The graph reference button does not open a picker, so selecting All or Auto against a previous multi-selection cannot be exercised.
+scm_view/tests.rs::a_status_bar_command_with_an_empty_id_is_not_clickable	The built-in status bar cannot register an SCM status action carrying an empty extension command ID.
+scm_view/tests.rs::a_repositorys_menus_read_its_context_value	Provider entries expose no extension contextValue or contributed menu predicate under test.
+scm_view/tests.rs::explorer_mode_expands_a_lone_repository_and_restores_expanded_rows	Providers have no SCM explorer mode with persisted expanded artifact paths.
+scm_view/tests.rs::a_repository_found_after_loading_keeps_its_stored_hidden_state	No saved hidden flags for repositories discovered after a loading-complete event.
+scm_view/tests.rs::explorer_mode_lists_artifact_groups_and_refreshes_them	No SCM artifact group provider or group refresh event.
+scm_view/tests.rs::duplicate_timestamp_bar_follows_focus_and_selection	No artifact timestamp bars or artifact focus/selection targets.
+backup_tracker/tests.rs::a_resolving_notebook_keeps_its_source_after_focus_and_column_change	No notebook resolver, column association or delayed notebook extension response channel.
+backup_tracker/tests.rs::closing_the_notebooks_source_does_not_publish_it_or_detach_the_existing_view	No pending notebook source handle or detachable notebook view.
+text_files/tests.rs::a_user_data_file_with_a_query_opens_with_the_providers_bytes	No vscode-userdata resource query or provider-byte input.
+text_files/tests.rs::save_as_over_a_file_open_in_another_group	No public Save As target routing onto a second group's already open model.
+text_files/untitled_tests.rs::a_language_given_on_create_wins_over_the_files_default_language	No languageId argument channel on New Untitled File.
+text_files/untitled_tests.rs::a_language_set_by_an_extension_is_remembered_as_set_explicitly	No extension command channel for the explicit-language notification.
+workspace_actions/tests.rs::open_folder_with_true_opens_a_new_window	No forceNewWindow argument dispatch and headless native-window count.
+workspace_actions/tests.rs::open_folder_already_open_elsewhere_goes_to_that_window	No shared native window registry to locate an existing project window.
+workspace_actions/tests.rs::open_folder_of_an_untitled_workspace_opens_its_file	No untitled workspace URI resolver rooted at user-data/Workspaces.
+workspace_actions/tests.rs::open_folder_of_another_scheme_opens_a_virtual_workspace	No virtual workspace scheme registry.
+workspace_actions/tests.rs::open_folder_without_a_uri_picks_one_for_a_new_window	No native folder picker callback for a missing URI.
+workspace_actions/tests.rs::open_folder_on_an_allowed_unc_host_keeps_its_options	No injectable UNC allowlist prompt and openFolder options dispatch.
+workspace_actions/tests.rs::open_folder_with_two_folders_on_an_allowed_unc_host_opens_both_as_folders	No allowed-UNC resolution or multiple native target windows.
+workspace_actions/tests.rs::open_folder_of_a_file_in_an_extension_development_window_ignores_the_setting	No extension-development window identity in the headless workbench.
+workspace_actions/tests.rs::new_window_with_reuse_empties_this_window	No newWindow command options for reuseWindow.
+workspace_actions/tests.rs::open_folder_opens_its_window_with_the_forced_profile	No per-window profile selection API.
+workspace_actions/tests.rs::open_folder_without_a_recent_entry_leaves_the_history_alone	No noRecentEntry option or matching recent-file persistence service.
+workspace_actions/tests.rs::the_dock_follows_the_recently_opened_list_after_800_ms	No native Dock recent-list bridge in this harness.
+workspace_editing/tests.rs::an_extension_adds_a_folder_of_its_file_system_provider	No memfs folder provider or extension workspace-folder URI transport.
+workspace_editing/tests.rs::replacing_the_folder_of_another_scheme_enters_a_workspace_of_the_new_folder_only	No non-file workspace scheme to replace using a folder splice.
+workspace_editing/tests.rs::a_new_workspace_keeps_the_window_profile	No profile binding between untitled and saved workspace windows.
+workspace_editing/tests.rs::without_a_folder_a_task_takes_the_first_folder_and_send_sequence_a_file_folder	No mixed virtual and file roots or sendSequence variable expansion context.
+workspace_editing/tests.rs::a_walkthrough_restores_in_the_folder_of_its_uri	No walkthrough editor URI restoration API.
+workspace_editing/tests.rs::the_startup_readme_comes_from_a_file_folder_only	No virtual folder fixture for startup README preference.
+workspace_editing/tests.rs::configure_snippets_offers_a_file_folder_only	No mixed-scheme folder picker for Configure Snippets.
+workspace_editing/tests.rs::tasks_take_no_folder_of_another_scheme	No virtual folder URI in task folder resolution.
+workspace_editing/tests.rs::the_native_console_opens_in_the_active_file_folder_for_a_folder_of_another_scheme	Requires virtual folder routing and native console launch, unavailable headlessly.
+workspace_editing/tests.rs::recommendation_pickers_list_file_folders_only	No mixed-scheme recommendation folder picker.
+workspace_editing/tests.rs::a_terminal_description_names_the_folder_of_its_launch	No terminal description resolver for a supplied extension PTY launch cwd.
+workspace_editing/tests.rs::a_local_path_is_never_inside_a_folder_of_another_scheme	No virtual root that can share a local folder path to test scope isolation.
+keybindings_editor_view/tests.rs::a_column_width_must_be_an_integer_percentage	The shortcut table has no exposed column width parser. The prompt prerequisite is checked separately.
+preferences/unsupported_settings/tests.rs::a_key_without_a_value_is_not_a_setting	The settings JSON editor does not expose schema diagnostic ranges or faded decorations for the target and override context.
+preferences/tests.rs::pick_workspace_folder_answers_the_accepted_folder_as_the_api_expects	The active workbench API does not expose the asynchronous workspace-folder picker reply.
+preferences/tests.rs::a_workbench_action_from_the_secondary_side_leaves_it_active	No split settings editor with an independently focused virtual defaults resource and a reopen-with editor type picker.
+preferences/unsupported_settings/tests.rs::a_setting_set_by_policy_gets_only_the_policy_hint	No policy source and corresponding policy-only setting diagnostic fixture.
+preferences/unsupported_settings/tests.rs::profile_settings_files_mark_what_the_other_profile_file_applies	No independent profile settings files or profile-specific diagnostic owner.
+preferences/unsupported_settings/tests.rs::restricted_settings_in_an_untrusted_workspace_get_a_warning	No workspace trust service for restricted setting diagnostics and Manage Workspace Trust actions.
+preferences/unsupported_settings/tests.rs::an_untrusted_setting_offers_to_manage_workspace_trust	No workspace trust service for restricted setting diagnostics and Manage Workspace Trust actions.
+preferences/unsupported_settings/tests.rs::layout_settings_mark_other_keys_and_language_blocks_once	No named layout settings scope or layout-only validation of language blocks.
+settings_editor_view/tests.rs::switch_to_json_does_not_redirect_a_late_document_editor_from_a_locked_source	No late extension custom editor activation queue or custom editor association for settings JSON.
+settings_editor_view/tests.rs::queued_settings_singleton_does_not_remove_the_later_focused_editor_group	No late extension custom editor activation queue or custom editor association for settings JSON.
+settings_editor_view/tests.rs::show_hover_on_a_focused_list_row_shows_its_delayed_hover	The settings exclusion row lacks the focusable glob list item required by Show Hover.
+settings_editor_view/tests.rs::a_policy_setting_disables_its_select_and_its_hover_applies_the_policy_filter	No managed policy fixture for the disabled enum or policy filter action.
+settings_editor_view/tests.rs::layout_settings_error_action_follows_the_original_layout	The settings editor has no named layout target, layout resource, or inactive layout change worker.
+settings_editor_view/tests.rs::editing_a_setting_of_an_inactive_layout_follows_the_language_pack	The settings editor has no named layout target, layout resource, or inactive layout change worker.
+themes/tests.rs::the_host_color_scheme_picks_the_preferred_theme_setting	The public settings API has no injectable host dark and high-contrast color scheme.
+themes/tests.rs::set_running_extensions_reloads_contributed_theme_colors	No running-extension host update callback to rebuild contributed theme colors.
+themes/tests.rs::kwin_blur_controls_answer_only_with_an_answering_blur_effect	No KWin desktop service, retry loop, profile recovery state, or storage acknowledgement events.
+themes/tests.rs::blur_steps_are_only_for_a_window_whose_own_glass_asks_for_the_blur	The workbench has no Liquid Glass shell or per-window KWin blur request to observe across settings and preview transitions.
+debug_console.rs::the_console_shows_the_focused_sessions_elements_with_merged_children_and_the_picker_focuses_another	There is a single DebugState console. No separate and mergeWithParent session relationship or REPL session picker can be created for the three outputs.
+task_service.rs::a_folder_change_during_the_remove_confirmation_removes_the_confirmed_folder	Removing a running task root proceeds immediately in the existing confirmation probe RK-7123. There is no pending dialog during which to insert n before a and b.
+terminal_editor/tests.rs::a_quick_pick_shown_over_the_icon_picker_drops_its_content	The command palette must replace a live icon picker on an editor terminal. The existing panel Change Icon probe cannot supply that editor picker.
+terminal_editor/tests.rs::an_answered_paste_into_a_closed_terminal_keeps_the_focus	The existing multiline paste probe already reaches the missing confirmation. There is no pending answer to apply after the terminal is closed.
+terminal_editor/tests.rs::a_terminal_editor_revives_with_its_history_after_a_restart	Panel sessions have no corresponding editor terminal model to revive.
+terminal_editor/tests.rs::a_contributed_profile_is_picked_and_created_by_its_provider	Profile discovery is local. No contributed terminal profile provider RPC.
+terminal_editor/tests.rs::a_contributed_editor_keeps_the_keys	No extension editor terminal for input routing.
+terminal_editor/tests.rs::showing_an_editor_terminal_reveals_its_editor_and_not_the_panel	No terminal editor tab to reveal independently of the panel.
+terminal_editor/tests.rs::revealing_a_terminal_in_an_inactive_group_keeps_typing_in_the_text_editor	No inactive editor terminal group to reveal while typing in another editor.
+terminal_editor/tests.rs::revealing_a_terminal_in_the_main_window_preserves_auxiliary_input	No auxiliary window input surface.
+terminal_editor/tests.rs::showing_an_editor_terminal_preserves_input_to_the_focused_panel	Cannot reveal an editor terminal alongside the focused panel.
+terminal_editor/tests.rs::showing_an_editor_terminal_preserves_input_only_to_a_visible_editor	No editor terminal visibility/focus transfer model.
+terminal_editor/tests.rs::showing_a_terminal_editor_focuses_the_window_that_holds_it	No window ownership model for terminal editor activation.
+terminal_editor/tests.rs::focus_terminal_follows_the_first_panel_terminal_created_by_an_extension	No extension-created terminal registration event.
+terminal_view/ime.rs::revealing_the_panel_preserves_the_focused_editor_composition	No editor terminal to keep composing while showing the panel.
+terminal_view/ime.rs::switching_to_text_invalidates_the_terminal_editor_before_repaint	No editor terminal IME target that can become a text editor before repaint.
+terminal_view/ime.rs::terminal_blur_follows_composition_into_another_window	No second native window for composition handoff.
+terminal_view/ime.rs::reusing_a_terminal_rejects_callbacks_from_the_previous_session	No terminal reuse callback generation or stale-IME delivery API.
+terminal_view/ime.rs::revealing_an_editor_preserves_composition_only_while_the_panel_keeps_focus	No editor terminal to reveal while preserving a panel composition.
+terminal_view/tests.rs::osc99_pending_notifications_do_not_follow_a_reused_terminal	No OSC 99 pending notification model or reused session generation.
+goto_symbol/tests.rs::a_host_selection_in_another_group_keeps_the_recently_used_walk	No MainThreadTextEditors $trySetSelections endpoint for a background group.
+goto_symbol/tests.rs::go_to_definition_with_location_asks_at_the_span_and_keeps_the_cursor	The command interface takes an ID without the location span argument needed to override the caret.
+quick_access/tests.rs::a_dynamic_selection_keeps_its_type_for_f5	Requires a dynamic debug provider and host selection type persisted across F5.
+quick_input_view/tests.rs::space_checks_the_focused_item_once_an_arrow_key_moved_into_the_list	No public multi-select checkbox quick pick model for testing Space and arrow focus.
+quick_input_view/tests.rs::quick_pick_accessible_name_preserves_translated_and_user_supplied_text	No public quick pick accessible name builder accepting translated and custom labels.
+quick_open/tests.rs::a_media_preview_s_history_entry_is_the_file_it_shows	Requires a media webview panel, its editor history input and reopening a video preview.
+quick_pick_pin.rs::a_pinned_session_command_stays_pinned_until_the_session_ends	No public terminal command pin storage keyed by session timestamp and shell.
+menubar/tests.rs::a_menu_click_runs_its_command_with_from_menu_in_the_active_window	The public typed MenubarAction route exposes neither custom handler registration with arguments nor a from-menu payload.
+menubar/tests.rs::the_app_menu_shows_the_update_state_after_about	No workbench update service with Idle, Checking and Downloaded states feeding the native app menu.
+menubar/tests.rs::the_window_menu_has_always_on_top_and_switch_window	Window items are assembled by the native executable. The workbench model only exposes localized window labels, not checked always-on-top actions.
+menubar/tests.rs::truncate_middle_keeps_both_ends	No public middle-truncation helper or corresponding path truncation in the recent-menu builder.
+menubar/tests.rs::a_frame_updates_the_menu_bar_200_ms_later	No installed native menu update state or 200ms debounce driven by CheckingForUpdates in the workbench.
+notifications_view/tests.rs::run_commands_argument_errors_notify	A user keybinding with numeric args 5 never dispatches runCommands. There is no tested path for passing the malformed argument into the command and observing its error.
+notifications_view/tests.rs::window_progress_is_a_silent_notification_shown_in_the_status_bar	The notification progress route has no window location 10. An ordinary LSP or task progress toast cannot test silent Indexing status text, source tooltip or the 150 ms tail.
+notifications_view/tests.rs::window_progress_moves_into_the_open_center_and_back	No window-scoped progress can create an initial status entry to move into the open notifications center and back. Regular progress starts in the notification store.
+title_bar_actions/tests.rs::full_screen_hides_the_window_controls_and_disables_title_bar_drag	Offscreen workbench has no client-side caption controls or fullscreen window state input for the 138px toolbar delta.
+title_bar_actions/tests.rs::the_title_bar_of_a_server_decorated_linux_window_does_not_drag	No server-decoration input distinguishes the Linux native title bar drag case from the frameless case.
+title_bar_actions/tests.rs::the_title_bar_menu_shows_contributed_global_actions	No public contribution registration for TitleBar toolbar groups including leading, navigation, bell order and overflow.
+title_bar_style/tests.rs::the_close_control_runs_close_window	The OS-level window close control and its CloseWindow request are outside the cpui workbench frame.
+update_title_bar/tests.rs::download_progress_is_formatted_as_upstream	No workbench updater exposing download progress percent, bytes, ETA or download speed formatting.
+update_title_bar/tests.rs::a_long_version_row_wraps_inside_the_tooltip	No AvailableForDownload title tooltip and version copy control to measure inside the content edge.
+update_title_bar/tests.rs::localized_update_version_keeps_the_copy_value_and_progress_units	No update version display/copy model or localized remaining-time formatters to query.
+code_actions/tests.rs::command_args_read_kind_apply_and_preferred	WorkbenchApp.execute_command accepts a command ID only. No arguments for apply First and preferred or callable kind-specific no-action wording.
+code_actions/tests.rs::editor_localization_code_actions_preserve_requested_kind	There is no action-specific empty-result formatter accepting refactor.{0}, preferred and the injected localized kind string.
+editor_commands/tests.rs::an_extension_that_overrides_type_types_through_default_type	There is no extension command registration that intercepts type and forwards to default:type.
+editor_commands/tests.rs::reveal_line_scrolls_to_top_center_bottom_and_clamps_without_moving_cursor	The public command entry accepts an ID without revealLine positional arguments, alignment or malformed numeric input.
+format/tests.rs::two_formatters_without_a_default_format_nothing_and_ask_to_configure	The language supervisor takes one server per language, without a multiple-formatter picker or extension argument resolution.
+format/tests.rs::on_type_cancels_pending_edits_after_typing_on_the_trigger_line	No pending on-type edit is created by typing a semicolon. Typing a space and seeing const x=1; unchanged cannot distinguish cancellation from absence of a formatter.
+format/tests.rs::on_type_preserves_pending_edits_after_changes_below_the_trigger_line	There is no pending semicolon edit to resolve after changing next to changed on the following line. Manual document formatting would apply an unrelated edit.
+format/tests.rs::on_type_cancels_pending_edits_when_format_on_type_is_disabled	There is no pending semicolon formatting edit before formatOnType is disabled. Unchanged const x=1; cannot establish that a response was cancelled.
+inline_completions/tests.rs::accepting_applies_the_additional_text_edits	No inline item containing both bazz and the separate buzz-to-bla edit can become active. Accepting an ordinary completion would exercise a different command.
+inline_completions/tests.rs::a_new_answer_replaces_the_item_typing_agreed_with	The test needs an already visible foo bar and a second foo baz provider answer after typing o. There is no first active ghost item.
+inline_completions/tests.rs::accepting_a_word_keeps_the_item_over_a_new_answer	No partially accepted inline word can remain prioritized across unsolicited and explicit answers.
+inline_completions/tests.rs::undo_and_redo_of_an_accepted_word_keep_the_item	No accepted ghost word is associated with an undo group for checking preserved identity after undo and redo.
+inline_completions/tests.rs::deleting_moves_the_char_back_into_the_ghost_text	No active fooba[r] state exists before deletion to inspect restoration of the deleted character while awaiting foobaz.
+inline_completions/tests.rs::the_shown_item_of_a_forward_stable_provider_stays_first	No enableForwardStability flag or shown-item identity is retained across an explicit second inline answer.
+inline_completions/tests.rs::typing_keeps_only_a_forward_stable_providers_item_first	No inline provider list supports switching forward stability while matching foobar1 and foobar after typing b.
+inline_completions/tests.rs::accepting_repeats_the_edit_at_the_other_cursors	The multi-cursor editor has no inline edit replication path that can compare matching and differing console.log contexts.
+inline_completions/tests.rs::accepting_a_word_repeats_it_at_the_other_cursors	No inline acceptNextWord path can distribute each accepted part across matching secondary cursor contexts.
+inline_completions/tests.rs::accepting_a_line_takes_its_line_break	No multiline inline item is available to acceptNextLine to verify the newline and remaining baz ghost.
+inline_completions/tests.rs::a_disabled_feature_does_not_ask_while_typing	The enabled control emits no inline requests. Zero requests when disabled cannot demonstrate a working enable switch.
+inline_completions/tests.rs::an_item_over_indentation_unindents_it	No inline indentation replacement can be previewed and committed for spaces and tabs while rejecting the non-indentation case.
+inline_completions/tests.rs::next_and_previous_cycle_through_the_items	No explicit inline list session for cycling three visible alternatives without additional provider calls.
+inline_completions/tests.rs::items_with_the_same_trimmed_edit_cycle_as_one	No inline cycling identity after trimming common prefixes and suffixes. Popup labels cannot distinguish equivalent edits.
+inline_completions/tests.rs::an_answer_for_older_text_does_not_show	No old outstanding inline request can be completed after typing ello. Empty ghost text alone does not demonstrate stale reply rejection.
+inline_completions/tests.rs::an_inline_completion_that_conflicts_with_the_suggest_item_does_not_show	No active inline item competing with hello. An empty row without a delivered hi there response would not establish conflict suppression.
+inline_completions/tests.rs::a_suppressing_inline_suggestion_keeps_the_widget_closed	No shown inline item carries suppressSuggestions across the S and dot trigger characters.
+inline_completions/tests.rs::the_hover_over_the_ghost_text_shows_the_inline_suggestion_toolbar	No inline hover participant or toolbar accepts list and menu commands for the secondary dropdown and item-count assertions.
+inline_completions/tests.rs::the_chars_around_the_ghost_text_and_the_empty_area_after_it_anchor_the_hover	No inline hover anchor is exposed for the preceding character, ghost itself and empty area of the current line.
+keyboard/tests.rs::keybinding_repeat_respects_user_and_extension_bindings_and_removals	No active group-move repeat survives the first Cmd+K Right. User and extension precedence during repeat and removal of Cmd+K Left cannot be distinguished from ordinary binding resolution.
+keyboard/tests.rs::keybinding_repeat_soft_dispatch_and_modifiers	The initial move sequence does not arm a repeating Left. There is no pending repeat to soft-resolve or clear with a single Shift, or to retain on a primary modifier press.
+keyboard/tests.rs::keybinding_repeat_ends_on_a_native_menu_command	The headless editor does not dispatch native menu actions into an active group repeat. A plain command followed by Right cannot demonstrate cancellation.
+suggest_controller/tests.rs::reopen_on_delete_brings_back_suggestions_another_trigger_character_added_to	One LSP server per language cannot advertise two independently retained completion providers for @ and dot. Supplying a fabricated merged list would assume the behavior under test.
+suggest_widget/tests.rs::a_detail_breaks_anywhere_unless_it_has_indented_lines	The suggestion row truncates its detail on one line. There is no separate detail surface accepting the original widths 41, 3 and 5 to check breaking and indented lines.
+centered_layout.rs::a_sash_moves_both_margins_unless_alt_is_held	Centered editor gutters have no draggable sash or independent Alt-drag model.
+layout/tests.rs::a_side_bar_snapped_at_the_window_edge_comes_back_from_its_sash_only_in_full_screen	Headless windows expose no full-screen window-edge sash snapping state.
+layout/tests.rs::the_sashes_of_a_branch_with_no_room_lay_out_at_its_start	No public nested branch sash geometry for a zero-sized grid branch.
+named_layouts/tests.rs::deleting_the_active_layout_applies_the_default_layout_without_saving_the_deleted_one_and_a_layout_that_another_window_deletes_leaves_this_window_with_its_arrangement_as_its_default_layout	WorkspaceSession stores one arrangement without per-name records, cross-window synchronization or conflict resolution.
+named_layouts/tests.rs::lists_the_default_layout_first_and_the_others_by_name_also_those_that_another_window_creates_and_ignores_what_is_stored_that_is_not_valid	WorkspaceSession stores one arrangement without per-name records, cross-window synchronization or conflict resolution.
+named_layouts/tests.rs::while_named_layouts_are_disabled_the_window_does_not_create_save_switch_rename_or_delete_layouts	No named layout service to switch between a default arrangement and per-name part or pin state.
+named_layouts/tests.rs::a_layout_name_cant_be_empty_contain_icon_syntax_or_be_the_name_of_another_layout	No named layout button, menu model or layout-name validator to exercise.
+part_grid/tests.rs::progress_at_a_view_container_badges_its_activity_bar_item	Progress cannot be addressed to a view container to inspect its badge or title bar.
+part_grid/tests.rs::progress_at_a_view_container_shows_its_progress_bar_under_the_title	Progress cannot be addressed to a view container to inspect its badge or title bar.
+part_grid/tests.rs::the_testing_item_spins_during_a_run_then_counts_failures	No Testing view container with controller run state or contributed test panes.
+view_containers/tests.rs::testing_draws_contributed_views_as_panes_after_the_test_explorer	No Testing view container with controller run state or contributed test panes.
+part_view/tests.rs::an_extension_s_editor_calls_draw_the_editor_part_and_the_status_bar_alone	No per-workbench-part redraw counters for comparing invalidation sets.
+view_containers/tests.rs::a_contributed_container_icon_loads_its_font_and_is_removed_on_reload	Contributed container raster masks, loader thread identity and icon font registration lifecycle are not exposed.
+content_hover.rs::localized_unicode_hover_preserves_the_command_and_escapes_link_delimiters	No Unicode warning hover builder with localized command links and escaped user text.
+content_hover/tests.rs::code_points_format_as_the_reference_writes_them	No Unicode code-point hover formatter for the hex and visible-character markdown pair.
+content_hover/tests.rs::a_move_over_an_unfocused_merge_result_reaches_its_hover	No merge-result hover target or unfocused merge-result pane in the public editor layout.
+content_hover/tests.rs::the_verbosity_actions_use_the_focused_part	No multi-provider focusable hover parts or part-scoped verbosity request context.
+content_hover/tests.rs::the_hover_help_lists_the_focused_parts_verbosity_actions	No per-part verbosity help provider in the accessible view.
+content_hover/tests.rs::show_hover_focuses_the_accessible_view_toolbar_actions_hover	No accessible-view toolbar action hover handle to focus with Show Hover.
+content_hover/tests.rs::a_click_on_a_bare_homepage_in_a_markdown_hover_opens_it	No injected opener records a click on the bare homepage inside a Markdown hover. Opening a real browser would leave the isolated harness.
+debug_hover/tests.rs::a_provider_range_without_an_expression_evaluates_the_range_text	No evaluatable-expression range provider registration for debug hover.
+debug_hover/tests.rs::the_tree_height_keeps_an_above_hover_off_the_hovered_line	No debug tooltip tree height allocator accounting for the find widget and caret line.
+debug_hover/tests.rs::a_visualized_child_shows_its_tree_in_the_hover	No debug visualizer child registration and nested tree inside a hover.
+debug_hover/tests.rs::a_workbench_hover_draws_over_the_debug_hover	The stopped adapter has no active tree from Show Debug Hover. Without tree bounds, overlap with an independently displayed tooltip cannot be checked.
+hover/tests.rs::the_vertical_fallback_uses_the_capped_height	The public tooltip API lacks a custom maximum-height ratio and an explicit no-pointer layout input.
+hover/tests.rs::adjacent_links_to_one_href_are_two_links	The markdown parser returns styled runs without link target spans or link boundaries.
+hover/tests.rs::a_links_icon_belongs_to_its_tab_stop	There is no codicon link tab-stop representation in the hover model.
+hover/tests.rs::tab_loops_over_a_trap_focus_hovers_links	No trap-focus option or managed hover link tab stops.
+hover/tests.rs::tab_in_a_hover_sets_up_the_focus_trap_after_its_actions_render	No late-rendered hover action bar or keyboard focus trap registration.
+hover/tests.rs::show_hover_on_the_update_title_bar_entry_focuses_its_tooltip	No application update title entry or keyboard-addressable update tooltip.
+hover/tests.rs::each_markdown_section_keeps_its_own_trust	Markdown hover blocks lack per-section command trust metadata.
+hover/tests.rs::a_click_on_a_links_icon_opens_the_link	No clickable icon spans or URL request recorder in the offscreen hover host.
+hover/tests.rs::last_hover_text_strips_html_markup_from_history_item_reference_labels	No managed hover HTML reference-label plain-text history recorder.
+testing_continuous.rs::the_view_title_dropdown_starts_and_stops_one_profile_of_several	No continuous Testing profile picker or per-profile cancellable requests.
+testing_continuous.rs::continuous_run_using_starts_the_checked_profile	No continuous Testing profile picker or per-profile cancellable requests.
+testing_coverage_view/tests.rs::the_coverage_row_opens_and_closes_coverage	No Testing coverage task store, host details channel or automatic opening state.
+testing_coverage_view/tests.rs::a_completed_run_opens_its_coverage	No Testing coverage task store, host details channel or automatic opening state.
+testing_coverage_view/tests.rs::coverage_reported_just_before_the_run_completed_opens	No Testing coverage task store, host details channel or automatic opening state.
+testing_coverage_view/tests.rs::the_coverage_view_lists_folders_and_files	No Testing coverage explorer, inline ranges, gutter or navigation model.
+testing_coverage_view/tests.rs::the_gutter_marks_covered_and_missed_lines	No Testing coverage explorer, inline ranges, gutter or navigation model.
+testing_coverage_view/tests.rs::the_minimap_marks_covered_and_missed_lines_until_the_setting_turns_off	No Testing coverage explorer, inline ranges, gutter or navigation model.
+testing_coverage_view/tests.rs::the_editor_title_goes_to_the_next_and_previous_uncovered_line	No Testing coverage explorer, inline ranges, gutter or navigation model.
+testing_coverage_view/tests.rs::an_expanded_file_lists_its_declarations	No Testing coverage explorer, inline ranges, gutter or navigation model.
+testing_coverage_view/tests.rs::a_file_with_coverage_in_another_group_gets_its_inline_ranges_and_toolbar	No Testing coverage explorer, inline ranges, gutter or navigation model.
+testing_filter/tests.rs::filter_text_parses_into_terms_tags_and_globs	No Testing filter parser or filtered tree projection.
+testing_filter/tests.rs::the_filter_box_shows_the_matching_tests_and_expands_to_them	No Testing filter parser or filtered tree projection.
+testing_gutter/tests.rs::the_gutter_menu_shows_the_tests_actions_before_the_line_number_items	No test-item gutter actions, submenus or overflow picker.
+testing_gutter/tests.rs::a_line_with_two_tests_shows_run_all_and_a_submenu_per_test	No test-item gutter actions, submenus or overflow picker.
+testing_gutter/tests.rs::a_line_with_more_than_30_tests_picks_the_rest_from_a_quick_pick	No test-item gutter actions, submenus or overflow picker.
+testing_gutter/tests.rs::reveal_in_test_explorer_expands_the_tests_parents	No test-ID reveal, expansion and scrolling path.
+testing_gutter/tests.rs::reveal_in_test_explorer_selects_and_scrolls_to_the_row	No test-ID reveal, expansion and scrolling path.
+testing_item_menu/tests.rs::a_test_rows_context_menu_shows_and_runs_the_test_item_actions	No Test Explorer controller-backed rows, action menus or hidden-test filtering.
+testing_item_menu/tests.rs::a_hidden_test_leaves_the_tree_and_runs_until_it_is_unhidden	No Test Explorer controller-backed rows, action menus or hidden-test filtering.
+testing_item_menu/tests.rs::a_test_row_shows_the_test_item_menu_s_inline_group	No Test Explorer controller-backed rows, action menus or hidden-test filtering.
+testing_peek/tests.rs::peek_error_opens_the_failed_childs_message_at_the_test	No Testing result message decoration or failed-test peek surface.
+testing_profiles/tests.rs::the_run_group_chevron_keeps_the_view_title_actions_in_the_side_bar	No Testing profile dropdown, selection or persistence.
+testing_profiles/tests.rs::the_run_group_chevron_is_active_while_its_menu_is_open	No Testing profile dropdown, selection or persistence.
+testing_profiles/tests.rs::the_run_group_dropdown_lists_its_profiles_and_runs_the_picked_one	No Testing profile dropdown, selection or persistence.
+testing_profiles/tests.rs::select_default_profile_stores_the_picked_defaults	No Testing profile dropdown, selection or persistence.
+testing_profiles/tests.rs::select_default_profile_writes_the_profiles_checked_in_the_pick	No Testing profile dropdown, selection or persistence.
+testing_results/tests.rs::the_results_tree_shows_tasks_tests_and_messages_as_testresultstree	No Test Results tree, retired item context, menus or message selection.
+testing_results/tests.rs::a_results_rows_menu_shows_its_actions_and_the_contributed_items	No Test Results tree, retired item context, menus or message selection.
+testing_results/tests.rs::retired_tests_take_test_result_outdated	No Test Results tree, retired item context, menus or message selection.
+testing_results/tests.rs::an_opened_message_shows_the_first_message_content_item	No Test Results tree, retired item context, menus or message selection.
+testing_results/tests.rs::the_results_tree_moves_its_focus_with_the_list_commands	No Test Results tree, retired item context, menus or message selection.
+testing_service.rs::a_test_run_waits_for_workspace_trust_and_completes_when_it_is_refused	No trust-aware Testing run controller or provider result output.
+testing_view/tests.rs::view_as_list_shows_the_leaves_and_the_more_menu_checks_the_mode	No Test Explorer list projection or mode menu.
+tree_view/tests.rs::reveal_opens_the_view_expands_the_parents_and_selects_the_item	The extension tree receives pre-rendered row lists with no reveal request that could fetch a hierarchy, expand parents and select the requested child.
+tree_view/tests.rs::a_markdown_message_turns_lone_links_into_buttons	An extension tree cannot receive a tree.message Markdown string with standalone links. A welcome contribution would test a different surface.
+tree_view/tests.rs::a_failed_root_fetch_is_asked_again_when_the_view_shows	The extension row publisher has no failed root-fetch response to trigger the No account notice and retry on reopening.
+tree_view/tests.rs::get_children_batch_only_fails_the_parents_whose_children_could_not_be_fetched	There is no parent-batched child request supporting both successful and canceled or failed responses and per-parent notices.
+tree_view/tests.rs::an_empty_tree_shown_before_its_drop_controller_accepts_drops	No tree drop controller can be attached after showing an empty extension view, so the late registration and root drop target cannot be exercised.
+command_line/tests.rs::a_path_on_a_refused_unc_host_asks_before_it_opens	The single-instance open path has no refused-host prompt or injected host approval service with Cancel, Learn More and Allow.
+lifecycle/tests.rs::the_window_is_edited_while_a_file_in_another_group_is_dirty	The native represented document-edited flag is not exposed by cpui-test. A tab dirty bit cannot prove that it was applied to the window.
+lifecycle/tests.rs::localized_dialogs_keep_button_indices_and_user_text	There is no injected trusted-domain or localized custom dialog request with a caller-provided cancel index.
+auxiliary_windows/tests.rs::a_tab_dropped_on_the_main_part_leaves_the_editor_window	The tab drag payload is local to one group tree. There is no cross-window drop source.
+auxiliary_windows/tests.rs::a_compact_editor_window_splits_into_the_main_window_and_leaves_compact_mode_for_a_second_editor	No compact editor part to direct split commands into the main window or react to a second file.
+auxiliary_windows/tests.rs::f6_in_an_editor_window_reaches_its_own_status_bar	A single headless window cannot exercise separate status-bar focus in an auxiliary window.
+auxiliary_windows/tests.rs::an_editor_windows_title_bar_toolbars_are_its_own_tab_stops	No auxiliary title-bar toolbar identity or per-window Tab focus cycle.
+auxiliary_windows/tests.rs::an_editor_windows_title_bar_shows_the_global_actions_until_compact	No auxiliary-window title-bar contribution target or compact-mode suppression state.
+auxiliary_windows/tests.rs::a_compact_editor_window_has_a_compact_title_bar	No compact auxiliary title bar to compare against the main title-bar menu.
+editor_groups/tests.rs::the_editor_limit_protects_scratchpads_and_running_terminals	The limit needs simultaneous interactive scratchpad and running custom PTY editor tabs before opening a.txt and b.txt. The panel terminal cannot supply either protected tab.
+editor_groups/tests.rs::the_editor_limit_can_close_a_side_by_side_editor_with_focus_in_its_secondary_side	The side-by-side default settings editor with secondary focus and the preserve-focus WebView preview replacing it are unavailable. A split text file does not exercise this limit.
+editor_groups/tests.rs::side_group_passes_over_a_locked_group_without_the_editor	The group overflow shows a disabled Lock Group. A locked group holding b.txt cannot be established to test reuse for b.txt versus insertion before it for a.txt.
+editor_groups/tests.rs::a_shrink_sticky_tab_drops_its_name_before_its_badge	The git status badge supports U, but a combined contributed '1, U' badge with shrink-sized sticky clipping cannot be installed to test the zero-width name and 5px offset.
+editor_groups/tests.rs::closing_the_exception_widget_in_another_group_removes_its_zone	No exceptionInfo inline widget can be placed on line one with description boom. An ordinary stopped-frame arrow does not insert a removable zone.
+modal_editor_group/tests.rs::the_workspace_trust_editor_moves_to_the_main_part	The modal host supports Settings and Keyboard Shortcuts only. Workspace Trust has no movable editor.
+modal_editor_group/tests.rs::the_welcome_page_opened_over_a_modal_opens_in_the_main_part	No Workspace Trust editor and walkthrough resource pair to perform the modal-to-main transition.
+output_view/tests.rs::a_quiet_reveal_offers_the_channel_in_the_status_bar	Task output has no extension channel registration and quiet reveal callback. Toggling Output cannot request the right-aligned Show hello Output Channel link or its localized tooltip.
+output_view/tests.rs::loggers_are_log_channels	The fixed channel selector exposes Git but cannot register a logger with file contents or deregister it to reveal an Extension Host log in the same panel editor.
+local_history_actions/tests.rs::a_file_system_provider_resource_shows_the_entries_of_its_file	No file-system provider alias maps a custom URI to an existing local-history timeline. A plain path would skip the tested registration transition.
+window_title/tests.rs::template_fills_variables_and_keeps_a_separator_only_between_values	The stack-backed title formatter combines the active file and workspace directly. It has no free-form template variable resolver.
+window_title/tests.rs::the_window_title_follows_window_title_and_its_separator	No mutable native window title getter in the CPU harness. The command center has its own observable caption.
+window_title/tests.rs::the_window_title_has_the_file_of_a_custom_editor	No custom editor host document bound to a native title.
+window_title/tests.rs::the_window_title_has_no_nul_and_fits_a_wayland_request	The Wayland title request payload is not exposed to the headless app.
+breadcrumbs/tests.rs::breadcrumbs_keep_relative_uri_paths_and_skip_empty_roots	No custom sc: URI breadcrumb model with empty roots and inspectable segment focus.
+breadcrumbs/tests.rs::a_custom_editor_on_a_debug_memory_resource_has_breadcrumbs	No debug-memory file provider with a hex editor and URI-derived breadcrumb segments.
+extension_editor.rs::finishing_the_readme_preserves_an_unchanged_header_selection	A second open_extension_detail_tab focuses the existing tab and skips document loading. No public reload event for its readme, and no exposed header selection text. The separate drag/copy case is already covered.
+welcome_page.rs::getting_started_hidden_slide_is_not_drawn_so_it_takes_no_focus	There are no Getting Started category and detail slides to switch between the bold step and the left column on Escape.
+welcome_page.rs::getting_started_page_draws_its_focus_outline_while_focused	The import offer has no Getting Started page focus target or outline to compare before and after moving focus to the editor.
+welcome_page.rs::a_to_side_step_command_runs_in_a_group_beside_the_page	No Welcome step can dispatch the toSide untitled-file link at 900px and 1200px while retaining the Welcome tab in the original group.
+welcome_page.rs::a_short_page_keeps_the_columns_side_by_side_and_apart	There is no Welcome editor with Start and Walkthrough columns to measure for equal width and a gap at 1200 by 560.
+welcome_page.rs::a_walkthrough_is_featured_when_the_workspace_has_a_featured_for_file	No walkthrough gallery consumes featuredFor to distinguish Docs for guide.md from Other for missing.txt.
+welcome_page.rs::a_panel_view_showing_completes_its_on_view_step	The Problems panel opens, but there is no contributed tour step that could display an onView completion change.
+welcome_page.rs::a_workbench_context_key_completes_its_on_context_step	Panel visibility is controllable, but no onContext:panelVisible step is rendered before or after the change.
+accessible_view.rs::polish_help_preserves_shortcuts_and_command_ids	The localized comment accessibility help surface is absent, so the Polish Escape label, unassigned hint and configuration link cannot be checked.
+accessible_view.rs::keybindings_resolve_to_labels_or_unassigned	No Accessible View text provider accepts the a.b and c.d keybinding placeholders for rendering Option+F1 and the unassigned fallback.
+accessible_view.rs::typed_keys_close_and_navigation_keys_do_not	There is no open Accessible View in which to distinguish typing, Space and Enter from navigation, Escape and F2.
+accessible_view.rs::alt_f1_in_a_custom_editor_shows_its_accessibility_help_content	There is no focusable PDF custom-editor webview exposing the proposed Find help on Alt+F1.
+accessible_view.rs::alt_f1_in_a_contributed_view_shows_its_accessibility_help_content	Extension trees publish rows but have no focused Explorer help view for the proposed accessibilityHelpContent, its keybinding expansion or Escape return.
+accessible_view.rs::alt_f1_in_a_webview_view_shows_its_accessibility_help_content	There is no webview view receiving did-focus and did-blur to switch between the Read the page help and editor help.
+debug_view.rs::a_compact_child_session_merges_into_its_parent_row	DebugState represents one session without parent IDs or compact child projections.
+terminal_links.rs::extension_link_providers_answer_the_hovered_line	No extension terminal link provider hover request or activation channel.
+editor_menus/tests.rs::a_right_click_on_injected_text_shows_no_menu_and_keeps_the_selection	Injected DecorationContent has no representation in the workbench. The available LSP inlay hint is painted after the line and cannot model an inline decoration right-click.
+editor_menus/tests.rs::a_drag_below_a_comment_reply_editor_scrolls_it	The workbench has no embedded comment-reply editor with a separate scroll viewport.
+view_locations/tests.rs::a_graph_moved_into_another_container_is_not_drawn_without_a_history_provider	Graph cannot be moved separately into Explorer through the UI to check it stays hidden without a history provider.
+view_locations/tests.rs::kept_container_tab_stays_visible_behind_an_empty_hide_if_empty_view	The UI cannot retain an empty Output container and populate it with empty Test Results followed by Terminal to test hideIfEmpty.
+view_locations/tests.rs::breakpoints_and_the_empty_folder_view_move_out_of_their_containers	The empty-folder view and Breakpoints cannot be independently moved to SCM and Explorer through the exposed view menus.
+appearance_customization/tests.rs::escape_and_cancel_discard_unsaved_draft_changes	Only an inline rename field exists. There is no shared terminal appearance draft with staged color and icon values to discard on Escape.
+appearance_customization/tests.rs::embedded_rows_more_icons_and_grid_selection_follows_focus	The terminal tab actions have no color preset focus, More Icons disclosure, icon search grid or Reset to Default draft.
+appearance_customization/tests.rs::saving_the_shared_editor_preserves_untouched_names_and_mixed_appearance	The tab menu is single-selection and no mixed icon or color draft can target multiple sessions.
+appearance_customization/tests.rs::a_terminal_editor_tab_menu_opens_edit_tab_and_clicks_more_icons_and_save	No terminal editor input for createTerminalEditorSameGroup, hence no editor tab targeting a terminal for the More Icons and Save clicks.
+terminal_decorations.rs::toggle_visibility_writes_the_decorations_setting	No terminal.toggleVisibility picker with gutter and overview ruler checkboxes or settings writer to observe the seven transitions.
+terminal_quick_fix.rs::extension_answers_become_fixes_by_their_shape	The terminal has no quick-fix answer parser for terminalCommand, command ID and URI alternatives.
+terminal_quick_fix.rs::npm_audit_quick_fix_provider_answers_vulnerability_warnings	No terminal quick-fix request activation, provider registration or response path for a simulated npm provider.
+terminal_suggest/tests.rs::the_inline_suggestion_takes_the_ghost_text_and_a_matching_completion	A terminal prompt can carry dim ghost text, but no matching checkout completion with Switch branches detail can be supplied to test merging, replacement and deduplication.
+activity.rs::the_title_keeps_the_number_badges_an_icon_badge_hides	Source Control exposes one aggregated numeric badge. No stack of competing icon, progress and numeric descriptions is available.
+outline_pane/tests.rs::a_custom_text_editor_s_navigation_drives_the_outline	There is no custom editor navigation provider to resolve asynchronously or accept pending selection and reveal messages.
+content_hover_view.rs::editor_localization_hover_keeps_the_provider_diagnostic	The editor hover card has no accessible marker text formatter to combine the localized severity and the provider diagnostic while preserving its braces.
+language_status.rs::language_status_actions_and_accessible_names_preserve_extension_text	An extension status badge cannot supply separate short, detailed and accessible language status labels or a localized dedicated pin action. Preformatted strings would bypass the behavior.
+language_status/tests.rs::statuses_of_the_model_sort_by_severity_source_and_id_then_score	No language status registration accepts severity, source and selector score to order multiple contributions for the same document.
+language_status/tests.rs::pinning_moves_a_status_into_its_own_entry_and_persists	The syntax provider hover lacks a pinnable lint command row. No dedicated warning entry or subsequent Unpin action can be exercised.
+language_status/tests.rs::removing_a_status_drops_it_and_its_entry	No two independently registered language statuses can be removed by handle after pinning the first. Changing the active document does not remove a registration.
+language_status/tests.rs::a_changed_status_wiggles_when_new_to_the_user_or_severe_and_flashes_when_severe	There is no stream of repeatable info, warning and busy status events or prior user interaction state for the wiggle and flash transitions.
+language_status/tests.rs::the_pin_shows_its_title_over_the_hover	The missing hover pin is already covered by RK-4602. Without that hit target there is no way to hover it for a second tooltip while the first remains open.
+links/tests.rs::the_hover_message_names_the_gesture	The editor has no trusted document-link hover builder for escaped URI labels, command titles or custom modifier gestures.
+links/tests.rs::an_editor_link_opens_without_the_domain_prompt_in_a_trusted_workspace	No editor link list and mockable URL opener can verify a trusted-workspace launch without a real browser.
+scroll_frame_time.rs::extensions_scroll_frame_time	The built-in extension list has no @builtin implementation populated by the reference JS extension scanner. A blank list cannot verify scrolling.
+scroll_frame_time.rs::editor_among_notebook_tabs_scroll_frame_time	No native notebook tab or code-cell provider for creating the eight resident notebooks beside the TypeScript editor.
+scroll_frame_time.rs::decorated_editor_scroll_frame_time	No MainThreadTextEditors provider to install the original 20000 gutter plus 20000 inline CSS decorations.
+scroll_frame_time.rs::notebook_scroll_frame_time	No native cell list, code cell editor layout or output model for the 200-cell notebook scroll fixture.
+webview_panels.rs::panels_open_in_their_view_column_and_move_on_reveal	TabKind has no WebView panel with a first-load postMessage queue, view-column state and reveal events.
+webview_panels.rs::a_webview_right_click_shows_the_webview_context_menu	Missing webview context payload, preventDefaultContextMenuItems and delayed focus callbacks. Native editor context actions do not use this route.
+webview_panels.rs::panels_with_a_serializer_are_restored_from_the_editor_state	No persisted WebView serializer or onWebviewPanel activation and deserialization failure UI.
+webview_panels.rs::a_restored_panel_whose_extension_is_unavailable_shows_an_error	Session restoration has no revivable WebView tab with a missing-extension state and retry action.
+webview_panels.rs::a_webview_command_link_asks_for_workspace_trust	No WebView link dispatcher that can present the workspace trust decision. Ordinary editor links are separate.
+webview_views/tests.rs::a_webview_view_shows_in_its_own_container_while_its_when_holds	ViewContainerId has no embedded document provider with a resolve handle and extension view badge channel.
+comment_navigation/tests.rs::dismissing_a_reply_collapses_its_thread	No reply or draft-template lifecycle for dismiss and collapse actions.
+comment_navigation/tests.rs::cmd_escape_collapses_the_visible_threads	No reply or draft-template lifecycle for dismiss and collapse actions.
+comment_navigation/tests.rs::dismissing_a_new_template_keeps_it_open	No reply or draft-template lifecycle for dismiss and collapse actions.
+comment_navigation/tests.rs::the_reached_thread_takes_the_focus	No focusable thread view owned by a reached editor range.
+comment_navigation/tests.rs::comments_glyph_menu_opens_on_a_right_click_and_a_ctrl_click_on_macos	No commenting-range glyph and thread menu to receive secondary or Ctrl-click on macOS.
+comment_navigation/tests.rs::comments_floating_reply_grows_no_taller_than_the_room_it_has	No floating reply editor with a constrained height measured against the parent discussion.
+comment_thread_floating_layout/tests.rs::connector_routes_with_right_angles_that_enter_the_widget_in_the_anchor_direction	No editor-to-discussion right-angle connector routing or bend-radius geometry.
+comment_thread_floating_layout/tests.rs::connector_rounds_both_bends_without_moving_the_endpoints	No editor-to-discussion right-angle connector routing or bend-radius geometry.
+comment_thread_floating_layout/tests.rs::rows_outline_outlines_the_end_of_each_row	No multiline commented-range outline or scroll-relative anchor centering function.
+comment_thread_floating_layout/tests.rs::placement_centers_the_widget_vertically_on_the_code_at_the_right_edge_of_the_editor	No discussion positioner for free space beside code, fallback below code or file-wide comments.
+comment_thread_floating_layout/tests.rs::placement_goes_below_the_code_at_the_right_edge_when_there_is_no_room_next_to_it	No discussion positioner for free space beside code, fallback below code or file-wide comments.
+comment_thread_floating_layout/tests.rs::placement_is_at_the_top_of_the_document_for_file_comments	No discussion positioner for free space beside code, fallback below code or file-wide comments.
+comment_thread_floating_layout/tests.rs::placement_moves_the_widget_below_the_widgets_it_would_cover	No collision resolver for floating discussions preserving code order and vertical separation.
+comment_thread_floating_layout/tests.rs::placement_moves_to_the_closest_free_position_above_or_below_the_widgets_it_would_cover	No collision resolver for floating discussions preserving code order and vertical separation.
+comment_thread_floating_layout/tests.rs::placement_keeps_the_widgets_in_the_order_of_their_code	No collision resolver for floating discussions preserving code order and vertical separation.
+comment_thread_floating_layout/tests.rs::placement_puts_a_new_comment_right_after_the_end_of_the_code_when_there_is_room	No different initial anchor rules for draft and existing discussions beside lines of code.
+comment_thread_floating_layout/tests.rs::placement_puts_an_existing_comment_right_after_the_lines_next_to_the_code_when_there_is_room	No different initial anchor rules for draft and existing discussions beside lines of code.
+comment_thread_floating_layout/tests.rs::width_beside_code_is_as_preferred_or_as_wide_as_the_room_after_the_code	No readable-width computation shared between editor text and adjacent comment widgets.
+comment_thread_floating_layout/tests.rs::width_beside_code_leaves_room_for_the_widgets_beside_the_code	No readable-width computation shared between editor text and adjacent comment widgets.
+comment_thread_floating_layout/tests.rs::beside_lines_goes_after_the_lines_that_leave_room_as_wide_as_its_content_up_to_a_readable_width	No readable-width computation shared between editor text and adjacent comment widgets.
+comment_thread_floating_layout/tests.rs::beside_lines_hides_a_couple_of_lines_that_leave_no_room_at_its_default_width	No readable-width computation shared between editor text and adjacent comment widgets.
+comment_thread_floating_layout/tests.rs::reveal_scrolls_only_when_the_code_or_the_widget_is_out_of_view	No scroll-to-reveal implementation considering both code and thread widget bounds.
+comment_thread_floating_layout/tests.rs::reveal_shows_the_whole_widget_when_it_does_not_fit_with_the_code	No scroll-to-reveal implementation considering both code and thread widget bounds.
+comment_thread_floating_layout/tests.rs::should_dock_the_widgets_when_the_editor_is_too_narrow_for_them_to_leave_enough_columns_of_code_beside_them	No narrow-editor discussion docking threshold or stacking of discussion view zones.
+comment_thread_floating_layout/tests.rs::size_can_be_as_wide_as_the_editor_and_shows_as_wide_as_its_content_but_not_too_narrow_unless_writing	No stored user size or initial width and maximum-height rules for discussion editors.
+comment_thread_floating_layout/tests.rs::default_width_starts_a_new_comment_wider_than_other_widgets_when_the_editor_has_room_for_it	No stored user size or initial width and maximum-height rules for discussion editors.
+comment_thread_floating_layout/tests.rs::default_width_is_the_width_the_user_last_chose_as_far_as_the_editor_has_room_for_it	No stored user size or initial width and maximum-height rules for discussion editors.
+comment_thread_floating_layout/tests.rs::max_height_is_the_height_the_user_chose_as_far_as_the_editor_has_room_for_it	No stored user size or initial width and maximum-height rules for discussion editors.
+comment_thread_floating_layout/tests.rs::size_shows_the_title_reply_and_some_comments_no_taller_than_content_or_editor	No discussion widget measuring title, replies and minimum visible comments in available height.
+comment_thread_floating_layout/tests.rs::size_fits_its_content_up_to_part_of_the_editor_unless_the_user_chose_a_height	No discussion widget measuring title, replies and minimum visible comments in available height.
+comment_thread_floating_layout/tests.rs::size_keeps_some_comments_when_too_short_for_the_rest	No discussion widget measuring title, replies and minimum visible comments in available height.
+comment_thread_floating_layout/tests.rs::a_grown_reply_rises_to_show_its_bottom_and_stops_at_the_room_below_the_comments	No adjustable vertical origin or growth limits for a reply expanding toward the editor edge.
+comment_thread_floating_layout/tests.rs::size_grows_down_by_as_much_as_its_reply_grows	No adjustable vertical origin or growth limits for a reply expanding toward the editor edge.
+comment_thread_floating_layout/tests.rs::size_moves_up_to_keep_its_grown_reply_in_the_editor_until_it_shrinks	No adjustable vertical origin or growth limits for a reply expanding toward the editor edge.
+comment_thread_floating_layout/tests.rs::size_does_not_move_up_past_the_top_of_the_editor	No adjustable vertical origin or growth limits for a reply expanding toward the editor edge.
+comment_thread_floating_layout/tests.rs::size_stays_within_the_scrollable_area	No adjustable vertical origin or growth limits for a reply expanding toward the editor edge.
+comment_thread_floating_layout/tests.rs::size_is_limited_by_the_editor_size_it_captured	No adjustable vertical origin or growth limits for a reply expanding toward the editor edge.
+comment_thread_floating/tests.rs::a_floating_thread_is_placed_by_its_code_and_keeps_where_the_user_moved_it	No saved discussion widget position, drag handle or persisted resize state.
+comment_thread_floating/tests.rs::a_thread_shown_after_a_resize_starts_out_at_the_size_the_user_chose	No saved discussion widget position, drag handle or persisted resize state.
+comment_thread_floating/tests.rs::a_floating_thread_shows_on_a_diffs_original_side	No review-thread overlay or additional view zone in the original and multi-file diff editors.
+comment_thread_floating/tests.rs::a_multi_diff_file_makes_room_for_its_floating_thread	No review-thread overlay or additional view zone in the original and multi-file diff editors.
+comment_thread_floating/tests.rs::a_floating_thread_without_a_label_is_titled_discussion	No floating thread title label, default Discussion text or overflow hover.
+comment_thread_floating/tests.rs::a_cut_off_floating_title_shows_its_whole_text_in_a_hover	No floating thread title label, default Discussion text or overflow hover.
+comment_thread_floating/tests.rs::a_floating_thread_docks_below_its_code_in_a_narrow_editor	No docked conversation insertion or zone ordering below code in narrow editors.
+comment_thread_floating/tests.rs::a_dock_zone_goes_below_the_code_before_the_other_zones_there	No docked conversation insertion or zone ordering below code in narrow editors.
+comment_thread_floating/tests.rs::a_long_floating_comment_shows_in_full_with_a_toggle_that_collapses_it	No long thread expansion or body collapse control.
+comment_node/tests.rs::a_comment_switched_to_editing_runs_the_edit_actions	No provider-owned editable comment node with edit actions.
+comment_node/tests.rs::a_reaction_tooltip_names_its_count_or_reactors	No localized reaction tooltip formatter with count and reactor identity.
+comment_node/tests.rs::localized_reaction_keeps_reactor_names_literal	No localized reaction tooltip formatter with count and reactor identity.
+comment_node/tests.rs::reactions_are_action_items_4px_apart	No reaction toolbar, emoji picker or per-reaction command registration.
+comment_node/tests.rs::the_reaction_picker_opens_an_emoji_wide_menu_only_with_reactions	No reaction toolbar, emoji picker or per-reaction command registration.
+comment_thread_widget/tests.rs::thread_title_actions_use_the_registered_controller_id	No comment controller ID or thread-scoped title and additional action routing.
+comment_thread_widget/tests.rs::additional_actions_show_under_the_body_and_run_with_the_thread	No comment controller ID or thread-scoped title and additional action routing.
+comment_thread_widget/tests.rs::an_expanded_thread_shows_a_zone_and_replies_run_the_form_actions	No reply form visibility state linked to inline comment zones, actions and thread state.
+comment_thread_widget/tests.rs::only_a_state_change_while_the_zone_shows_styles_it	No reply form visibility state linked to inline comment zones, actions and thread state.
+comment_thread_widget/tests.rs::two_threads_keep_their_reply_forms_open_together	No reply form visibility state linked to inline comment zones, actions and thread state.
+comment_thread_widget/tests.rs::a_comment_s_code_span_draws_no_code_block_background	No Markdown comment body in a resizable inline discussion zone.
+comment_thread_widget/tests.rs::a_wrapped_comment_body_grows_its_zone	No Markdown comment body in a resizable inline discussion zone.
+comment_thread_widget/tests.rs::the_reply_editor_measures_its_height_again_after_a_width_change	No Markdown comment body in a resizable inline discussion zone.
+comment_thread_widget/tests.rs::the_comment_editor_actions_and_context_menus_run_their_menus	No thread editor menu or pending reply form action to test concurrent input suppression.
+comment_thread_widget/tests.rs::a_running_editor_action_keeps_an_empty_reply_open	No thread editor menu or pending reply form action to test concurrent input suppression.
+comment_thread_widget/tests.rs::a_reply_takes_no_other_input_while_an_action_of_its_form_runs	No thread editor menu or pending reply form action to test concurrent input suppression.
+commenting_ranges/tests.rs::a_commenting_range_click_creates_a_template_thread	No extension commenting-range hit target or create-template-thread operation.
+comments/tests.rs::threads_follow_the_host_and_reveal_their_range	No provider thread model or Comments pane rows with selectable ranges and indentation guides.
+comments/tests.rs::rows_sit_in_the_pane_s_inset_with_the_tree_s_indent_and_guides	No provider thread model or Comments pane rows with selectable ranges and indentation guides.
+comments_view.rs::relative_times_use_full_words	Missing dedicated Comments view relative time format and reply count locale keys.
+comments_view.rs::localized_reply_count_uses_separate_singular_and_plural_keys	Missing dedicated Comments view relative time format and reply count locale keys.
+comments_view.rs::a_markdown_comment_previews_its_first_rendered_block	No first-block summary for Markdown discussion list entries.
+comments_view.rs::the_thread_menu_replies_to_the_thread	No reply menu or Comments pane query state, filter history and Escape handler.
+comments_view.rs::the_filter_keeps_its_history_and_escape_clears_it	No reply menu or Comments pane query state, filter history and Escape handler.
+comments_view.rs::the_filter_takes_the_state_then_the_text	No reply menu or Comments pane query state, filter history and Escape handler.
+notebook_accessible_view/tests.rs::includes_1_based_cell_index_and_navigates_between_cells_with_outputs	No cell output accessibility navigator, original selection restoration or tracking of inserted/deleted cells.
+notebook_accessible_view/tests.rs::preserves_original_focus_and_selections_on_close_when_user_did_not_navigate	No cell output accessibility navigator, original selection restoration or tracking of inserted/deleted cells.
+notebook_accessible_view/tests.rs::tracks_current_cell_across_insertions_deletions_and_cleared_outputs	No cell output accessibility navigator, original selection restoration or tracking of inserted/deleted cells.
+notebook_accessible_view/tests.rs::returns_undefined_when_the_active_cell_has_no_text_output	No cell output item arrays or accessible multi-output serialization.
+notebook_accessible_view/tests.rs::skips_cells_with_empty_output_item_arrays_and_formats_multi_output_cells	No cell output item arrays or accessible multi-output serialization.
+notebook_editor/tests.rs::an_invalid_replace_count_neither_throws_nor_affects_undo_redo	No notebook transaction stack combining cell text and structure, undo stops and model release.
+notebook_editor/tests.rs::notebook_undo_of_a_replace_beyond_the_length	No notebook transaction stack combining cell text and structure, undo stops and model release.
+notebook_editor/tests.rs::a_markdown_cell_toolbar_goes_with_its_more_menu	No notebook-specific cell or output toolbar, customization menu or execution command bindings.
+notebook_editor/tests.rs::the_output_toolbar_menu_and_its_commands	No notebook-specific cell or output toolbar, customization menu or execution command bindings.
+notebook_editor/tests.rs::the_customize_notebook_submenu	No notebook-specific cell or output toolbar, customization menu or execution command bindings.
+notebook_editor/tests.rs::the_cell_execute_menu	No notebook-specific cell or output toolbar, customization menu or execution command bindings.
+notebook_editor/tests.rs::the_cell_toolbar_commands	No notebook-specific cell or output toolbar, customization menu or execution command bindings.
+notebook_editor/tests.rs::contributed_cell_status_items_follow_their_provider	No cell-specific status provider or active-cell language metadata in the editor status bar.
+notebook_editor/tests.rs::the_notebook_variables_view_lists_the_kernels_variables	No bound notebook kernel, variable provider command or notebook variables view.
+notebook_editor/tests.rs::kernel_source_actions_run_from_the_kernel_picker	No kernel source actions, picker groups or persisted recent kernels.
+notebook_editor/tests.rs::the_kernel_picker_recommends_groups_and_remembers_kernels	No kernel source actions, picker groups or persisted recent kernels.
+notebook_editor/tests.rs::the_focused_code_cell_is_executing_while_its_execution_runs	No host-visible cell editor identity, execution state or fractional-scale cell layout.
+notebook_editor/tests.rs::a_code_cell_editor_fits_its_lines_at_a_fractional_display_scale	No host-visible cell editor identity, execution state or fractional-scale cell layout.
+notebook_editor/cell_actions.rs::the_toolbar_position_toggles_per_notebook_type	No notebook cell split operation or per-notebook cell toolbar setting.
+notebook_editor/dnd.rs::every_selected_range_moves_to_the_drop_place	No cell range payload or notebook insertion operation.
+notebook_editor/overview_ruler.rs::marks_scale_to_the_list_and_cap_lines_at_the_canvas_line_height	No notebook cell-list overview ruler to measure mark scaling against canvas line height.
+url_handler.rs::a_file_from_finder_opens_in_a_new_window_with_open_files_in_new_window_default	No Finder open-document event adapter for the default openFilesInNewWindow setting.
+url_handler.rs::a_file_url_for_a_new_window_opens_the_file_there	No file protocol handler supporting explicit new window.
+url_handler.rs::a_url_the_system_hands_the_app_opens_in_the_last_active_window	No macOS protocol event delivery to the last active window.
+url_handler.rs::a_webview_app_link_goes_to_the_url_service	An injected WebView link needs a URL service dispatch path even without hosting a WebView.
+url_handler.rs::a_workspace_file_from_finder_opens_a_window_of_its_folders	No Finder workspace window routing for multi-root workspace files.
+url_handler.rs::localized_open_prompt_preserves_the_path_and_openable_kind	No localized protocol prompt distinguishing workspace, file and folder.
+configuration/tests.rs::the_app_icon_setting_swaps_the_dock_icon_and_follows_the_appearance	The headless workbench cannot inspect the Dock icon or change macOS appearance.
+add_gitignore/tests.rs::a_failed_download_closes_the_pick_and_keeps_the_file	No injectable template endpoint to test download failure and non-modification.
+add_gitignore/tests.rs::a_multi_root_workspace_asks_for_the_folder	Folder choice follows the absent Rust template picker, including resolving the selected root.
+add_gitignore/tests.rs::a_symbolic_link_is_not_written_through	Writing a template to a symlink requires the template-specific file writer.
+add_gitignore/tests.rs::a_template_creates_then_appends_then_overwrites	Missing create/append/overwrite branches for template downloads.
+new_file.rs::files_come_first_then_notebooks_with_built_ins_first_in_a_group	No contributed files/notebooks grouping for the New File picker.
+localization/tests.rs::available_languages_offer_a_pack_beyond_the_first_page	The language picker uses a static supported pack list without pagination or cross-page de-duplication.
+simple_file_dialog/tests.rs::windows_paths_stop_at_the_drive_and_show_backslashes	No drive-root path and separator handling in a simple picker.
+user_data_profile/tests.rs::every_window_sees_a_profile_another_window_creates_and_removes	No cross-window profile create and remove store.
+user_data_profile/tests.rs::profile_windows_open_in_this_process	No in-process window creation for a named profile.
+user_data_profile/tests.rs::template_extensions_ask_for_publisher_trust_once	No publisher confirmation batch for extension profile templates.
+banner/tests.rs::a_folder_in_the_installation_folder_shows_the_warning_until_closed	No installation-directory warning banner or close persistence.
+banner/tests.rs::a_folder_of_another_scheme_in_the_installation_folder_shows_no_warning	No scheme-aware installation directory check on virtual folders.
+configuration_resolver/tests.rs::interactive_variables_ask_in_order_and_remember_the_last_values	No interactive variables history or ordered prompt queue.
+configuration_resolver/tests.rs::variable_errors_follow_the_display_language_pack	Locale catalog has no resolver-specific missing input / missing command messages.
+dialog_view.rs::a_parenthesized_access_key_shows_and_a_shared_one_goes_to_the_first_button	The stock modal has no caller-provided Japanese labels or duplicate N access keys to test first-owner behavior.
+dialog_view.rs::access_keys_underline_while_alt_is_held	The stock confirmation buttons lack the caller's marked Y and N keys, so Alt hold, release and window blur cannot be checked for underlines.
+dialog_view.rs::alt_and_an_access_key_picks_the_callers_button	No modal accepts marked Yes and No buttons for resolving Alt+N to the second caller action.
+dialog_view.rs::custom_buttons_show_no_mnemonic	No custom dialog accepts literal input labels such as &&Paste, Open (&&O) and Open (&&Ж) for comparing mnemonic removal.
+dialog_view.rs::non_ascii_access_keys_and_latin_ones_by_key_code	No modal supports caller-supplied German or Cyrillic mnemonics with a separate physical Latin key code.
+dialog_view.rs::the_dialog_takes_alt_and_its_access_key_only	There is no modal with an N mnemonic to contrast Alt+X, plain N and Alt+N. Ignoring unrelated keys alone would not test routing.
+dialogs.rs::about_details_name_version_commit_date_and_os	About information is not available as a structured details string.
+file_dialogs.rs::api_options_become_the_panel_options	No native panel option model for caller-provided open/save options.
+file_dialogs.rs::localized_save_filters_leave_extension_supplied_labels_and_patterns_alone	No native filter builder distinguishing user labels from localized language names.
+file_dialogs.rs::save_filters_put_the_matching_language_after_all_files	No save-dialog language filter ordering API.
+icon_label.rs::the_description_s_line_box_is_the_name_s	No paired description and name typographic baselines in the headless accessibility tree.
+icon_label.rs::the_description_s_text_is_painted_at_its_unsnapped_x	No measured floating-point text origin for the secondary label.
+icon_label.rs::the_description_sits_at_the_exact_sum_of_name_and_margin	No shared icon-label component returning unsnapped text width and inter-label gap.
+icon_select_box/tests.rs::a_registered_icon_takes_its_codicons_search_terms	No New Profile icon search accepts the preferences and gear aliases for the registered default icon.
+icon_select_box/tests.rs::profile_icon_picker_excludes_small_and_compact_codicon_variants	The Manage submenu provides import and settings, with no profile or appearance icon grid to compare the compact and small variant filters.
+icon_select_box/tests.rs::rows_move_twelve_icons_and_leave_the_grid_for_the_input_from_the_first_row	No 12-column profile icon grid supports row navigation, end clamping or focus return to the search input.
+icon_select_box/tests.rs::the_input_keeps_its_caret_keys_and_the_grid_takes_the_arrows	There is no paired icon search field and grid for comparing Left, Down, Space, Enter and Escape routing as focus changes.
+icon_select_box/tests.rs::the_search_keeps_icons_whose_id_contains_it_and_the_focused_icon	No searchable profile icon list can retain terminal-debian selection across TERMINAL filtering and clear it for no results.
+icon_select_box/tests.rs::the_search_matches_codicon_metadata	The icon theme lookup renders glyphs but there is no metadata search or localized icon information row with match highlights.
+input_box_view.rs::ime_bounds_for_range_returns_caret_bounds_for_focused_input_box	No focused text-input API exposing native IME bounds for a range.
+input_box_view.rs::ime_bounds_for_range_uses_painted_row_pitch_for_small_scm_font	SCM text exposes a box, not the native marked-text rectangle at each font pitch.
+logs_actions.rs::localized_log_levels_keep_their_ids	No localized log level selector with stable IDs.
+opener.rs::a_long_link_keeps_the_end_of_its_query	No query elision helper retaining the suffix of long links.
+opener.rs::a_workspace_link_follows_workspace_trust	No injectable workspace trust and domain prompts for command or HTTPS targets.
+opener.rs::an_open_uri_in_modal_opens_the_openers_target_in_the_modal_editor	No contributed URI target routing to the modal editor.
+opener.rs::external_uri_opener_target_uri_opens_here_beside_and_never_a_web_or_command_link	No target URI policy for editor, adjacent column and forbidden schemes.
+opener.rs::open_external_long_link_opens_the_custom_dialog	Cannot observe a custom prompt on long external links without an injectable opener.
+opener.rs::open_external_long_link_uses_the_custom_dialog	No UTF-16 threshold policy for native prompt text and compressed query strings.
+perf_view.rs::the_system_info_lists_the_cpu_speed_and_vm_likelihood_without_process_memory	No system-information view with CPU and VM fields.
+perf_view.rs::the_table_pads_each_column_to_its_widest_cell	No text-based performance table column formatter.
+process_explorer.rs::a_node_process_gets_debug_which_attaches_by_its_inspect_port_or_its_pid	No process row menu distinguishes node Debug from shell or Python Copy All actions, or exposes the attach target.
+process_explorer.rs::active_guides_light_the_parent_or_the_expanded_node	No Process Explorer hierarchy can reveal the active parent guide for selected or expanded process rows.
+process_explorer.rs::copy_writes_each_cell_on_its_own_line	No Process Explorer row selection or Copy All action formats the name, CPU, memory and PID cells for an isolated clipboard.
+process_explorer.rs::localized_process_labels_preserve_process_data	There is no Polish Process Explorer grid or localized Debug action to compare alongside unchanged process values.
+process_explorer.rs::rows_follow_the_tree_and_hide_collapsed_children	No process tree with PID rows, accessible names and depths can be expanded or collapsed to hide child processes.
+profiles_editor_view/tests.rs::import_actions_translate_without_changing_the_profile_url	The Profiles submenu imports settings from a detected local editor. No profile URL versus file import actions are available for the Polish label and unchanged URL assertions.
+profiles_editor_view/tests.rs::preview_opens_a_window_on_a_transient_profile_that_goes_with_it	No transient profile startup/cleanup on a secondary window.
+proxy_auth.rs::localized_proxy_login_preserves_the_address_and_stored_values	No localizable proxy prompt accepting a synthetic stored value.
+proxy_auth.rs::the_login_dialog_answers_with_the_typed_credentials	No injectable proxy login response dialog.
+release_notes.rs::the_page_has_upstreams_styles_the_notes_and_the_checkbox	No release notes panel or opt-out checkbox.
+release_notes.rs::the_panel_title_and_update_label_follow_the_display_language_pack	No localized update action in a release notes panel.
+task_configure/tests.rs::a_new_tasks_json_starts_with_the_comment_and_follows_insert_spaces	No tasks.json template writer using editor indentation.
+task_configure/tests.rs::localized_tasks_json_comment_precedes_indentation_and_preserves_task_content	No localized tasks.json comment generator preserving task placeholders.
+task_configure/tests.rs::the_editor_opens_at_the_entry_lines	No generated task entry range to select after opening the file.
+update.rs::release_notes_are_offered_once_after_a_minor_update	No release notes delivery marker tied to minor versions.
+url_actions.rs::the_caret_goes_after_the_bracket_of_an_empty_list	No trusted-domain document builder placing the caret after an empty bracket.
+url_actions.rs::the_caret_goes_on_the_first_domain	No first-domain selection for a populated trusted-domain document.
+workspace_trust_editor.rs::add_folder_trusts_the_picked_folder_and_selects_its_row	No trust editor folder picker or new row selection.
+workspace_trust_editor.rs::edit_path_replaces_the_trusted_folder_on_enter_and_keeps_it_on_escape	No trusted path inline editing with confirm/escape.
+workspace_trust_editor.rs::trusted_entries_sort_workspace_files_last_and_mark_the_parents_of_the_window	No trusted-entry collection or relation flag is rendered. Multi-root path ownership would not test trust-specific workspace-file ordering, normalization or case policy.
+workspace_trust_editor.rs::up_and_down_move_the_focus_between_the_sections	No keyboard transition between trust editor sections.
+workspace_trust_view/tests.rs::trusting_a_window_whose_source_is_unresolved_cancels_the_request	No cancellable trust request for unresolved workspaces.
+workspace_trust_view/tests.rs::trusting_the_window_s_folder_in_the_trust_editor_grants_trust	No grant action from trusted folder edits.
+workspace_watcher/tests.rs::a_flat_watch_at_the_watch_limit_prompts_again_after_the_warning_closes	No flat watch quota prompt with retry after dismissal.
+workspace_watcher/tests.rs::a_watch_that_failed_at_startup_prompts	No startup recursive watcher warning.
+workspace_watcher/tests.rs::a_watch_that_failed_at_startup_prompts_in_a_user_namespace	No user namespace mapping for startup watch errors.
+workspace_watcher/tests.rs::an_unexpected_watcher_error_offers_a_reload	No reload action on an injected unexpected watch error.
+workspace_watcher/tests.rs::dont_show_again_closes_the_warning_and_is_kept_for_the_workspace	No workspace-scoped watch warning suppression preference.
+workspace_watcher/tests.rs::dont_show_again_of_an_earlier_session_holds_for_a_watch_that_failed_at_startup	No restoration hook for a previous watch-limit dismissal.
+workspace_watcher/tests.rs::the_watch_limit_prompts_once_with_instructions	No deduplication of watch-limit warnings with a documentation action.
+breakpoint_widget.rs::the_gutter_menu_adds_a_triggered_breakpoint_after_the_tests_actions	No test controller can place the test c/t at line 1. The breakpoint gutter alone is already covered and cannot test ordering after four testing actions.
+bulk_text_edits/tests.rs::a_copy_onto_a_dirty_model_reverts_it_to_the_copied_file	The workspace edit bridge has no CopyFile operation or model notification carrying the copied bytes to replace a dirty buffer.
+code_lens/tests.rs::a_model_shown_again_draws_its_cached_lenses_at_once	No per-model CodeLens title cache, persisted lineCount or unresolved zone restoration on reopening.
+code_lens/tests.rs::lenses_take_their_font_setting_and_fade_in_when_resolved	No CodeLens label rendering or resolved transition to compare system and Courier fonts and the fade-in marker.
+color_picker/tests.rs::the_presentation_is_guessed_from_the_original_text	No picker presentation list or original-string matching for hex and HSL alternatives.
+debug_inline_values/tests.rs::a_long_value_is_cut_and_its_spaces_do_not_break	Debug values have no inline truncation or nonbreaking-space formatter.
+debug_inline_values/tests.rs::auto_shows_the_providers_values_in_column_order	No inline-value provider request with frameId and stoppedLocation or column-ordered value injection.
+debug_inline_values/tests.rs::hover_content_puts_each_pair_on_its_line_indented_past_its_equals	No inline debug hover renderer splitting value pairs outside nested calls into an indented code block.
+debug_service.rs::the_select_debugger_picks_group_the_suggested_debuggers	No language-specific debugger picker combining suggested, dynamic, contributed and install choices.
+debug_toolbar.rs::the_focus_session_select_focuses_the_chosen_session	Only one active session is represented. No checked session selector with s and t.
+debug_toolbar.rs::the_run_and_debug_activity_counts_the_root_sessions	No parent session relation to distinguish one root from its child when counting debug badges.
+debug_visualizers.rs::a_tree_visualizer_replaces_the_row_until_removed	No preferred visualizer tree for x with replaceable root, child fetch and remove actions.
+debug_visualizers.rs::a_visualizer_whose_when_holds_is_asked_for_its_variable	No when-filtered debug visualizer registration or activation request carrying scope, variable and frame context.
+debug_visualizers.rs::a_watch_expressions_visualized_child_draws_its_tree	Watch expressions are flat display lines without visualized tree children under watch/w/x.
+debug_visualizers.rs::an_editable_visualized_item_takes_a_new_value	No input or editVisualizerTreeItem request for editing a visualized variable description.
+disassembly_view.rs::localized_unavailable_instruction_keeps_debug_adapter_text_unchanged	No disassembly request reaches the real adapter in RK-8223. A supplied push rbp instruction and the localized missing-instruction fallback cannot be rendered.
+disassembly_view.rs::the_instruction_text_pads_the_address_and_the_bytes	The Open Disassembly View probe already stops before fetching instructions. No visible instruction rows can compare the address and byte-column padding.
+document_highlights/tests.rs::merging_asks_every_provider_and_drops_duplicate_ranges	No highlight provider aggregation mode to count multiple replies and deduplicate coincident ranges.
+document_highlights/tests.rs::the_first_answer_wins_and_an_empty_one_stops_the_textual_fallback	No provider priority policy distinguishing an empty highlight array from a declined response.
+exception_widget/tests.rs::exception_labels_follow_the_display_language_pack	A focused DAP exception with text boom produces no widget in RK-10701. There is no visible title to compare to German exceptionThrown or exceptionThrownWithId.
+hierarchy_peek/tests.rs::the_call_hierarchy_peek_lists_the_callers_and_flips_direction	No call hierarchy peek with incoming/outgoing direction, caller preview, persisted direction or release message.
+inlay_hints/tests.rs::a_fixed_length_cuts_or_pads_the_label	The display cache takes no fixed per-hint length for truncating string or padding x with hair spaces.
+inlay_hints_accessibility.rs::the_hints_are_read_in_place	No accessibility line reader merging hint labels into text or eliding at 760 characters.
+inspect_tokens/tests.rs::a_semantic_token_adds_its_table_and_strikes_the_textmate_rule_it_overrides	No inspector table accepts the declaration legend and token packet then marks the overridden TextMate rule as struck. Plain variable color cannot establish provenance.
+inspect_tokens/tests.rs::a_translucent_background_has_no_contrast_ratio_and_no_font_style_has_no_row	No inspector row builder emits the special imprecise-contrast message for translucent backgrounds or omits the empty font-style row.
+inspect_tokens/tests.rs::a_translucent_foreground_is_blended_onto_the_background_for_the_contrast_ratio	The token inspector does not expose a contrast string calculated after compositing #FFFFFF80 over black. A generic blend helper alone would not test that row.
+inspect_tokens/tests.rs::metadata_rows_list_the_colors_their_contrast_and_the_font_styles	No inspector metadata sequence exposes foreground, background, the 21.00 contrast string and bold/italic runs in order.
+inspect_tokens/tests.rs::token_text_shows_tabs_as_arrows_spaces_as_dots_and_elides_past_40_characters	The inspector text formatter for arrows, middle dots and a 40-character head and tail elision is absent. Ordinary editor whitespace painting differs.
+linked_editing/tests.rs::a_reference_that_is_no_longer_a_word_ends_linked_editing	Without an active provider-backed range pair, a space changes only one tag regardless of whether a mirror was dissolved.
+linked_editing/tests.rs::escape_ends_linked_editing	No live linked-input session can be established before Escape. The same edit of one tag occurs without Escape.
+parameter_hints/tests.rs::a_new_active_parameter_is_read_out_once	No signature-help live region suppressing repeated announcements of the same parameter.
+references_peek/tests.rs::the_preview_is_a_text_editor_of_the_host	Two definitions jump to the first location. Without a separate Peek preview editor, focus cannot transfer there and an independent selection cannot be observed.
+references_peek/tests.rs::the_sashes_resize_the_zone_and_the_preview_and_the_layout_is_stored	Two definitions jump to the first location. There is no Peek zone or preview split sash to drag by 2.5 lines or down to the 200px width minimum.
+semantic_tokens/tests.rs::a_language_change_drops_the_tokens_and_asks_again	Syntax refresh has no semantic result ID to release on language changes or request again with ID zero.
+semantic_tokens/tests.rs::a_model_shown_again_keeps_its_tokens	No semantic token provider requests or token cache attached to a hidden editor model.
+semantic_tokens/tests.rs::a_refetch_sends_the_previous_result_id_and_applies_the_delta	No document semantic token result ID, delta application or result release message.
+semantic_tokens/tests.rs::a_setting_change_that_keeps_coloring_on_keeps_the_tokens	The theme table has no live semantic request cache to preserve across an equivalent highlighting settings change.
+semantic_tokens/tests.rs::an_edit_moves_the_tokens	No retained semantic token coordinates to shift across a line insertion or expand over a tab.
+semantic_tokens/tests.rs::turning_the_setting_off_clears_the_tokens_and_releases_the_result	No live semantic result to release or provider calls to suppress when semantic highlighting is disabled.
+standalone_color_picker/tests.rs::the_focus_leaving_the_picker_hides_it	No standalone color picker to dismiss by transferring focus back to the editor.
+unicode_highlight/tests.rs::exclude_options_follow_the_reference_order_and_writes	No Unicode exclusion action list merging allowed locales and characters with comment and string settings.
+unicode_highlight/tests.rs::the_banner_action_takes_the_focus_out_of_the_editor_with_the_banner	No Unicode highlight overflow banner, actionable link or focus-loss callback to clear editor decorations.
+custom_documents/tests.rs::the_editor_limit_keeps_a_dirty_custom_document_with_short_auto_save	Lines 99-118. The tab limit cannot track a custom document made dirty by $onDidEdit or observe whether its provider receives $disposeCustomDocument.
+custom_documents/tests.rs::edits_undo_redo_save_and_revert_through_the_host	Lines 120-169. The edit service has no custom-document edit IDs, host undo/redo promises or disposal of an abandoned redo branch.
+custom_documents/tests.rs::a_custom_document_open_in_another_group_moves_to_the_active_one	Lines 296-300. A custom resource cannot be registered as a single-instance editor to check migration of its panel between groups.
+custom_documents/tests.rs::a_custom_document_with_multiple_editors_opens_one_more_in_the_active_group	Lines 302-306. There is no supportsMultipleEditors flag for selecting a second custom document input in the active group.
+custom_documents/tests.rs::each_group_s_custom_text_editor_has_its_own_webview	Lines 310-354. No custom text resolver issues distinct cancellable $resolveCustomEditor calls with per-group webview handles.
+custom_documents/tests.rs::reopening_a_text_editor_with_an_inactive_extension_s_editor_replaces_it	Lines 437-470. Text tabs cannot await inactive custom-provider activation and replace the middle tab with a view-type input in place.
+custom_documents/tests.rs::reopening_two_tabs_waits_for_registration_after_successful_activation	Lines 473-502. No pending custom-editor registration queue can replace both original resources after shared activation.
+custom_documents/tests.rs::reopening_after_host_replacement_survives_the_old_activation_cancellation	Lines 504-529. The activation coordinator cannot distinguish canceled and replacement custom-editor requests after a host swap.
+custom_documents/tests.rs::reopening_after_failed_activation_keeps_the_original_editor	Lines 531-547. No custom activation future can fail while retaining the original text model and returning an activation error.
+custom_documents/tests.rs::reopening_with_a_late_text_provider_attaches_to_the_original_tab	Lines 549-568. A late custom text provider cannot attach its panel to the already open model ID.
+custom_documents/tests.rs::reopening_the_only_editor_of_a_split_group_keeps_the_group	Lines 605-609. The split-group model only supports native input kinds. No delayed reopen can replace the sole custom input in the split.
+custom_documents/tests.rs::reopening_after_switching_groups_replaces_only_the_source_tab	Lines 611-615. No pending custom reopen is bound to a source group across an intervening group change.
+custom_documents/tests.rs::reopening_the_only_editor_of_a_split_group_with_a_registered_editor_keeps_the_group	Lines 617-621. A pre-registered custom editor cannot replace a split group's only text tab while retaining that group.
+custom_documents/tests.rs::reopen_as_text_turns_an_inline_custom_diff_into_the_text_diff	Lines 625-651. No cancellable inline custom diff resolution or reopen-as-text conversion preserves both diff inputs.
+custom_documents/tests.rs::the_modal_header_of_a_custom_diff_offers_reopen_as_text	Lines 654-674. The modal shell has no custom inline diff input with a Reopen as Text header action.
+custom_documents/tests.rs::undo_in_a_read_only_custom_editor_does_nothing	Lines 759-784. A read-only custom text view sharing a model with an ordinary editor is required to check distinct undo behavior.
+custom_documents/tests.rs::open_with_a_column_opens_a_custom_document_in_that_group	Lines 841-860. There is no _workbench.openWith custom resource resolver interpreting an explicit view column with preserveFocus.
+custom_documents/tests.rs::open_beside_with_preserve_focus_leaves_the_source_group_active	Lines 864-884. No custom editor can open beside its source with preserveFocus while retaining a distinct panel handle.
+custom_documents/tests.rs::workbench_open_moves_a_custom_document_to_the_modal_group_unless_disabled	Lines 895-922. No custom resource can migrate between the main group and modal group while retaining one panel.
+custom_documents/tests.rs::open_uri_waits_for_a_custom_text_editor_in_the_modal_group	Lines 926-953. No pending URI opener waits for activation, $canOpenUri and custom text resolution in a modal column.
+custom_editor_outline/tests.rs::shows_the_symbols_of_the_extension_and_reveals_only_those_of_the_latest_version	Lines 113-155. The symbol picker lacks custom-outline versioned IDs, provider paths and stale-result invalidation.
+custom_editor_outline/tests.rs::the_outline_shows_while_resolving_and_goes_when_it_fails_closes_or_loses_its_provider	Lines 159-198. There is no pending custom outline handle to cancel independently on failure, tab close or provider removal.
+custom_editor_outline/tests.rs::the_outline_breadcrumbs_and_go_to_symbol_show_a_custom_editor_s_symbols	Lines 204-278. Breadcrumbs and the symbol picker have no shared custom outline handle for versioned reveal calls and active-symbol changes.
+custom_editor_outline/tests.rs::custom_symbol_names_keep_literal_icon_text_and_their_spoken_detail	Lines 280-290. No custom outline picker accepts a provider symbol with literal icon syntax and a separate spoken detail.
+custom_editors.rs::webview_content_and_title_stay_verbatim_and_the_error_escapes_the_view_type	Lines 1676-1697. The original tests a panel data model and escaped resolution errors. No $setHtml handler retains raw HTML and a separate title.
+custom_editors.rs::a_stored_built_in_provider_is_named_in_the_display_language	Lines 1739-1744. No persisted editor-provider list distinguishes built-in display labels from third-party names during localization.
+custom_editors.rs::untitled_editor_picks_follow_the_display_language_pack	Lines 1747-1760. No localized untitled-editor provider picker exposes both text editor and provider names.
+extension_bisect/tests.rs::bisect_finds_the_extension_and_keeps_it_disabled	Lines 93-144. No extension bisect can reload the active set repeatedly, offer reproduction choices and keep the isolated user extension disabled.
+extension_host_restart/tests.rs::a_changed_default_does_not_ask_to_restart	Lines 18-43. No running-extension configurationDefaults refresh distinguishes a changed accessibility default from a restart-requiring user override.
+extension_host_restart/tests.rs::a_host_that_never_started_leaves_an_extension_development_window_open	Lines 125-150. There is no development-window lifetime or silent host handshake-failure signal to verify that a failed start leaves the window open.
+extension_host_restart/tests.rs::a_debug_session_vetoes_the_restart_until_confirmed	Lines 176-211. The debug service has no host-restart veto dialog or pending host-stop response to inspect before and after confirmation.
+extension_host_restart/tests.rs::a_crashed_host_is_started_again	Lines 244-258. The worker cannot simulate a host process crash, restart announcement and timed dismissal.
+extension_host_restart/tests.rs::the_third_crash_within_five_minutes_asks_before_a_restart	Lines 262-280. No automatic host crash counter offers a third-crash prompt, manual restart and Learn More action.
+extension_management.rs::install_prompt_names_the_justification_action	Lines 883-891. The installation UI has no justification object selecting the Install Extension and Open URI variant.
+extension_features/tests.rs::the_runtime_status_lists_uncaught_errors_and_messages	Lines 30-40. No runtime-status panel can be seeded with activation errors and extension messages or expose the grouped Markdown.
+extension_features/tests.rs::a_table_too_narrow_for_its_long_words_narrows_its_widest_columns	Lines 162-165. The contributions page uses one-column sections. There is no table measurement API accepting minimum and natural widths for water-filling.
+extension_features/tests.rs::a_table_that_fits_lays_its_columns_out_naturally	Lines 168-173. No feature table API exposes the pre-layout or proportional column widths at zero, spare and constrained width.
+extension_features/tests.rs::a_zed_package_lists_what_it_contributes_and_its_language_servers	Lines 204-218. The extension reader does not interpret zedManifest language servers, debuggers and grammar tables.
+extension_management/tests.rs::a_zed_package_s_settings_and_debuggers_register	Rescan skips the Zed package before deriving configuration. No route from its language_servers and debug_adapters tables to restricted taplo.binary.path, duplicate diagnostics or the rdbg attach schema.
+extension_management/tests.rs::a_zed_package_s_contributions_come_and_go_with_it	The Zed package never reaches an installed state. Supplying translated VSIX contributions would bypass the Zed grammar, TOML outline, themes, global snippets and unload behavior under test.
+extension_management/tests.rs::a_store_that_cannot_install_is_named_in_the_display_language	The fixed Open VSX worker reports transport errors. It cannot produce the named disabled, removed, missing or changed store variants used by the German translation test.
+extensions_list_view/tests.rs::an_activated_extensions_row_shows_its_activation_time	Lines 174-191. No activation-time field links a timed host activation to the installed row.
+extensions_list_view/tests.rs::only_a_signing_store_offers_install_anyway	Lines 243-251. The gallery has no signature metadata for checking whether a row should offer Install Anyway under two signing policies.
+file_decorations/tests.rs::explorer_rows_ask_each_provider_once_and_show_the_answer	Lines 31-74. No explorer decoration provider registration or batched request hook exposes once-per-visible-row caching.
+file_decorations/tests.rs::an_answer_redraws_the_side_bar_alone	Lines 78-118. There is no provider reply invalidating only the explorer view with independent redraw counters.
+file_participants.rs::a_remembered_choice_answers_without_a_dialog_until_reset	Lines 92-115. No file-participant edit confirmation stores an accepted or rejected choice with a reset command.
+host_requests/tests.rs::a_definition_reuses_the_unc_tab_in_the_requested_group_before_a_hidden_model	Lines 35-57. No UNC-aware definition resolver selects a visible tab over an existing hidden model for the requested column.
+host_requests/tests.rs::workbench_open_shows_files_and_untitled_files_and_rejects_other_strings	Lines 59-84. No equivalent of _workbench.open accepts file URI selections, named untitled resources and command URI strings together.
+host_requests/tests.rs::an_unopenable_link_error_follows_the_display_language_pack	Lines 87-96. No local link-opening API returns localized unsupported-scheme errors from a provider request.
+host_requests/tests.rs::workbench_open_reads_a_line_fragment_as_the_selection	Lines 98-108. No document-open entry point interprets the L3 fragment of a file URI. The CLI parses colon-delimited positions separately.
+host_requests/tests.rs::workbench_open_with_the_modal_group_opens_the_modal_editor	Lines 112-125. The modal shell cannot open a normal file in the requested modal view column with a line fragment.
+host_requests/tests.rs::a_decoration_type_with_display_none_hides_its_text	Lines 129-152. Inline annotations expose line-indexed labels without decoration types or display:none layout.
+host_requests/tests.rs::decoration_types_set_and_remove_editor_decorations	Lines 154-177. No typed range decoration registration, removal or independently tracked after-content exists in the extension UI bridge.
+host_requests/tests.rs::a_decoration_outline_is_drawn_outside_its_range	Lines 181-200. No measured editor decoration outline surrounds a prescribed three-character range for checking its outside border.
+host_requests/tests.rs::decorations_merge_their_render_options_track_edits_and_show_their_hover_message	Lines 204-241. No per-range decoration override can track the edit and answer a position-specific hover query.
+host_requests/tests.rs::the_first_registered_type_wins_ranges_are_clamped_and_built_in_decorations_keep_the_content	Lines 246-292. There is no layered type registration order or built-in decoration content merge for clamped ranges.
+host_requests/tests.rs::a_contents_trimmed_text_is_drawn_after_an_edit	Lines 296-318. Extension annotations do not expose trimmed injected text or its glyph width after an edit.
+host_requests/tests.rs::a_whole_line_decorations_content_stays_at_the_lines_end_after_edits	Lines 322-354. Whole-line before and after decoration anchors are not attached to edits, undo and redo.
+host_requests/tests.rs::a_decorations_content_box_takes_its_width_and_margin	Lines 359-387. Injected decoration boxes have no configurable width or margin in character units, or gutter color mixer.
+host_requests/tests.rs::whole_line_decoration_content_sits_at_line_edges_and_tracks_edits	Lines 392-436. Extension annotations lack separate start and end affinities for whole-line inserts after editing and splitting lines.
+host_requests/tests.rs::max_value_float_range_coordinates_clamp_to_line_end	Lines 440-466. No editor decoration request converts floating range coordinates from a host into clamped anchors.
+host_requests/tests.rs::workbench_open_reads_a_provider_resource_through_the_host	Lines 546-571. No virtual text-provider resolver issues resolveTextContent requests or returns host model change offsets after updates.
+host/tests.rs::a_file_opens_in_the_window_whose_folder_holds_it	Lines 263-284. No native-window registry routes two files to the longest matching folder across three windows.
+host/tests.rs::a_folder_opened_in_this_window_keeps_the_window_and_releases_the_old_workbench	Lines 395-426. There is no headless lifecycle hook waiting for the old host to end before replacing a workbench in the same window.
+host/tests.rs::a_file_opens_in_the_window_whose_local_folder_holds_it	Lines 522-535. No headless cross-window file router handles a local parent folder and virtual nested folder sharing a path.
+manage_stores/tests.rs::a_store_url_is_https_or_loopback_http_and_no_store_has	Lines 13-22. The Open VSX transport validates asset requests for a fixed host. No add-store service validates URL policy and duplicate registry endpoints.
+manage_stores/tests.rs::a_store_name_defaults_to_the_host_and_is_unique	Lines 24-33. No store registry computes host-derived unique names or rejects invalid and case-insensitive duplicate labels.
+manage_stores/tests.rs::product_store_priority_is_staged_and_survives_toggling	Lines 196-230. Store order cannot be staged, canceled and restored independently of enablement in a multi-select picker.
+manage_stores/tests.rs::store_priority_changes_search_and_install_resolution	Lines 233-251. No ordered search or install resolver accepts the same extension ID from two stores and an optional explicit source.
+manage_stores/tests.rs::a_policy_list_cannot_be_managed	Lines 299-314. The settings layer does not accept a managed extension-store policy or report an organization restriction.
+manage_stores/tests.rs::removing_a_store_with_installed_extensions_asks_first	Lines 317-334. There is no store-removal confirmation counting extensions installed from that store in the current profile.
+manage_stores/tests.rs::add_store_probes_names_and_confirms	Lines 368-387. No add-store UI can probe a registry, propose its name and request trust before persisting its URL.
+manage_stores/tests.rs::adding_a_store_that_signs_nothing_warns_first	Lines 391-399. There is no unsigned-store warning or per-store verification field to persist after a probe.
+manage_stores/tests.rs::a_row_installs_from_its_store_after_trusting_the_publisher	Lines 416-429. No per-store publisher trust dialog controls the install of a selected mirror result.
+manage_stores/tests.rs::an_installed_extension_installs_only_from_its_enabled_store	Lines 433-461. The installed package record lacks a store ID, removed-store status and disabled-source rejection.
+manage_stores/tests.rs::a_manage_menu_installs_from_the_store_of_its_row	Lines 510-533. No duplicate extension rows with distinct store IDs or transient menu store selection are available.
+manage_stores/tests.rs::adding_a_zed_registry_merges_search_and_installs_from_the_filtered_row	Lines 555-579. No Zed registry adapter, filtered source selector or per-store publisher confirmation exists.
+manage_stores/tests.rs::a_static_store_requires_an_independent_key_before_probing	Lines 581-603. The registry model has no static store with its own verification key and pre-probe validation.
+manage_stores/tests.rs::signed_theme_requires_separate_store_and_publisher_consent	Lines 605-646. No static signed-theme store exposes separate key pinning and publisher consent dialogs.
+manage_stores/tests.rs::a_local_theme_keeps_store_priority_and_updates_from_its_details	Lines 711-754. The local theme record cannot associate a store priority, update button and refreshed store-owned version.
+manage_stores/tests.rs::an_eager_extension_does_not_probe_a_static_store_for_missing_dependencies_at_startup	Lines 756-786. No eager extension dependency resolver defers requests for a missing dependency to a configured static store.
+trusted_publishers.rs::publisher_trust_reorders_names_and_keeps_links	The gallery installs one selected ID. No two-publisher localized consent builder is available. Formatting the Polish template directly would inject the Markdown links that the publisher service must generate.
+trusted_publishers.rs::several_extensions_name_their_first_and_last_publisher	No batch gallery install request for three independent packages. A single pack and its dependencies use a different consent description and do not exercise the first/last publisher wording.
+trusted_publishers.rs::a_publisher_of_an_added_store_is_named_with_where_it_is_registered	Lines 464-470. No publisher prompt distinguishes a third-party authority from the publisher name and extension page.
+trusted_publishers.rs::trusted_publishers_list_by_display_name_with_the_authority_or_the_id	Lines 472-484. There is no trusted-publishers picker rendering display names with authority or identifier fallbacks.
+workspace_recommendations.rs::product_distribution_offers_review_once_and_skips_builtins	Lines 380-399. The workbench has no product recommendation distribution or review-once command with built-in exclusion.
+zed_code/tests.rs::a_failing_extension_answers_its_message_and_logs_it_without_a_notification	Lines 252-265. No Zed command error channel can distinguish repeated log entries from user notifications.
+extension_management/tests.rs::download_specific_version_picks_a_version_then_a_folder	The marketplace action is unavailable (separate menu probe RK-4840). No ID-bearing downloadSpecificVersion route initializes the two-version pick or directory-only chooser.
+host/tests.rs::switch_window_lists_the_windows_and_closes_one_from_its_row	Lines 237-259. The switch-window pick needs three live window handles and a close event. A single headless harness has no cross-window registry.
+host/tests.rs::always_on_top_toggles_the_context_key_on_linux	Lines 288-298. The assertion reads Linux native always-on-top window state. The harness exposes no corresponding handle or state.
+manage_stores/tests.rs::manage_stores_enables_the_checked_stores_and_the_views_follow	Lines 255-279. The checked-store picker needs two enabled stores with separately attributed results. The single Open VSX client exposes no store selection model.
+accessibility.rs::screen_reader_off_uses_available_shortcuts_in_priority_order	No screen-reader-off aria label generator resolves toggle, command palette and keybinding shortcuts in fallback order. NLS lookup alone cannot test that order.
+add_tab/tests.rs::each_group_asks_the_add_tab_menu_with_its_own_active_editor	The menu registry has no EditorTabsBarAddTab contribution point. An Only beside item gated by resourceFilename cannot be registered independently in two groups.
+editor_message.rs::localized_readonly_messages_keep_only_the_original_command_targets	No localized read-only Markdown builder exposes configured, session, locked and provider reasons or filters arbitrary command links after translation.
+editor_progress/tests.rs::another_active_editor_hides_the_bar	There is no editor-owned definition progress bar to observe while switching active tabs. Global notification progress has no editor identity.
+editor_progress/tests.rs::only_the_latest_reporter_hides_the_bar	No per-editor progress reporter handles are available to replace a running indicator and verify the effect of completing the stale handle.
+editor_type_picker/tests.rs::hidden_editor_types_are_omitted_unless_currently_active	There is no available-editors registry combining hidden type IDs with the active custom editor. Markdown preview tabs do not model this visibility filter.
+editor_type_picker/tests.rs::returns_none_when_the_active_editor_is_not_among_the_matched_editors	A nonmatching active editor ID such as luna.editor cannot be supplied to a list of selector matches. TabKind only represents known tab variants.
+editor_type_picker/tests.rs::unconfigured_universal_optional_matches_only_make_the_picker_visible_while_active	The extension schema does not register universal optional custom editors. Cannot mark that candidate active and test its effect on picker eligibility.
+empty_editor_hint/actions/tests.rs::the_list_fits_the_editor_or_gives_way_to_the_classic_hint	No public layout computes the empty-editor actions list position and its fallback to the classic hint at 169px height or 235px width.
+image_carousel.rs::collects_a_folders_media_by_name	The workspace index lists regular files but has no carousel media filter or page serializer to check mixed-case PNG, SVG and MP4 order and script escaping.
+interactive/tests.rs::the_interactive_window_executes_its_input_as_cells	The interactive document and input URI pair, serializer callbacks, cell execution and host editor deltas require an interactive notebook controller absent from the workbench.
+media_preview.rs::the_video_players_fullscreen_control_opens_it_in_the_modal_part_and_escape_brings_it_back	No video player sends a fullscreen message transferring one input between a grid editor and a modal player while retaining the original tab.
+model_events/tests.rs::section_headers_and_unicode_highlights_are_found_250_ms_after_the_last_edit	Section header and Unicode range snapshots are unavailable, so the moved old ranges at 200ms cannot be distinguished from a recomputation at 250ms.
+notebook_status_bar.rs::durations_read_as_the_timer_shows_them	No notebook cell execution timer exposes durations in tenths of seconds with a minute prefix beyond 60 seconds.
+paste_edits/tests.rs::a_paste_provider_edit_applies_and_the_widget_switches_edits	Plain text insertion does not expose a provider preparation payload, custom MIME transfer, or post-paste widget for switching edits and following their end positions.
+paste_edits/tests.rs::dropped_files_go_through_the_drop_providers	The workbench cannot register an on-drop provider receiving file data and a URI list at column 2, or switch between its link edit and the default path edit.
+paste_edits/tests.rs::paste_as_picks_an_edit_and_paste_as_text_skips_the_providers	No provider-aware Paste As chooser lists Insert Link beside Insert Plain Text or supplies a provider bypass trace for the text-only action.
+paste_edits/tests.rs::the_paste_progress_makes_room_for_its_spinner	No inline paste progress owner reserves an injected text run at the caret while a paste provider is pending.
+paste_edits/tests.rs::yield_to_puts_an_edit_after_the_ones_it_yields_to	The paste action model has no yieldTo graph, MIME wildcard matcher or dotted edit-kind hierarchy for ordering provider edits.
+readonly/tests.rs::the_message_goes_above_the_cursor_unless_the_window_top_is_too_close	No read-only message layout returns a cursor-relative above/below position with the upstream right edge clamp at 685px.
+repl_notebook/tests.rs::a_notebook_shown_as_repl_executes_its_last_cell	No notebook REPL mode reserves a final input cell, protects history cells and reports active editor, dirty badge and soft revert to the host.
+repl_notebook/tests.rs::the_label_names_the_untitled_number_or_the_file	No REPL tab label formatter accepts both untitled and file notebook URIs, including the special numbering rule for Untitled-3.ipynb.
+snippet_actions.rs::snippet_file_names_get_the_extension_and_are_checked	The snippet importer copies existing files but has no interactive snippet filename validator or suffix and duplicate checks for new files.
+text_selection.rs::extension_selection_does_not_copy_changed_text_after_a_redraw	There is no extension text row selection tied to relative row content with irreversible expiry when that content changes on redraw.
+variable_menu.rs::break_on_value_items_follow_data_breakpoint_info	The debug adapter interface does not expose dataBreakpointInfo responses to generate read and write breakpoint actions or record the selected access type.
+variable_menu.rs::set_value_edits_a_variable_through_set_variable	No supportsSetVariable capability or variable-edit request channel is available to exercise success and rejected edits with the input left open.
+variable_menu.rs::set_value_of_a_watch_expression_sends_set_expression	Watch entries lack a supportsSetExpression handshake and outgoing setExpression request with frame 9. A static row menu without that capability is not equivalent.
+auxiliary_windows/tests.rs::closing_an_editor_window_moves_its_dirty_editors_to_the_main_window	Requesting a copy and retaining the main tabs does not exercise closing with dirty tabs.
+auxiliary_windows/tests.rs::compact_mode_ends_the_new_empty_editor_windows_focus_scroll	Window request count cannot verify compact-mode focus scrolling.
+color_detector/tests.rs::the_delay_follows_the_providers_answer_time	The stdio client has no document-color request path. No pair of pending replies can be ordered to compare one, two and three visible swatches and then clear them on reset.
+control_characters.rs::bidi_format_characters_take_eight_columns	Measures a calculated visual column without observing the required bidi marker text.
+debug_hover/tests.rs::a_click_on_a_hover_row_focuses_the_tree	Show Debug Hover cannot load the alpha, beta and gamma child tree. No second row can be clicked to observe selection and tree focus.
+debug_hover/tests.rs::a_lazy_row_takes_its_value_from_the_eye_button	The hover does not request variables for the stopped object. No lazy size row or eye action is displayed to trigger evaluation into Map(1).
+debug_hover/tests.rs::alt_click_toggles_the_loaded_subtree	No hover node alpha with a loaded x subtree can receive the original Alt-click expansion or collapse.
+debug_hover/tests.rs::the_find_widget_filters_the_hover_tree	No hover child tree can take focus for Ctrl+Alt+F and the bet query. The sidebar and editor searches target other controls.
+debug_hover/tests.rs::the_focused_tree_moves_with_the_list_keys	A focused debug-hover tree cannot be established at alpha. The Down, Right, Left and Escape sequence would target another surface.
+editor_insets.rs::a_zone_partly_scrolled_out_shows_its_visible_part	Intersects plain rectangles without an editor inset or clipped content.
+editor_view/injected_text_view.rs::a_tab_after_injected_chars_draws_to_their_tab_stop	No inline xy injection can precede the tab in a-tab-b. The available trailing inlay pills do not change expansion of the tab or preserve a styled run on b.
+editor_view/merge_editor_view/tests.rs::the_cursor_keys_move_and_select_in_a_focused_input	No input-one merge pane is focusable for the cursor selection across the two conflicts or for its nonblinking caret.
+editor_view/merge_editor_view/tests.rs::the_result_and_base_mark_their_diffs	Neither the result-versus-base nor the base-versus-focused-input gutter can be observed in a merge editor after accepting the incoming change.
+editor_view/merge_editor_view/tests.rs::the_result_and_the_inputs_scroll_together	There is no three-pane merge viewport with separate line offsets to verify synchronized scrolling after a ten-line incoming insertion.
+editor_view/multi_diff_editor_view/tests.rs::a_file_side_is_a_code_editor_that_takes_the_press_typing_and_find	No file side embedded in a multi-diff preview accepts typing or Find. A regular file would not check automatic pinning or Find bounds within that file card.
+editor_view/multi_diff_editor_view/tests.rs::a_pinch_over_a_multi_diff_file_zooms_the_editor	A pinch cannot target a file within a multi-diff card to test zoom propagation to the editor.
+editor_view/multi_diff_editor_view/tests.rs::a_press_on_a_side_by_side_fill_places_the_cursor_around_it	No side-by-side fill inside a multi-diff file card can be pressed at 3.25 and 3.75 rows to check caret placement around the fill.
+editor_view/multi_diff_editor_view/tests.rs::a_press_on_the_inline_deleted_lines_leaves_the_cursor	There is no inline deletion zone inside a multi-diff card where pressing must blur the side while retaining its selection.
+editor_view/multi_diff_editor_view/tests.rs::a_reveal_beyond_the_right_edge_scrolls_the_editor_sideways_only	There are no independent embedded horizontal and parent-list vertical scroll positions for revealing a long line in a multi-diff file.
+editor_view/multi_diff_editor_view/tests.rs::a_reveal_scrolls_the_list_to_a_range_far_into_a_file	No multi-diff list scroll and range highlight can be measured for modified line 301 across subsequent layouts.
+editor_view/multi_diff_editor_view/tests.rs::an_inline_reveal_of_an_original_range_shows_its_modified_text_or_its_deleted_row	There is no multi-diff inline list to map original line 350 to a highlighted modified range and original line 260 to an unhighlighted deletion.
+editor_view/multi_diff_editor_view/tests.rs::open_file_of_a_history_item_names_the_editor_after_the_item	Open Changes in the graph only exposes commit details. No history multi-diff Go to File action can open the git resource as b.txt (abc1).
+editor_view/multi_diff_editor_view/tests.rs::open_multi_diff_editor_shows_every_file_and_collapses_them	No editor can consume a comparison and an added file as one Changes (2 files) tab for collapse, expansion and cyclic change navigation.
+editor_view/multi_diff_editor_view/tests.rs::revert_block_in_a_file_reverts_its_change	No file-local revert context exists inside a multi-diff card to distinguish another file's mappings from this file's first block.
+editor_view/multi_diff_editor_view/tests.rs::switch_side_moves_to_the_active_files_other_side	The active multi-diff file has no switchable original and modified editors to map a caret across the inserted row.
+editor_view/multi_diff_editor_view/tests.rs::the_cards_variant_is_the_default_and_its_disclosure_toggles_the_region	The multi-diff cards layout and two 40px unchanged-region placeholders are unavailable for testing disclosure and refolding.
+editor_view/multi_diff_editor_view/tests.rs::the_find_widget_space_of_a_file_side_moves_its_rows_down	There is no embedded modified-side Find widget whose 33px space pushes a multi-diff card's rows down without moving the original side.
+editor_view/multi_diff_editor_view/tests.rs::the_inline_deleted_lines_scroll_sideways_with_the_modified_editor	No multi-diff deletion view zone can follow a 200px horizontal scroll of the embedded modified side.
+editor_view/multi_diff_editor_view/tests.rs::the_sash_resizes_a_files_split_and_every_files_while_synced	No four multi-diff file sashes share a synchronization control for applying the last split, resizing independently and resetting a single file.
+editor_view/multi_diff_editor_view/tests.rs::unchanged_bars_drag_and_the_breadcrumbs_reveal_their_symbol	There are no draggable unchanged-region bars or breadcrumb reveal for the hidden outer symbol in a multi-diff card.
+editor_view/multi_diff_editor_view/tests.rs::view_as_tree_orders_the_diffs_folders_first_and_collapses_a_folder	There is no multi-diff List/Tree selector to reorder file cards, collapse lib or navigate the folder rows with arrow keys.
+editor_view/quick_diff.rs::the_same_originals_keep_the_changes_drawn_until_the_next_diff	The editor uses a saved-file baseline. It cannot replace the quick diff provider from git to svn while keeping marks for repeated requests to the same provider.
+editor_view/quick_diff_widget.rs::localized_quick_diff_detail_reorders_provider_and_preserves_fallback	No quick diff detail header accepts a provider name and change count to test the Polish placeholder order or the English singular fallback.
+editor_view/quick_diff_widget.rs::the_diff_of_one_file_leaves_the_peek_of_another	No second-file Quick Diff peek can be kept open while a first file completes a delayed refresh. Basic peek absence is already covered separately.
+editor_view/text_decorations.rs::a_decorations_color_replaces_the_tokens_and_keeps_its_other_properties	The editor cannot overlay overlapping black and red foreground decorations at 2..8 and 6..8 on a bold token. Theme defaults cannot demonstrate the surviving weight or suffix.
+editor_view/text_decorations.rs::a_normal_font_weight_replaces_a_bold_tokens	There is no range decoration that sets normal weight over a previously bold token. Replacing a theme would erase the property being tested.
+extension_features/tests.rs::commands_handle_a_non_array_command_palette_menu	Checks parsed command IDs, without displaying the command palette context in the table.
+extension_features/tests.rs::invalid_configuration_is_an_extension_message	Manifest parsing does not show a configuration warning in extension details.
+extension_features/tests.rs::language_pack_feature_translates_headers_and_keeps_manifest_values	Reads three untranslated manifest fields without checking the displayed language-pack table.
+host/tests.rs::toggle_full_screen_is_native_full_screen_by_default	Reads only the isFullscreen context key without observing a native full-screen transition.
+host/tests.rs::toggle_full_screen_with_native_full_screen_off_is_simple_full_screen	The same context key cannot distinguish simple from native full-screen behavior.
+inspect_tokens/tests.rs::a_line_past_the_tokenization_limit_is_tokenized_for_the_inspector	The inspector does not render the language and Comment rows for a TypeScript line beyond the tokenization limit. A long-line capture is not the inspector.
+inspect_tokens/tests.rs::a_tree_sitter_document_keeps_the_textmate_header	No token inspector renders both the TypeScript Comment header and the tree-sitter comment.ts details for the // token.
+inspect_tokens/tests.rs::a_typescript_comment_shows_its_scopes_innermost_first_and_the_theme_comment_rule	No inspector shows ·note, #6A9955 and the comment.line.double-slash.ts to source.ts scope chain with its theme rule.
+inspect_tokens/tests.rs::a_vscode_tree_sitter_token_shows_its_text_colors_scopes_and_node	No inspector exposes three tables for the quoted text token including #CE9178, string.quoted.single.ts and its tree-sitter node.
+inspect_tokens/tests.rs::what_the_semantic_token_sets_wins_and_shows_in_italics	No inspector distinguishes the semantic override #4FC1FF and bold run from inherited italic in the font-style row.
+lifecycle/tests.rs::confirm_before_close_asks_always_or_for_keyboard_only	Checks a close callback boolean without a visible confirmation or keyboard-versus-pointer interaction.
+localization/tests.rs::display_language_restart_preserves_the_language_name_when_reordered	Formats strings directly without showing a language-change restart dialog.
+markdown_document.rs::fenced_code_blocks_are_tokenized_in_their_language	Inspects parsed fence styles without checking the code displayed in a Markdown preview.
+markdown_document.rs::removes_relative_images_unless_allowed	Checks resolved image paths and metadata without testing actual image visibility.
+markdown_document.rs::renders_github_markdown_with_heading_ids_and_safe_links	Checks Markdown parser blocks and runs without inspecting preview headings, table or actionable links.
+media_preview.rs::an_image_diff_split_before_its_files_are_read_shows_both_images	Timeline loads a text diff synchronously, so the split cannot be triggered before an unresolved pair of image previews loads. A split after reading would test another sequence.
+named_layouts/tests.rs::creating_a_layout_makes_it_the_active_layout_and_switching_saves_the_layout_that_was_active_and_applies_the_other_one_also_the_default_layout	Saves and reopens an ordinary group tree without creating or switching a named layout.
+named_layouts/tests.rs::restored_layout_hides_both_bars_until_the_window_returns_to_default	Directly resets visibility settings rather than switching back to Default from a named layout.
+named_layouts/tests.rs::the_layouts_menu_shows_the_names_of_the_layouts_as_they_are_also_with_an_ampersand	Runs a generic mnemonic parser without showing any layout names in the menu.
+named_layouts/tests.rs::zen_mode_ends_before_the_window_switches_so_that_the_layout_that_was_active_saves_its_parts_as_they_show_outside_of_zen_mode	Manually leaves Zen mode without triggering a named layout switch.
+notebook_editor/tests.rs::a_cell_editor_undoes_its_cell_and_the_cell_list_the_cell_edits	Moves between JSON offsets in a text editor without entering a distinct cell undo context.
+notebook_editor/tests.rs::a_click_on_a_wrapped_line_of_an_unfocused_cell_places_the_cursor_there	Clicks wrapped raw JSON without a second cell editor or cell-local caret.
+notebook_editor/tests.rs::a_click_on_the_text_of_another_code_cell_edits_that_cell	Clicks a JSON line and edits characters without switching focus between cell editors.
+notebook_editor/tests.rs::cell_edits_of_a_workspace_edit_are_one_undo_step	Edits serialized notebook fields through LSP without checking cell-level language and content undo.
+notebook_editor/tests.rs::notebook_find_goes_through_the_matches_of_all_cells_and_replaces_them	Uses document Find on JSON and does not validate a notebook search across cell editors.
+notebook_editor/tests.rs::notebook_undo_redo_basics	Counts parsed JSON entries after text edits without observing notebook cells during undo.
+notebook_editor/tests.rs::notebook_undo_redo_of_batch_edits	Compares JSON metadata after a text transaction without observing notebook cells during batch undo.
+notebook_editor/tests.rs::the_cell_and_text_edits_of_a_workspace_edit_undo_together	Verifies a document edit batch without observing coordinated notebook cell and text undo.
+notebook_editor/tests.rs::the_editor_status_keeps_the_code_cell_editor_a_notebook_opened_on	A generic text editor line and column label does not establish active code-cell editor status.
+notebook_editor/tests.rs::the_focused_cell_is_the_code_editor_the_workbench_edits	Types into JSON source text without focusing or editing a notebook code cell.
+notebook_editor/tests.rs::the_mouse_over_a_longer_unfocused_cell_reaches_that_cell	Uses a single text editor offset without testing hit targets in a longer unfocused notebook cell.
+notebook_editor/tests.rs::the_notebook_draws_only_the_cells_in_view	Compares raw JSON text spans without observing mounted and focused notebook cells.
+notebook_editor/tests.rs::the_wheel_over_a_tall_cell_coming_into_view_scrolls_the_list	Scrolls one file viewport without crossing the notebook list and tall cell scroll boundary.
+notebook_editor/tests.rs::without_undo_redo_per_cell_undo_takes_cell_edits_and_cell_text_edits_in_order	Edits raw JSON ranges and checks document undo without testing notebook cell versus list undo order.
+scm_tree.rs::the_list_shows_every_row_whatever_is_collapsed	Tree mode only indents SCM file names. There is no z parent row to collapse before switching to list mode and checking both a.txt and b.txt.
+semantic_tokens/tests.rs::a_range_reply_for_an_older_version_is_dropped	No pending semantic range fetch can span a document edit. Without styles from a current-version response, an unstyled stale response cannot prove rejection.
+settings_editor_view/tests.rs::layout_settings_json_saves_and_reverts_the_original_resource	Edits User settings and replaces buffer bytes directly instead of reverting the named layout resource in its editor.
+settings_editor_view/tests.rs::layout_settings_ui_saves_valid_pending_json_before_editing_and_preserves_invalid_text	Tests User settings JSON and direct mutation, bypassing the named layout controls.
+task_quick_pick.rs::go_back_rebuilds_the_top_level_in_the_same_picker	The flat task picker has no second-level gulp provider page or Go Back action. A placeholder check would not prove that navigating back clears the query.
+task_service.rs::removing_a_folder_vetoes_on_the_work_in_that_path_case_only	The runner retains one task handle. A simultaneous build in Folder and watch plus a debug session in folder cannot be established to check the case-specific removal prompt.
+testing_results/tests.rs::a_file_dropped_on_the_output_terminal_types_nothing	Drops a file onto a task output row, not the detached test output terminal.
+testing_results/tests.rs::an_opened_diffable_message_shows_expected_and_actual_in_a_diff_editor	Opens a standalone diff with prepared text instead of opening an expected-versus-actual result message.
+testing_results/tests.rs::an_opened_markdown_message_renders_its_markdown	Renders an extension Markdown card instead of opening a Markdown message in Test Results.
+testing_results/tests.rs::an_opened_message_with_a_stack_trace_lists_its_frames	Uses a DAP call stack in the debug sidebar without opening a test message or inspecting its stack rows.
+testing_results/tests.rs::an_opened_plain_text_message_shows_in_a_read_only_code_editor	Uses the Tasks Output panel instead of opening a read-only test message editor.
+testing_results/tests.rs::an_opened_plain_text_message_shows_its_ansi_styles	Checks generic task output or terminal cell styles instead of ANSI formatting in the test message editor.
+testing_results/tests.rs::cmd_click_on_a_word_in_a_frame_opens_its_file_there	Clicks a DAP sidebar frame rather than a source word in the opened test result message.
+testing_results/tests.rs::localized_empty_run_preserves_identical_provider_output	Compares a catalog key and ordinary task output without opening localized empty and populated runs.
+testing_results/tests.rs::task_and_test_output_show_in_a_detached_terminal	Manually feeds a detached terminal. Does not open test and task output from Test Results.
+text_files/tests.rs::saving_a_workspace_edit_to_a_closed_file_detects_an_external_change	WorkspaceEdit immediately writes a closed file without retaining a pending model. No later Save action can expose the conflict while the file stays closed.
+themes/tests.rs::an_extensions_translucent_default_does_not_take_the_desktop_blur	Checks effective settings or palette values but never inspects the desktop blur controls in the menu.
+themes/tests.rs::extensions_default_color_customizations_do_not_take_the_desktop_blur	Checks effective settings or palette values but never inspects the desktop blur controls in the menu.
+view_containers/tests.rs::a_raster_container_icon_is_drawn_as_the_mask_of_its_alpha	Checks PNG alpha decoding without rendering a masked container icon.
+view_locations/tests.rs::kept_output_tab_click_and_drag_reorder_show_the_container	Clicking or dragging the normal Terminal tab does not exercise Terminal focus inside the retained Output container after Output moves out.
+view_locations/tests.rs::movable_views_list_is_built_once_until_the_inputs_change	Selecting View: Move View in the command palette closes it without a list. The repeated visible count above fifteen cannot be compared.
+view_locations/tests.rs::registering_a_panel_view_rebuilds_the_movable_views_list	No before/after Move View picker is available to check one extra Cache Test panel entry. A registration count cannot verify display.
+view_locations/tests.rs::setting_tree_views_rebuilds_the_movable_views_list	There is no rendered Move View list to compare before and after contributing test.cache.view to Explorer.
+view_locations/tests.rs::terminal_moved_into_output_opens_there_after_output_moves_out	There is no UI path to put Terminal into the vacated Output container and verify that retained tab is renamed Terminal and opened.
+view_visibility/tests.rs::a_view_with_hidden_visibility_stays_out_until_toggled_from_the_views_submenu	Round-trips the visibility property through JSON without checking initial visibility or toggling the view.
+views_welcome.rs::a_trailing_space_past_the_wrap_width_does_not_wrap_the_word_before_it	Uses a standalone paragraph control without measuring the corresponding Welcome text and wrapping.
+views_welcome.rs::wrapped_lines_keep_their_fractional_line_height	Uses a standalone paragraph control without measuring the corresponding Welcome text and wrapping.
+walkthrough_part/tests.rs::a_click_on_a_snippet_focuses_it_and_one_on_the_page_takes_the_focus_back	There is no embedded CSS snippet to click at line 1 column 73 and then return focus to its surrounding Playground page.
+walkthrough_part/tests.rs::a_closed_playground_comes_back_at_its_scroll_position	The Playground editor does not open, so its scroll position cannot be compared across close and reopen.
+walkthrough_part/tests.rs::a_heading_link_scrolls_its_heading_20px_below_the_top	The Playground Line Actions anchor and heading are absent, preventing the 20px offset measurement.
+walkthrough_part/tests.rs::a_smooth_wheel_over_an_unfocused_snippet_animates_that_snippet	There are no two embedded Playground snippets for animating a line wheel over the first while the second retains focus.
+walkthrough_part/tests.rs::a_wheel_over_an_unfocused_snippet_scrolls_that_snippet	The Playground has no pair of snippets for checking a 100px horizontal wheel on the unfocused snippet only.
+walkthrough_part/tests.rs::a_zoom_or_resize_shows_the_blinking_cursor	No focused Playground snippet has a blinking caret to restart on editor zoom and a 100px window resize.
+walkthrough_part/tests.rs::an_editor_option_change_shows_the_blinking_cursor	The absence of a Playground snippet prevents distinguishing its hidden caret after auto-save changes from its visible caret after a font-size change.
+walkthrough_part/tests.rs::an_h4_is_uppercase	The walkthrough heading renderer is missing, so Tips and tricks cannot be checked as an uppercase H4 on that page.
+walkthrough_part/tests.rs::command_links_render_as_text	No walkthrough paragraph contains both a command link and an HTTPS link to compare text-only rendering against a clickable span.
+walkthrough_part/tests.rs::kb_macros_become_shortcuts_or_unbound	No walkthrough renderer expands kb macros into F2 and unbound while preserving malformed macros.
+walkthrough_part/tests.rs::spans_render_as_on_macos	There is no Playground platform-span renderer for macOS-only shortcuts, hidden Linux text and the multi-cursor modifier.
+walkthrough_part/tests.rs::the_arrow_and_page_commands_scroll_the_page	There is no scrollable Playground page to measure the 36px arrow increments, viewport-size paging and top clamp.
+walkthrough_part/tests.rs::the_focused_snippet_cursor_blinks_and_shows_after_a_move	No editable Playground snippet can demonstrate the 500ms blink and caret return after typing and refocusing.
+walkthrough_part/tests.rs::the_page_has_the_focus_until_a_snippet_is_pressed	There is no Playground tab with embedded JavaScript focus to verify typing edits the snippet without marking its parent dirty.
+walkthrough_part/tests.rs::the_page_shows_its_scrollbar_under_the_pointer	There is no Playground scroll region over which a pointer can reveal that page's scrollbar.
+welcome_page.rs::a_step_button_draws_its_label_icons	No contributed Publish walkthrough step renders a clickable button with its GitHub Codicon.
+welcome_page.rs::a_step_description_draws_its_bold_run	The contributed tour step is unavailable, so the bold b in its description cannot be inspected on screen.
+welcome_page.rs::a_step_description_keeps_its_bold_italic_and_code_runs	No rendered step description exposes nested bold, italic and code spans together with escapes and hidden markup.
+language_status/tests.rs::the_combined_entry_shows_the_first_severity_or_the_spinner_of_an_unpinned_busy_status	The active syntax provider only draws a fixed bracket. Switching documents does not exercise aggregated severity, busy status, or pinning for one document.
