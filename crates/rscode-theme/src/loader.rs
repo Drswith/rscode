@@ -7,13 +7,14 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use thiserror::Error;
 
+use crate::high_contrast::HighContrast;
 use crate::overlay::{canonical_builtin_id, normalize_theme_key};
 use crate::syntax::{RawSemanticTokenStyle, RawTokenColorRule, compile_syntax_table};
 use crate::tokens::{
     ExplicitSubpaletteFlags, FallbackSources, ModernUiInputs, apply_color_key,
     derive_modern_ui_tokens, derive_ui_subpalettes,
 };
-use crate::{Rgba8, ThemePackage, WorkbenchColors, strip_jsonc};
+use crate::{Rgba8, ThemePackage, strip_jsonc};
 
 const DARK_2026_JSON: &str = include_str!("../assets/themes/2026-dark.json");
 const LIGHT_2026_JSON: &str = include_str!("../assets/themes/2026-light.json");
@@ -203,17 +204,8 @@ impl ThemeLoader {
                     .contains("light"),
         };
 
-        let mut colors = if is_dark {
-            WorkbenchColors::vs_dark_defaults()
-        } else {
-            WorkbenchColors::vs_light_defaults()
-        };
-        let default_editor_bg = Rgba8::rgb(match theme_type {
-            Some("hcDark" | "hc" | "hc-black") => 0x000000,
-            _ if is_dark => 0x1E1E1E,
-            _ => 0xFFFFFF,
-        });
-        colors.editor_bg = default_editor_bg;
+        let (mut colors, mut high_contrast) = HighContrast::defaults(theme_type, is_dark);
+        let default_editor_bg = colors.editor_bg;
 
         let get_color = |k: &str| -> Option<Rgba8> {
             merged
@@ -222,7 +214,7 @@ impl ThemeLoader {
                 .and_then(|v| Rgba8::parse_vscode_hex(v))
         };
 
-        let base_fg = get_color("foreground");
+        let base_fg = get_color("foreground").or(high_contrast.map(|_| colors.foreground));
         let base_border = get_color("contrastBorder").or_else(|| get_color("sideBar.border"));
 
         let mut modern = ModernUiInputs { is_dark, base_fg, ..ModernUiInputs::default() };
@@ -230,6 +222,7 @@ impl ThemeLoader {
         let mut sources = FallbackSources::default();
         for (key, raw_val) in &merged.colors {
             if let Some(val) = Rgba8::parse_vscode_hex(raw_val) {
+                if let Some(hc) = &mut high_contrast { hc.record(key, Some(val)); }
                 apply_color_key(&mut colors, &mut modern, &mut explicit, &mut sources, key, val);
             }
         }
@@ -304,13 +297,17 @@ impl ThemeLoader {
             .or_else(|| get_color("list.activeSelectionForeground"))
             .unwrap_or(Rgba8::rgb(0xFFFFFF));
         if !has("input.foreground") && let Some(c) = base_fg { colors.input_fg = c; }
+        if let Some(hc) = high_contrast {
+            hc.resolve(&mut colors, &mut modern);
+            explicit.menu_border = true;
+            explicit.menu_sep_bg = true;
+        }
         derive_modern_ui_tokens(&mut colors, &modern);
         derive_ui_subpalettes(&mut colors, &modern, &explicit, &sources);
 
         // connectedEditorTabs.css:113–118 and modernTabColorCustomizations.ts.
         colors.connected_tab_active_bg = get_color("modernEditorTab.activeBackground")
             .or_else(|| get_color("modernTab.activeBackground")).unwrap_or(colors.editor_bg);
-        colors.connected_tab_hover_bg = colors.connected_tabs_bg.mix(fg, 0.06);
 
         let syntax_table = compile_syntax_table(
             colors.editor_fg,
@@ -326,6 +323,7 @@ impl ThemeLoader {
             colors,
             default_editor_bg,
             explicit_panel_bg,
+            high_contrast,
             syntax_table,
         }
     }

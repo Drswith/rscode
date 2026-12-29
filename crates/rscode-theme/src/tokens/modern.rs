@@ -74,6 +74,8 @@ pub fn derive_modern_ui_tokens(colors: &mut WorkbenchColors, inputs: &ModernUiIn
         }
     });
 
+    // connectedEditorTabs.css derives the hover fill from the resolved strip.
+    colors.connected_tab_hover_bg = colors.connected_tabs_bg.mix(colors.foreground, 0.06);
     colors.tab_divider = inputs.tab_divider.unwrap_or_else(|| {
         let well = colors.connected_tabs_bg.opaque();
         ensure_separation(well, well.mix(base_fg, 0.20).opaque(), base_fg, 1.15)

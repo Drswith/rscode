@@ -141,6 +141,66 @@ fn parses_vscode_hex_colors_and_dark_modern_tokens() {
 }
 
 #[test]
+fn high_contrast_chrome_uses_the_contributed_scheme_and_contrast_border() {
+    for (scheme, bg, border) in [
+        ("hcDark", 0x000000, 0x6FC3DF),
+        ("hcLight", 0xFFFFFF, 0x0F4A85),
+    ] {
+        let theme = ThemeLoader::load_from_jsonc("custom", &json!({"type": scheme}).to_string()).unwrap();
+        assert!(theme.is_high_contrast());
+        let c = theme.colors;
+        for surface in [c.title_bar_bg, c.activity_bar_bg, c.side_bar_bg, c.shell_bg,
+            c.status_bar_bg, c.tab_bar_bg, c.tab_inactive_bg, c.connected_tabs_bg,
+            c.panel_bg, c.menu.background] {
+            assert_eq!(surface, Rgba8::rgb(bg), "{scheme}");
+        }
+        for edge in [c.title_bar_border, c.side_bar_border, c.panel_border, c.status_bar_border,
+            c.tab_border, c.menu.border, c.menu.separator_background] {
+            assert_eq!(edge, Rgba8::rgb(border), "{scheme}");
+        }
+    }
+    assert!(!ThemePackage::dark_modern().is_high_contrast());
+}
+
+#[test]
+fn high_contrast_overlays_preserve_explicit_values_and_resolve_defaults_again() {
+    let theme = ThemeLoader::load_from_jsonc("publisher.extension.custom-theme", r##"{
+        "name": "Display name", "type": "hcDark", "colors": {
+            "sideBar.background": "#001122", "sideBar.border": "#deadbe",
+            "modernUI.shellBackground": "#222222",
+            "editorGroupHeader.connectedTabsBackground": "#12345678",
+            "tab.inactiveBackground": "#00000000"
+        }
+    }"##).unwrap();
+    let overlay = theme.with_color_customizations(&json!({
+        "editor.background": "#445566", "contrastBorder": "#778899",
+        "statusBar.background": "#AB0000",
+        "[Custom Theme]": {"statusBar.background": "default", "sideBar.background": "#334455"}
+    }));
+    let c = &overlay.colors;
+    assert_eq!(c.status_bar_bg, Rgba8::rgb(0));
+    assert_eq!(c.side_bar_bg, Rgba8::rgb(0x334455));
+    assert_eq!(c.shell_bg, Rgba8::rgb(0x222222));
+    assert_eq!(c.tab_bar_bg, Rgba8::rgb(0x445566));
+    assert_eq!(c.tab_active_bg, c.editor_bg);
+    assert_eq!(c.tab_inactive_bg, Rgba8::rgba(0));
+    assert_eq!(c.connected_tabs_bg, Rgba8::rgba(0x12345678));
+    assert_eq!(c.side_bar_border, Rgba8::rgb(0xdeadbe));
+    assert_eq!(c.menu.border, Rgba8::rgb(0x778899));
+    let reset = overlay.with_color_customizations(&json!({
+        "sideBar.border": "default", "modernUI.shellBackground": "default",
+        "editorGroupHeader.connectedTabsBackground": "default", "tab.inactiveBackground": "default"
+    }));
+    assert_eq!(reset.colors.side_bar_border, c.menu.border);
+    assert_eq!(reset.colors.shell_bg, c.side_bar_bg);
+    assert_eq!(reset.colors.connected_tabs_bg, c.tab_bar_bg);
+    assert_eq!(reset.colors.connected_tab_hover_bg, c.tab_bar_bg.mix(c.foreground, 0.06));
+    assert_eq!(reset.colors.connected_tab_active_bg, c.editor_bg);
+    assert_eq!(reset.colors.tab_inactive_bg, c.tab_bar_bg);
+    assert_eq!(theme.colors.side_bar_bg, Rgba8::rgb(0x001122));
+}
+
+#[test]
 fn panel_background_inherits_the_resolved_editor_background() {
     for (theme_type, expected) in [
         ("dark", 0x1E1E1E),

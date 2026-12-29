@@ -115,3 +115,52 @@ fn classic_anchor_only_applies_to_the_clicked_panel_item() {
     assert_eq!(action_rect(Rect::new(8.0, 31.0, 81.0, 34.0)), action);
     CLASSIC_ITEM.set(None);
 }
+
+#[test]
+fn sidebar_glass_follows_layout_and_theme_without_an_editor() {
+    struct Probe(WorkbenchApp, Option<(usize, u8)>);
+    impl cpui::App for Probe {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            capture(&self.0, ui);
+            BACKDROP.with_borrow(|image| {
+                let Some((start, channel)) = self.1 else {
+                    assert!(image.is_none());
+                    return;
+                };
+                let (_, bitmap) = image.as_ref().unwrap();
+                for (x, &pixel) in bitmap.rgba().as_chunks::<4>().0.iter().take(20).enumerate() {
+                    if (start..start + 8).contains(&x) {
+                        assert_eq!(pixel, [channel, channel, channel, 255]);
+                    } else {
+                        assert_eq!(pixel, [0; 4]);
+                    }
+                }
+            });
+        }
+    }
+
+    let mut probe = Probe(WorkbenchApp::new(Vec::new()), None);
+    let mut target = cpui::Offscreen::with_fonts(120., 60., 1., &cpui_test::fonts()).unwrap();
+    let mut ctx = cpui::Context::new(cpui::Theme::dark());
+    probe.0.last_layout.bounds = Rect::new(0., 0., 120., 60.);
+    for (theme, start, channel) in [("dark-modern", 1, 30), ("light-modern", 11, 254)] {
+        assert!(probe.0.preview_theme(theme));
+        probe.0.last_layout.side_bar_rect =
+            Some(Rect::new(start as f32 * STEP, 0., 8. * STEP, 60.));
+        probe.1 = Some((start, channel));
+        ctx.frame(&mut target, &mut probe);
+    }
+    probe.1 = None;
+    probe.0.active_theme =
+        rscode_theme::ThemeLoader::load_from_jsonc("custom", r#"{"type":"hcDark"}"#).unwrap();
+    ctx.frame(&mut target, &mut probe);
+    assert!(probe.0.preview_theme("dark-modern"));
+    for setting in [
+        r#"{"workbench.modernUIFrostedGlass":false}"#,
+        r#"{"workbench.reduceTransparency":"on"}"#,
+        r#"{"workbench.modernUIFrostedGlassOpacity":100}"#,
+    ] {
+        probe.0.apply_settings_jsonc(Some(setting), None).unwrap();
+        ctx.frame(&mut target, &mut probe);
+    }
+}
