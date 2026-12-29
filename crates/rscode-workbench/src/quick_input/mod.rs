@@ -44,6 +44,8 @@ pub enum QuickInputMode {
     Files,
     /// Choose the editor for one resource without opening it on highlight.
     EditorPicker,
+    /// Choose a workspace folder to remove.
+    RemoveRootFolder,
     /// Command Palette (`>` prefix, `Cmd/Ctrl+Shift+P` / `F1`).
     Commands,
     /// Document Symbol Outline (`@` prefix).
@@ -104,6 +106,8 @@ pub(crate) struct EditorPicker {
 pub enum QuickInputAction {
     /// Open or focus a workspace file by relative path (preview by default).
     OpenFile(PathBuf),
+    /// A workspace-local ID and the path shown when the picker opened.
+    RemoveRootFolder(rscode_workspace::RootId, PathBuf),
     /// Choose text editing or the resource's built-in preview.
     ChooseEditor {
         /// True for Markdown or SVG preview.
@@ -337,6 +341,11 @@ impl WorkbenchApp {
         if mode != QuickInputMode::EditorPicker {
             self.explorer_panes.ux.editor_picker = None;
         }
+        self.multi_root.removal_choices.clear();
+        if mode == QuickInputMode::RemoveRootFolder {
+            self.multi_root.removal_choices.extend(self.multi_root.workspace.roots().iter()
+                .map(|r| (r.id, r.root_path.clone(), r.display_name.clone())));
+        }
         self.quick_input_open = true;
         render::reset_quick_input_hover();
         self.quick_input_mode = mode;
@@ -373,6 +382,7 @@ impl WorkbenchApp {
             self.quick_input_peek = None;
         }
         self.explorer_panes.ux.editor_picker = None;
+        self.multi_root.removal_choices.clear();
         self.quick_input_open = false;
         self.quick_input_query.clear();
         self.quick_input_selected = 0;
@@ -463,6 +473,16 @@ impl WorkbenchApp {
             return;
         }
         match action {
+            QuickInputAction::RemoveRootFolder(id, path) => {
+                self.close_quick_input(false);
+                if self.multi_root.workspace.root(id).is_some_and(|r| r.root_path == path) {
+                    if self.multi_root.workspace.roots().len() == 1 {
+                        self.remove_last_workspace_folder(id);
+                    } else {
+                        self.remove_root_folder(id);
+                    }
+                }
+            }
             QuickInputAction::ChooseEditor { preview } => {
                 let target = self.explorer_panes.ux.editor_picker.take();
                 self.close_quick_input(false);

@@ -37,6 +37,9 @@ pub struct MultiRootUiState {
     pub workspace: MultiRootWorkspace,
     /// Multi-repository background Git aggregator (created when `>= 2` roots are active).
     pub git_aggregator: Option<MultiRootGitAggregator>,
+    pub(crate) rendered_root_tree: bool,
+    pub(crate) focused_root: Option<(RootId, PathBuf)>,
+    pub(crate) removal_choices: Vec<(RootId, PathBuf, String)>,
     /// Per-root collapse/expand state for Explorer's multi-root tree.
     pub expanded_roots: HashMap<RootId, bool>,
     /// Active root selected inside the `Settings Editor` `Folder` scope tab.
@@ -71,6 +74,9 @@ impl Default for MultiRootUiState {
             explorer_job: None,
             workspace: MultiRootWorkspace::empty(),
             git_aggregator: None,
+            rendered_root_tree: false,
+            focused_root: None,
+            removal_choices: Vec::new(),
             expanded_roots: HashMap::new(),
             active_settings_folder_root: None,
             search_job: None,
@@ -253,11 +259,12 @@ impl WorkbenchApp {
         let Some(removed) = self.multi_root.workspace.remove_folder(id) else {
             return false;
         };
-        if self.workspace_index.as_ref().is_some_and(|i| i.root() == removed.root_path)
-            && let [remaining] = self.multi_root.workspace.roots_mut()
+        if let [remaining] = self.multi_root.workspace.roots_mut()
+            && self.workspace_index.as_ref().is_none_or(|i| i.root() != remaining.root_path)
         {
             self.workspace_index = remaining.index.take();
         }
+        self.multi_root.focused_root = None;
         self.multi_root.expanded_roots.remove(&id);
         self.multi_root.folder_settings_jsonc.remove(&id);
         self.multi_root.folder_settings_raw.remove(&id);
@@ -332,6 +339,15 @@ impl WorkbenchApp {
         let _ = self.install_loaded_workspace(ws);
     }
 
+    pub(crate) fn replace_workspace_roots(&mut self, workspace: MultiRootWorkspace) {
+        // Even the same root ID and path can belong to a different workspace.
+        if self.quick_input_mode == crate::QuickInputMode::RemoveRootFolder {
+            self.close_quick_input(false);
+        }
+        self.multi_root.focused_root = None;
+        self.multi_root.workspace = workspace;
+    }
+
     fn install_loaded_workspace(&mut self, mut ws: MultiRootWorkspace) -> Vec<(RootId, PathBuf)> {
         let root_specs: Vec<(RootId, PathBuf)> =
             ws.roots().iter().map(|r| (r.id, r.root_path.clone())).collect();
@@ -349,7 +365,7 @@ impl WorkbenchApp {
             self.git_branch = read_git_branch(idx.root());
             self.workspace_index = Some(idx);
         }
-        self.multi_root.workspace = ws;
+        self.replace_workspace_roots(ws);
         self.multi_root.expanded_roots.clear();
         for (id, _) in &root_specs {
             self.multi_root.expanded_roots.insert(*id, true);
@@ -546,11 +562,7 @@ impl WorkbenchApp {
                 self.open_quick_input(crate::QuickInputMode::Files, String::new());
                 self.lsp_status_message = Some("Use File: Add Folder or `rscode --add <dir>`".to_owned());
             }
-            CommandId::REMOVE_ROOT_FOLDER => {
-                if let Some(last_id) = self.multi_root.workspace.roots().last().map(|r| r.id) {
-                    self.remove_root_folder(last_id);
-                }
-            }
+            CommandId::REMOVE_ROOT_FOLDER => self.remove_focused_root_or_pick(),
             CommandId::OPEN_WORKSPACE => {
                 self.open_quick_input(crate::QuickInputMode::Files, String::new());
                 self.lsp_status_message = Some("Open a .code-workspace file".to_owned());

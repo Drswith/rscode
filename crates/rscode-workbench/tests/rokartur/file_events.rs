@@ -267,7 +267,6 @@ fn recent_keyboard_cycles_files() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn remove_folder_uses_focused_root() {
     let p = Project::new("one");
     let mut h = p.window();
@@ -296,7 +295,6 @@ fn remove_folder_uses_focused_root() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn remove_folder_does_not_consume_editor() {
     let p = Project::new("one");
     let mut h = p.window();

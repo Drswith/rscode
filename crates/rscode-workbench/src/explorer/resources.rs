@@ -175,7 +175,7 @@ impl WorkbenchApp {
                 }
                 let (workspace, git) = *prepared;
                 let added = workspace.roots()[1].root_path.clone();
-                self.multi_root.workspace = workspace;
+                self.replace_workspace_roots(workspace);
                 self.multi_root.git_aggregator = Some(git);
                 self.sync_workspace_paths_from_multi_root();
                 self.sync_settings_editor_multi_root_meta();
@@ -189,36 +189,42 @@ impl WorkbenchApp {
                 self.open_readonly_diff(*state, title);
             }
             Ok(Outcome::Remove) => {
-                let mut groups = Vec::new();
-                self.editor_groups.root.collect_leaf_ids(&mut groups);
-                if groups.into_iter().any(|id| {
-                    self.editor_groups
-                        .root
-                        .find_group(id)
-                        .is_some_and(|g| !g.tabs.is_empty())
-                }) {
-                    self.explorer_notice(
-                        NotificationSeverity::Info,
-                        "Close the open files before removing the last workspace folder.".into(),
-                    );
-                    return;
-                }
                 let root = self.workspace_index.as_ref().unwrap().root();
                 self.multi_root.ensure_synced_single_folder(root);
                 if let Some(id) = self.multi_root.workspace.roots().first().map(|r| r.id) {
-                    self.remove_root_folder(id);
-                    let workers = (
-                        self.workspace_index.take(),
-                        self.git_scm_worker.take(),
-                        self.settings_watcher.take(),
-                        self.multi_root.git_aggregator.take(),
-                    );
-                    std::thread::spawn(move || drop(workers));
-                    self.explorer_nodes.clear();
-                    self.explorer_panes.ux.file_clipboard = None;
+                    self.remove_last_workspace_folder(id);
                 }
             }
         }
+    }
+
+    pub(crate) fn remove_last_workspace_folder(&mut self, id: rscode_workspace::RootId) {
+        let mut groups = Vec::new();
+        self.editor_groups.root.collect_leaf_ids(&mut groups);
+        if groups.into_iter().any(|id| {
+            self.editor_groups
+                .root
+                .find_group(id)
+                .is_some_and(|g| !g.tabs.is_empty())
+        }) {
+            self.explorer_notice(
+                NotificationSeverity::Info,
+                "Close the open files before removing the last workspace folder.".into(),
+            );
+            return;
+        }
+        if !self.remove_root_folder(id) {
+            return;
+        }
+        let workers = (
+            self.workspace_index.take(),
+            self.git_scm_worker.take(),
+            self.settings_watcher.take(),
+            self.multi_root.git_aggregator.take(),
+        );
+        std::thread::spawn(move || drop(workers));
+        self.explorer_nodes.clear();
+        self.explorer_panes.ux.file_clipboard = None;
     }
 
     pub(super) fn copy_explorer_resource(

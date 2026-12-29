@@ -757,8 +757,6 @@ RK-6310	move_deleted_file_preserves_picked_language	moved model (groups, identit
 RK-6311	configured_default_language_of_new_file	files.defaultLanguage=javascript, new model=false, language=None
 RK-6312	inherited_default_language_of_new_file	files.defaultLanguage=${activeEditorLanguage}, new model=false, language=Some("typescript")
 RK-6313	untitled_value_renames_tab	title after setting first line to "foo": None
-RK-6316	remove_folder_uses_focused_root	after removing focused folder: ["folder"]
-RK-6317	remove_folder_does_not_consume_editor	Remove Root from file editor changed roots: ["folder"]
 RK-6321	task_configuration_with_user_tasks_alone	configure tasks with only user task u: []
 RK-5600	a_press_on_a_cut_line_the_model_lost_renders_nothing_whole	Clicking beyond a four-character rendering limit should reveal the live line tail, the glyph pixels stayed unchanged
 RK-5611	a_selection_over_changes_shows_the_selection_toolbar	Selecting ALP over a changed run should replace Revert Hunk with the selection toolbar, Revert Hunk stayed visible
@@ -1009,7 +1007,6 @@ RK-9607	explorer_returns_from_secondary_by_drag	Dropping the secondary Explorer 
 RK-9608	explorer_activity_move_menu_destinations	The default Explorer Move To menu should offer only Secondary Side Bar and Panel, got ["Primary Side Bar", "Secondary Side Bar", "Panel", "Reset View Locations"]
 RK-9609	explorer_tab_reset_location	The relocated Explorer panel tab does not offer Reset Location in its context menu
 RK-9610	explorer_panel_tab_move_menu_destinations	The Explorer panel tab Move To menu should show just the two side bars, got ["Primary Side Bar", "Secondary Side Bar", "Panel", "Reset View Locations"]
-RK-9700	remove_root_opens_a_picker_before_changing_the_tree	Remove Folder must offer a and c in Select workspace folder before dropping a root
 RK-9702	workspace_root_identity_obeys_platform_path_case	Folder and folder should be distinct only on Linux and removing Folder must hide its contents
 RK-9703	saving_a_changed_user_file_must_keep_the_conflict_actions	Save must keep the external snippets.json contents and offer Compare and Overwrite
 RK-9704	saving_a_modified_diff_must_keep_the_conflict_actions	Save in the working-tree diff must retain the dirty tab, preserve the external file and offer Compare and Overwrite

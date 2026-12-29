@@ -152,7 +152,6 @@ fn workspace_folder_add_remove_and_reopen_update_the_visible_tree() {
     rows(&h, &["W (WORKSPACE)", "a", "a.txt", "c", "c.txt"]);
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn remove_root_opens_a_picker_before_changing_the_tree() {
     let f = make();
     let mut h = window(&f, "a");

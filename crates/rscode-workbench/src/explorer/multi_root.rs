@@ -15,6 +15,25 @@ use crate::menus::builders::render_explorer_blank_menu;
 use super::ExplorerAction;
 use crate::{render_codicon, to_cpui_color, transparent};
 
+impl WorkbenchApp {
+    pub(crate) fn remove_focused_root_or_pick(&mut self) {
+        use crate::focus_zone::{FocusZone, current_focus_zone};
+
+        if let Some((id, path)) = self.multi_root.focused_root.take()
+            && current_focus_zone() == FocusZone::Explorer
+            && !self.text_input_owns_focus()
+            && !self.editor_focused && !self.focus_editor_pending && !self.terminal_focused
+            && crate::vsc_ui::action::keyboard_focus().is_none()
+            && self.multi_root.workspace.roots().len() >= 2
+            && self.multi_root.workspace.root(id).is_some_and(|r| r.root_path == path)
+        {
+            self.remove_root_folder(id);
+        } else if !self.multi_root.workspace.roots().is_empty() {
+            self.open_quick_input(crate::QuickInputMode::RemoveRootFolder, String::new());
+        }
+    }
+}
+
 pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     let fg = to_cpui_color(app.colors.side_bar_fg);
     let muted = to_cpui_color(app.colors.tab_inactive_fg);
@@ -32,6 +51,10 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
         .map(|t| t.rel_path.as_path());
     let pointer_released = ui.input().released;
 
+    app.multi_root.rendered_root_tree = true;
+    if ui.input().pressed || ui.input().secondary {
+        app.multi_root.focused_root = None;
+    }
     let mut drag_root_id = app.multi_root.drag_root_id;
     let mut toggle_root = None;
     let mut selected = None;
@@ -85,7 +108,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                 }
                 if hdr_resp.clicked() {
                     drag_root_id = None;
-                    toggle_root = Some(rid);
+                    toggle_root = Some((rid, root.root_path.clone()));
                 }
                 let command = render_explorer_blank_menu(
                     ui, &hdr_resp, &app.keymap, ctx, app.nls_catalog.as_ref(),
@@ -223,11 +246,20 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
             ui, &blank, &app.keymap, ctx, app.nls_catalog.as_ref(),
         );
         if let Some(action) = super::tree::root_action(command, &root.root_path) {
-            selected = Some((root.id, action));
+            if action == ExplorerAction::RemoveFolder {
+                app.open_quick_input(crate::QuickInputMode::RemoveRootFolder, String::new());
+            } else {
+                selected = Some((root.id, action));
+            }
         }
     }
     app.multi_root.drag_root_id = if pointer_released { None } else { drag_root_id };
-    if let Some(rid) = toggle_root {
+    if let Some((rid, path)) = toggle_root {
+        ui.clear_focus();
+        app.focus_editor_pending = false;
+        app.terminal_focused = false;
+        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
+        app.multi_root.focused_root = Some((rid, path));
         app.multi_root.toggle_root_expanded(rid);
     }
     if let Some((rid, node_id)) = toggle_dir
