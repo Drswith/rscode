@@ -3,9 +3,13 @@ use cpui::CursorIcon;
 use cpui_test::{Harness, Role, Setup};
 use rscode_workbench::{
     WorkbenchApp,
-    vsc_ui::floating_menu::{SUBMENU_HOVER_DELAY, active_menu_rect, active_submenu_rect},
+    vsc_ui::floating_menu::{
+        SUBMENU_HOVER_DELAY, active_menu_focus_index, active_menu_paint, active_menu_rect,
+        active_submenu_rect,
+    },
 };
 use rscode_workspace::Platform;
+use std::time::Duration;
 
 fn desktop() -> Harness<WorkbenchApp> {
     let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
@@ -33,6 +37,67 @@ fn margins_and_check_gutter_belong_to_the_action() {
     h.settle();
     assert!(active_menu_rect().is_none());
     assert_ne!(was_open, h.app.window_command_center);
+}
+
+fn profiles_menu() -> Harness<WorkbenchApp> {
+    let mut h = desktop();
+    let bar = h.app.last_layout.activity_bar_rect.unwrap();
+    h.click_at((bar.x + bar.w / 2., bar.bottom() - 22.));
+    h.settle();
+    h.move_to(h.find(Role::Label, "Profiles").unwrap().center());
+    h.advance(SUBMENU_HOVER_DELAY);
+    h.frame();
+    h
+}
+
+#[test]
+fn sibling_hover_keeps_the_child_for_750ms_from_first_focus_loss() {
+    let mut h = profiles_menu();
+    let child = active_submenu_rect().unwrap();
+    for row in ["Settings", "Extensions"] {
+        h.move_to(h.find(Role::Label, row).unwrap().center());
+        let frame = h.advance(Duration::from_millis(310));
+        assert_eq!(frame.cursor, CursorIcon::Pointer);
+        let paint = active_menu_paint().unwrap();
+        assert_ne!(paint.parent, active_menu_focus_index());
+        assert_eq!(paint.highlighted, [active_menu_focus_index(), None]);
+        assert_eq!(active_submenu_rect(), Some(child));
+    }
+    h.advance(Duration::from_millis(129));
+    assert_eq!(active_submenu_rect(), Some(child));
+    h.advance(Duration::from_millis(1));
+    h.frame();
+    assert!(active_submenu_rect().is_none());
+    assert!(active_menu_rect().is_some());
+}
+
+#[test]
+fn returning_to_child_or_parent_cancels_hide_and_another_trigger_replaces_it() {
+    let mut h = profiles_menu();
+    let profiles = h.find(Role::Label, "Profiles").unwrap().center();
+    let settings = h.find(Role::Label, "Settings").unwrap().center();
+    let themes = h.find(Role::Label, "Themes").unwrap().center();
+    let child = active_submenu_rect().unwrap();
+    for point in [profiles, (child.x + 20., child.y + 16.)] {
+        h.move_to(settings);
+        h.advance(Duration::from_millis(310));
+        h.move_to(point);
+        let paint = active_menu_paint().unwrap();
+        assert_eq!(paint.highlighted[0], paint.parent);
+        assert_eq!(active_menu_focus_index(), paint.parent);
+        h.advance(Duration::from_millis(800));
+        assert_eq!(active_submenu_rect(), Some(child));
+    }
+    h.move_to(themes);
+    h.advance(Duration::from_millis(249));
+    assert_eq!(active_submenu_rect(), Some(child));
+    h.advance(Duration::from_millis(1));
+    h.frame();
+    assert_ne!(active_submenu_rect().unwrap(), child);
+    h.move_to(settings);
+    h.key(cpui::Key::Down);
+    h.frame();
+    assert!(active_submenu_rect().is_none());
 }
 
 #[test]

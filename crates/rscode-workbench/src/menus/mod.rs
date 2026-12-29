@@ -327,7 +327,9 @@ impl WorkbenchApp {
         if tab_idx >= group.tabs.len() {
             return;
         }
-        if !matches!(action, TabContextAction::TogglePin | TabContextAction::KeepOpen) {
+        if !matches!(action, TabContextAction::TogglePin | TabContextAction::KeepOpen
+            | TabContextAction::Close | TabContextAction::CloseSaved
+            | TabContextAction::CloseAll | TabContextAction::CloseGroup) {
             group.active_tab = tab_idx;
             self.editor_groups.focus_group(group_id);
         }
@@ -344,7 +346,7 @@ impl WorkbenchApp {
             TabContextAction::CloseToRight => {
                 self.execute_command(CommandId::CLOSE_EDITORS_TO_THE_RIGHT);
             }
-            TabContextAction::CloseSaved => self.execute_command(CommandId::CLOSE_SAVED_EDITORS),
+            TabContextAction::CloseSaved => self.request_close(&[group_id], crate::group_modal::CloseTarget::Saved),
             TabContextAction::CloseAll => self.request_close(&[group_id], crate::group_modal::CloseTarget::All),
             TabContextAction::CloseGroup => self.request_close_editor_group(group_id),
             TabContextAction::OpenFilePicker => self.execute_command(CommandId::QUICK_OPEN),

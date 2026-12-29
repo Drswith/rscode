@@ -389,7 +389,6 @@ fn explorer_shows_problem_count_before_git_modified_badge() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn open_editors_counts_shared_dirty_file_once_after_split() {
     isolated(|root| {
         let mut h = files(root, &["a.txt"]);
@@ -426,6 +425,17 @@ fn open_editors_counts_shared_dirty_file_once_after_split() {
             edited == ["1 unsaved"] && split == edited,
             "[RK-10202] Open Editors should show 1 unsaved both before and after splitting the same dirty file"
         );
+        h.app.execute_command(CommandId::SAVE);
+        settle(&mut h);
+        assert!(!h.app.active_buffer_entry().unwrap().buffer.is_dirty());
+        assert!(count(&h).is_empty());
+        h.app.apply_settings_jsonc(
+            Some(r#"{"files.autoSave":"afterDelay","files.autoSaveDelay":1000}"#), None,
+        ).unwrap();
+        h.type_text("y");
+        settle(&mut h);
+        assert!(h.app.active_buffer_entry().unwrap().buffer.is_dirty());
+        assert!(count(&h).is_empty());
     });
 }
 

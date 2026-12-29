@@ -9,6 +9,8 @@
 //! Connected inactive fills grow from 25px to 31px on hover without moving the content.
 //! Both Modern and Classic ALWAYS reserve the fixed `×` slot width so hover causes `0.0px` shift.
 
+mod scroll;
+
 use cpui::{Color, CursorIcon, Rect, Side, Style, Ui};
 use rscode_workspace::{CommandId, GitFileStatus};
 
@@ -116,19 +118,9 @@ pub(super) fn render_group_tab_bar(
                     .overflow_hidden(),
             )
             .children(|ui| {
-                let strip_style = if is_modern {
-                    Style::row()
-                        .w_fill()
-                        .h(row_h)
-                        .pl(if is_pill { 6 } else { 0 })
-                        .gap(if is_pill { 4 } else { 0 })
-                        .items_center()
-                        .overflow_hidden()
-                } else {
-                    Style::row().w_fill().h(35).items_center().overflow_hidden()
-                };
-                let (_, strip) = ui.container(strip_style).children_with_response(|ui| {
-                    for (idx, tab) in group.tabs.iter().enumerate() {
+                let classic_min = if is_modern { 0. } else { ui.available_width().min(scroll::FIT) };
+                let strip = scroll::render(
+                    ui, group, metrics, total_h, |ui, idx, tab, slot| {
                         let is_active = idx == active_idx;
                         let is_hovered = ctx.hovered_tab == Some(tab.id);
                         let show_close_glyph = tab.is_sticky || tab.is_dirty || is_active || is_hovered;
@@ -141,19 +133,19 @@ pub(super) fn render_group_tab_bar(
                         let tab_resp = ui.key(tab.id, |ui| {
                             if is_modern && is_pill {
                                 render_pill_tab(
-                                    ui, group.id, idx, tab, is_active, is_hovered, is_group_active,
+                                    ui, group.id, idx, tab, slot, is_active, is_hovered,
                                     is_compact, show_close_glyph, git_status,
                                     ctx, &pal, events, &mut close_hovered,
                                 )
                             } else if is_modern {
                                 render_connected_tab(
-                                    ui, group.id, idx, tab, is_active, is_hovered,
+                                    ui, group.id, idx, tab, slot, is_active, is_hovered,
                                     is_compact, show_close_glyph, git_status,
                                     idx > 0 && idx - 1 != active_idx, ctx, &pal, events, &mut close_hovered,
                                 )
                             } else {
                                 render_classic_tab(
-                                    ui, group.id, idx, tab, is_active, is_hovered, is_group_active,
+                                    ui, classic_min, group.id, idx, tab, is_active, is_hovered, is_group_active,
                                     show_close_glyph, git_status, ctx, &pal, events,
                                     &mut close_hovered,
                                 )
@@ -214,8 +206,8 @@ pub(super) fn render_group_tab_bar(
                         } else {
                             ui.container(Style::row().w(1).h(35).bg(pal.border)).children(|_| {});
                         }
-                    }
-
+                        tab_resp.rect()
+                    }, |ui| {
                     // Trailing empty rail carrying the bottom 1px border (and concave shoulder
                     // when the rightmost tab is active).
                     if is_connected {
@@ -256,16 +248,8 @@ pub(super) fn render_group_tab_bar(
                     events.tab_context_action = Some((group.id, group.active_tab, action));
                 }
                 render_group_actions(
-                    ui,
-                    group,
-                    is_connected,
-                    row_h as f32,
-                    settings_scope_tab,
-                    &pal,
-                    ctx,
-                    events,
-                    group_close_rects,
-                    group_more_rects,
+                    ui, group, is_connected, row_h as f32, settings_scope_tab,
+                    &pal, ctx, events, group_close_rects, group_more_rects,
                 );
             });
         });
@@ -277,9 +261,9 @@ fn render_pill_tab(
     group_id: u64,
     idx: usize,
     tab: &EditorTab,
+    slot: Option<f32>,
     is_active: bool,
     is_hovered: bool,
-    is_group_active: bool,
     is_compact: bool,
     show_close_glyph: bool,
     git_status: GitFileStatus,
@@ -301,11 +285,10 @@ fn render_pill_tab(
         hover_fg: pal.hover_fg,
         active: is_active,
     };
-    let _ = is_group_active;
     VscInsetTabPill::show(ui, tab.id, style, |ui, fg| {
         render_tab_inner(
             ui, group_id, idx, tab, is_active, is_hovered, show_close_glyph, git_status,
-            fg, CLOSE_SLOT_SIZE, 6.0, ctx, pal, events, close_hovered,
+            fg, CLOSE_SLOT_SIZE, 6.0, slot, ctx, pal, events, close_hovered,
         );
     })
 }
@@ -316,6 +299,7 @@ fn render_connected_tab(
     group_id: u64,
     idx: usize,
     tab: &EditorTab,
+    slot: Option<f32>,
     is_active: bool,
     is_hovered: bool,
     is_compact: bool,
@@ -333,10 +317,11 @@ fn render_connected_tab(
     let slot_h = if is_compact { 24.0 } else { 33.0 };
     let is_first = idx == 0;
     let r = SHOULDER_RADIUS;
-
+    let shrink = slot.is_some();
     if is_active {
+        let style = Style::row().h(slot_h).bg(pal.active_bg).items_center();
         let (_, resp) = ui
-            .container(Style::row().h(slot_h).bg(pal.active_bg).items_center())
+            .container(slot.map_or(style, |w| style.w(w)))
             .children_with_response(|ui| {
                 if !is_first {
                     ui.container(
@@ -350,11 +335,12 @@ fn render_connected_tab(
                     );
                     render_convex_top_corner(ui, true, pal);
                 }
-                ui.container(Style::row().h_fill().pl(if is_first { 7 } else { 6 }).pr(6).gap(4).items_center())
+                let row = Style::row().h_fill().pl(if is_first && !shrink { 7 } else { 6 }).pr(6).gap(4).items_center();
+                ui.container(if shrink { row.w_fill() } else { row })
                     .children(|ui| {
                         render_tab_inner(
                             ui, group_id, idx, tab, true, is_hovered, show_close_glyph,
-                            git_status, pal.active_fg, CLOSE_SLOT_SIZE, 6.0, ctx, pal, events,
+                            git_status, pal.active_fg, CLOSE_SLOT_SIZE, 6.0, slot, ctx, pal, events,
                             close_hovered,
                         );
                     });
@@ -372,14 +358,15 @@ fn render_connected_tab(
         resp
     } else {
         // connectedEditorTabs.css:240–263. Only the fill changes, never the hit area.
-        let leading = if is_first { 4.0 + crate::vsc_ui::STROKE_THICKNESS } else { 0.0 };
+        let leading = if is_first && !shrink { 4.0 + crate::vsc_ui::STROKE_THICKNESS } else { 0.0 };
         let fill_h = inactive_fill_height(is_compact, is_hovered);
         // connectedEditorTabs.css:88–99 places the divider inside the following tab.
-        let left = leading + 6.0 + if divider { 0.0 } else { crate::vsc_ui::STROKE_THICKNESS };
+        let left = leading + 6.0 + if divider || shrink { 0.0 } else { crate::vsc_ui::STROKE_THICKNESS };
         // tabs.css keeps the 8px trailing inset. Reserve the full action before hover.
+        let style = Style::row().h(slot_h).pl(left).pr(8).gap(crate::vsc_ui::STROKE_THICKNESS)
+            .bg(pal.inactive_bg).items_center();
         let (_, resp) = ui
-            .container(Style::row().h(slot_h).pl(left).pr(8).gap(crate::vsc_ui::STROKE_THICKNESS)
-                .bg(pal.inactive_bg).items_center())
+            .container(slot.map_or(style, |w| style.w(w)))
             .children_with_response(|ui| {
                 if divider {
                     ui.container(Style::row().absolute().left(0).top((slot_h - 16.0) / 2.0)
@@ -394,7 +381,7 @@ fn render_connected_tab(
                 let fg = if is_hovered { pal.hover_fg } else { pal.inactive_fg };
                 render_tab_inner(
                     ui, group_id, idx, tab, false, is_hovered, show_close_glyph,
-                    git_status, fg, CLOSE_SLOT_SIZE, 4.0, ctx, pal, events, close_hovered,
+                    git_status, fg, CLOSE_SLOT_SIZE, 4.0, slot, ctx, pal, events, close_hovered,
                 );
             });
         resp
@@ -404,6 +391,7 @@ fn render_connected_tab(
 #[allow(clippy::too_many_arguments)]
 fn render_classic_tab(
     ui: &mut Ui<'_>,
+    min_width: f32,
     group_id: u64,
     idx: usize,
     tab: &EditorTab,
@@ -433,8 +421,9 @@ fn render_classic_tab(
     } else {
         pal.inactive_fg
     };
+    let style = Style::column().h(35).bg(bg);
     let (_, resp) = ui
-        .container(Style::column().h(35).min_w(119.0).bg(bg))
+        .container(scroll::classic_slot(style, min_width, ctx.shell_metrics, tab.is_sticky))
         .hover(|s| if is_active { s } else { s.bg(pal.hover_bg) })
         .children_with_response(|ui| {
             ui.container(Style::row().w_fill().h(1).bg(if is_active && is_group_active {
@@ -446,7 +435,7 @@ fn render_classic_tab(
                 .children(|ui| {
                     render_tab_inner(
                         ui, group_id, idx, tab, is_active, is_hovered, show_close_glyph,
-                        git_status, label_fg, CLASSIC_CLOSE_SLOT_SIZE, 4.0, ctx, pal, events,
+                        git_status, label_fg, CLASSIC_CLOSE_SLOT_SIZE, 4.0, None, ctx, pal, events,
                         close_hovered,
                     );
                 });
@@ -476,6 +465,7 @@ fn render_tab_inner(
     base_fg: Color,
     close_slot_size: f32,
     icon_gap: f32,
+    slot_width: Option<f32>,
     ctx: &GroupRenderCtx<'_>,
     pal: &TabPalette,
     events: &mut GroupEvents,
@@ -495,16 +485,23 @@ fn render_tab_inner(
     } else {
         base_fg
     };
-    ui.row().gap(icon_gap).items_center().children(|ui| {
+    let shrink = slot_width.is_some() || (tab.is_sticky && ctx.shell_metrics.shrink_pinned_tabs);
+    let label = Style::row().gap(icon_gap).items_center();
+    let label = if let Some(w) = slot_width && ctx.shell_metrics.tab_style == EditorTabStyle::Pill {
+        label.w((w - 16. - 6. - close_slot_size).max(0.))
+    } else if shrink { label.w_fill() } else { label };
+    ui.container(label).children(|ui| {
         render_resolved_icon(ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 20.0 - icon_gap);
-        // Reserve the system title width independently of the fallback face.
-        let slot = if ctx.shell_metrics.is_modern() {
+        let slot = if shrink {
+            Style::row().w_fill()
+        } else if ctx.shell_metrics.is_modern() {
             Style::row().w(crate::vsc_ui::floating_menu::text_width(ui, &tab.title).ceil())
         } else {
             Style::row()
         };
         ui.container(slot).children(|ui| {
             let title = ui.text(&tab.title).text_size(13).text_color(text_color);
+            let title = if shrink || !ctx.shell_metrics.is_modern() { title.truncate() } else { title };
             if tab.is_preview { title.italic(); } else { title.not_italic(); }
         });
         // Live Electron `08_05`: git status badge (`M`/`U`/`A`) sits immediately to the right

@@ -45,7 +45,6 @@ const ROW_OUTER_INSET_X: f32 = FLOATING_MENU_ROW_PAD_X + STROKE_THICKNESS;
 pub(super) struct MenuRenderTelemetry {
     pub(super) highlighted: [Option<usize>; 2],
     pub(crate) hovered_idx: Option<usize>,
-    pub(crate) hovered_row_rect: Option<Rect>,
     pub(crate) clicked_submenu_idx: Option<usize>,
     pub(crate) pointer_in_submenu: bool,
     pub(crate) child_hovered: Option<usize>,
@@ -96,13 +95,18 @@ impl VscFloatingMenu {
         let mut first_row_highlighted = false;
         let mut submenu_rect: Option<Rect> = None;
         let mut hovered_idx: Option<usize> = None;
-        let mut hovered_row_rect: Option<Rect> = None;
         let mut clicked_submenu_idx: Option<usize> = None;
         let mut pointer_in_submenu = false;
         let mut child_hovered = None;
         let mut highlighted = [None; 2];
         let root_pointer =
             pointer.filter(|&(x, y)| !state.last_submenu_rect.is_some_and(|r| r.contains(x, y)));
+
+        let child_focus = if state.keyboard_nav {
+            state.in_submenu
+        } else {
+            pointer.is_some() && root_pointer.is_none()
+        };
 
         // contextMenuHandler.ts:74–87 places an invisible mouse blocker behind the menu.
         if state.open_key.is_some() {
@@ -142,7 +146,7 @@ impl VscFloatingMenu {
                             ui,
                             entry,
                             state.keyboard_nav && idx == focused && (child || !state.in_submenu),
-                            !child && state.in_submenu && open_submenu_idx == Some(idx),
+                            !child && child_focus && open_submenu_idx == Some(idx),
                             row,
                             clip,
                             ptr,
@@ -165,7 +169,6 @@ impl VscFloatingMenu {
                         }
                         if out.hovered {
                             hovered_idx = Some(idx);
-                            hovered_row_rect = out.row_rect;
                         }
                         if out.clicked_submenu {
                             clicked_submenu_idx = Some(idx);
@@ -235,7 +238,6 @@ impl VscFloatingMenu {
             MenuRenderTelemetry {
                 highlighted,
                 hovered_idx,
-                hovered_row_rect,
                 clicked_submenu_idx,
                 pointer_in_submenu,
                 child_hovered,

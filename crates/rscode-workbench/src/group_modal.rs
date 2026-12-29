@@ -28,6 +28,7 @@ pub struct PendingGroupClose {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CloseTarget {
     Tab(usize),
+    Saved,
     Others,
     Right,
     All,
@@ -266,7 +267,10 @@ impl crate::WorkbenchApp {
                 continue;
             };
             for (i, tab) in group.tabs.iter().enumerate() {
+                let dirty = tab.is_dirty || (tab.kind == crate::TabKind::Text
+                    && self.tab_buffer_entry(tab).is_some_and(|entry| entry.buffer.is_dirty()));
                 let selected = match target {
+                    CloseTarget::Saved => !tab.is_sticky && !dirty,
                     CloseTarget::Tab(index) => i == index,
                     CloseTarget::Group => true,
                     CloseTarget::All => !tab.is_sticky,
@@ -277,20 +281,8 @@ impl crate::WorkbenchApp {
                     continue;
                 }
                 pending.tabs.push((id, tab.id, tab.rel_path.clone()));
-                if tab.is_dirty && !pending.dirty_paths.contains(&tab.rel_path) {
-                    if matches!(target, CloseTarget::Tab(_))
-                        && self
-                            .editor_groups
-                            .leaf_ids()
-                            .iter()
-                            .filter(|&&other| other != id)
-                            .filter_map(|&other| self.editor_groups.root.find_group(other))
-                            .any(|g| {
-                                g.tabs.iter().any(|t| {
-                                    t.rel_path == tab.rel_path && t.kind == crate::TabKind::Text
-                                })
-                            })
-                    {
+                if dirty && !pending.dirty_paths.contains(&tab.rel_path) {
+                    if self.retains_text_editor(groups, target, &tab.rel_path) {
                         continue;
                     }
                     pending
@@ -308,10 +300,22 @@ impl crate::WorkbenchApp {
         }
     }
 
+    // A dirty working copy only needs confirmation when its last text editor will close.
+    fn retains_text_editor(&self, groups: &[u64], target: CloseTarget, path: &std::path::Path) -> bool {
+        self.editor_groups.leaf_ids().into_iter().any(|id| {
+            self.editor_groups.root.find_group(id).is_some_and(|group| {
+                group.tabs.iter().any(|tab| {
+                    tab.kind == crate::TabKind::Text && tab.rel_path == path
+                        && (!groups.contains(&id) || (target == CloseTarget::All && tab.is_sticky))
+                })
+            })
+        })
+    }
+
     fn finish_close(&mut self, pending: PendingGroupClose) {
         let mut removed = Vec::new();
         for (id, tab_id, path) in pending.tabs.into_iter().rev() {
-            let Some(group) = self.editor_groups.root.find_group_mut(id) else {
+            let Some(group) = self.editor_groups.root.find_group(id) else {
                 continue;
             };
             let Some(index) = group
@@ -322,18 +326,19 @@ impl crate::WorkbenchApp {
                 continue;
             };
             let tab = &group.tabs[index];
-            if tab.is_dirty && !pending.dirty_paths.contains(&path) {
-                let shared =
-                    matches!(pending.target, CloseTarget::Tab(_)) && pending.dirty_paths.is_empty();
-                if !shared {
-                    continue;
-                }
+            if tab.is_dirty
+                && !pending.dirty_paths.contains(&path)
+                && !self.retains_text_editor(&pending.groups, pending.target, &path)
+            {
+                continue;
             }
             if tab.is_sticky && !matches!(pending.target, CloseTarget::Group | CloseTarget::Tab(_))
             {
                 continue;
             }
-            if let Some(tab) = group.close_tab(index) {
+            if let Some(tab) = self.editor_groups.root.find_group_mut(id)
+                .and_then(|group| group.close_tab(index))
+            {
                 removed.push(tab);
             }
         }

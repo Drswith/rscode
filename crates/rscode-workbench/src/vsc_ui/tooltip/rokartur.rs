@@ -267,7 +267,6 @@ fn dwell(h: &mut Harness<WorkbenchApp>, at: (f32, f32)) {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn activity_hover_reports_the_unsaved_count() {
     let mut h = focus("workbench.action.files.newUntitledFile");
     h.type_text("a");
@@ -281,6 +280,15 @@ fn activity_hover_reports_the_unsaved_count() {
             .any(|e| e.name().is_some_and(|s| s.contains("1 unsaved file"))),
         "[RK-407] Explorer hover did not include the unsaved count"
     );
+    h.leave();
+    h.app.open_memory_buffer("other.txt".into(), "", false);
+    h.settle();
+    h.type_text("b");
+    h.settle();
+    dwell(&mut h, (26., 57.));
+    assert!(h.all(Role::Label).iter().any(|e| e.name().is_some_and(
+        |s| s.starts_with("Explorer") && s.ends_with(" - 2 unsaved files")
+    )));
 }
 
 #[test]

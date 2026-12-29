@@ -13,7 +13,7 @@ use crate::editor_groups::EditorGroup;
 use crate::outline_view::{self, render_outline_toolbar};
 use crate::timeline_view::{self, render_timeline_toolbar};
 use crate::view_containers::{
-    ViewContainerId, ViewRelocationAction, ViewSlot, render_view_relocation_menu,
+    ViewContainerId, ViewRelocationAction, ViewSlot, relocation_entries,
 };
 use crate::vsc_ui::{PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStack};
 use crate::{WorkbenchApp, render_codicon, to_cpui_color};
@@ -82,6 +82,9 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
             min_body_h: pane.min_body_height(),
         };
     }
+    if docked[0] == ExplorerPaneId::OpenEditors && count > 1 {
+        super::open_editors::size_pane(app, ui, &mut descriptors[..count]);
+    }
 
     let colors = PaneStackColors {
         header_bg: to_cpui_color(app.colors.side_bar_bg),
@@ -105,6 +108,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
 
     let mut stack_state = app.explorer_panes.stack;
     let mut pending_reloc: Option<(ViewContainerId, ViewRelocationAction)> = None;
+    let mut pending_toggle = None;
     let mut pending_outline_jump: Option<u32> = None;
     let mut pending_explorer_act = ExplorerAction::None;
     let mut pending_toolbar_act = ExplorerHeaderToolbarAction::None;
@@ -117,7 +121,8 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         &mut stack_state,
         &descriptors[..count],
         colors,
-        |app, ui, _, expanded, color| {
+        |app, ui, idx, _, color| {
+            let expanded = app.explorer_panes.is_expanded(docked[idx]);
             let icons = if app.is_dark_theme {
                 &app.icon_theme_dark
             } else {
@@ -171,6 +176,16 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                 &app.icon_theme_light
             };
             match docked[idx] {
+                ExplorerPaneId::OpenEditors => {
+                    let count = app.unsaved_file_count();
+                    if count > 0 {
+                        ui.container(Style::row().px(4.0).py(2.0).rounded(10.0)
+                            .bg(to_cpui_color(app.colors.badge_bg))).children(|ui| {
+                            ui.text(format_args!("{count} unsaved")).text_size(11)
+                                .text_color(to_cpui_color(app.colors.badge_fg));
+                        });
+                    }
+                }
                 ExplorerPaneId::Folders => {
                     let ptr_in_folders = ui.pointer().is_some_and(|(px, py)| {
                         app.explorer_panes.stack.header_rects[idx].contains(px, py)
@@ -218,20 +233,38 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
             }
         },
         |app, ui, idx, hdr_resp| {
-            if let Some(vc_id) = docked[idx].view_container_id() {
-                if let Some(target) = crate::view_host::track_view_drag_free(
+            let pane = docked[idx];
+            if let Some(vc_id) = pane.view_container_id()
+                && let Some(target) = crate::view_host::track_view_drag_free(
                     &mut app.view_drag,
                     &app.last_layout,
                     ui,
                     &vc_id,
                     hdr_resp,
                     ViewSlot::PrimarySideBar,
-                ) {
-                    pending_reloc = Some((vc_id.clone(), ViewRelocationAction::MoveTo(target)));
+                )
+            {
+                pending_reloc = Some((vc_id, ViewRelocationAction::MoveTo(target)));
+            }
+            let mut toggles = Vec::new();
+            let mut moves = Vec::new();
+            let chosen = crate::vsc_ui::vsc_context_menu(ui, hdr_resp, |menu| {
+                toggles = app.explorer_panes.visibility_entries(
+                    menu, &app.view_containers, app.explorer_has_folders(), Some(pane),
+                );
+                if pane.view_container_id().is_some() {
+                    menu.submenu("Move To", |sub| {
+                        relocation_entries(sub, ViewSlot::PrimarySideBar, &mut moves);
+                    });
                 }
-                let act = render_view_relocation_menu(ui, hdr_resp, ViewSlot::PrimarySideBar);
-                if act != ViewRelocationAction::None {
-                    pending_reloc = Some((vc_id, act));
+            });
+            if let Some(id) = chosen {
+                if let Some((_, target)) = toggles.into_iter().find(|(i, _)| *i == id) {
+                    pending_toggle = Some(target);
+                } else if let Some(view) = pane.view_container_id()
+                    && let Some((_, act)) = moves.into_iter().find(|(i, _)| *i == id)
+                {
+                    pending_reloc = Some((view, act));
                 }
             }
         },
@@ -301,6 +334,9 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
     }
     if pending_timeline_refresh {
         app.refresh_timeline_history();
+    }
+    if let Some(pane) = pending_toggle {
+        app.explorer_panes.toggle_visible(pane);
     }
     if let Some((vc_id, reloc)) = pending_reloc {
         app.apply_view_relocation_action(&vc_id, reloc);

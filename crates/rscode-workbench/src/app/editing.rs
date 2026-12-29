@@ -1,5 +1,5 @@
 use crate::{
-    BufferId, DiffSource, DiffTabState, EditCommand, EditDelta, EditorGroup, EditorGroupNode,
+    BufferId, DiffSource, DiffTabState, EditCommand, EditDelta, EditorGroupNode,
     EolMode, FindWidgetAction, HashMap, LanguageId, Path, PathBuf, Range, Selection, SelectionSet,
     SyntaxRequest, TabKind, WorkbenchApp, apply_save_transforms,
 };
@@ -34,18 +34,18 @@ impl WorkbenchApp {
         }
         self.submit_syntax_delta(buf_id, delta);
         self.find_widget.mark_dirty();
-        self.pin_and_mark_active_tab_dirty();
+        self.sync_dirty_tabs(buf_id);
         self.scroll_primary_caret_into_view();
         self.sync_active_metadata();
     }
 
-    pub(crate) fn pin_and_mark_active_tab_dirty(&mut self) {
-        if let Some(tab) = self
-            .editor_groups
-            .active_group_mut()
-            .and_then(EditorGroup::active_tab_mut)
-        {
-            tab.mark_dirty();
+    // A working copy may be visible in more than one group, including a non-active tab.
+    fn sync_dirty_tabs(&mut self, buf_id: BufferId) {
+        let Some(entry) = self.buffers.get(&buf_id) else { return };
+        if let Some((path, _)) = self.path_to_buffer.iter().find(|(_, id)| **id == buf_id) {
+            Self::set_dirty_for_path_in_node(
+                &mut self.editor_groups.root, &self.diff_tabs, path, entry.buffer.is_dirty(),
+            );
         }
     }
 
@@ -113,14 +113,7 @@ impl WorkbenchApp {
                     entry.external_conflict = None;
                     entry.refresh_gutter_diff();
                 }
-                let saved_rel = self
-                    .path_to_buffer
-                    .iter()
-                    .find(|(_, id)| **id == buf_id)
-                    .map(|(p, _)| p.clone());
-                if let Some(rel) = saved_rel {
-                    self.set_dirty_for_path(&rel, false);
-                }
+                self.sync_dirty_tabs(buf_id);
                 self.last_settings_error = None;
                 self.sync_settings_on_buffer_save(buf_id);
                 self.record_local_history_after_save(buf_id);
@@ -196,17 +189,7 @@ impl WorkbenchApp {
         }
         self.submit_syntax_delta(buf_id, &delta);
         self.find_widget.mark_dirty();
-        let still_dirty = self
-            .buffers
-            .get(&buf_id)
-            .is_some_and(|e| e.buffer.is_dirty());
-        if let Some(tab) = self
-            .editor_groups
-            .active_group_mut()
-            .and_then(EditorGroup::active_tab_mut)
-        {
-            tab.is_dirty = still_dirty;
-        }
+        self.sync_dirty_tabs(buf_id);
         self.scroll_primary_caret_into_view();
         self.refresh_open_diff_tabs();
         self.sync_active_metadata();
@@ -226,17 +209,7 @@ impl WorkbenchApp {
         }
         self.submit_syntax_delta(buf_id, &delta);
         self.find_widget.mark_dirty();
-        let still_dirty = self
-            .buffers
-            .get(&buf_id)
-            .is_some_and(|e| e.buffer.is_dirty());
-        if let Some(tab) = self
-            .editor_groups
-            .active_group_mut()
-            .and_then(EditorGroup::active_tab_mut)
-        {
-            tab.is_dirty = still_dirty;
-        }
+        self.sync_dirty_tabs(buf_id);
         self.scroll_primary_caret_into_view();
         self.refresh_open_diff_tabs();
         self.sync_active_metadata();

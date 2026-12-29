@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use cpui::{Response, Ui};
 
-use crate::view_containers::ViewContainerId;
-use crate::vsc_ui::{VscPaneStackState, vsc_dropdown_menu};
+use crate::view_containers::{ViewContainerId, ViewContainerRegistry, ViewSlot};
+use crate::vsc_ui::{VscMenuBuilder, VscPaneStackState, vsc_dropdown_menu};
 
 /// Canonical panes hosted inside the Explorer Primary Side Bar accordion stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -271,21 +271,71 @@ impl ExplorerPaneState {
     }
 }
 
-/// Renders the Explorer header `...` dropdown menu toggling visibility of all 4 panes.
+impl crate::WorkbenchApp {
+    pub(crate) fn explorer_has_folders(&self) -> bool {
+        self.workspace_index.is_some() || !self.multi_root.workspace.roots().is_empty()
+    }
+}
+
+impl ExplorerPaneState {
+    // viewDescriptorService.ts: the pane and container menus share the same preconditions.
+    pub(crate) fn visibility_entries(
+        &self,
+        menu: &mut VscMenuBuilder,
+        views: &ViewContainerRegistry,
+        has_folders: bool,
+        header: Option<ExplorerPaneId>,
+    ) -> Vec<(usize, ExplorerPaneId)> {
+        use ExplorerPaneId::Folders;
+        let docked = ExplorerPaneId::ALL.into_iter().filter(|p| {
+            p.view_container_id()
+                .is_none_or(|id| views.slot_of(&id) == ViewSlot::PrimarySideBar)
+        });
+        let single = docked.clone().filter(|&p| self.is_visible(p)).count() <= 1;
+        let label = |pane: ExplorerPaneId| {
+            if pane == Folders && !has_folders {
+                "No Folder Opened"
+            } else {
+                pane.menu_label()
+            }
+        };
+        let mut routes = Vec::new();
+        let mut add = |menu: &mut VscMenuBuilder, pane, hide| {
+            let visible = self.is_visible(pane);
+            // An older session may have hidden Folders. Allow restoring it once.
+            let disabled = visible && (single || (pane == Folders && has_folders));
+            let item = if hide {
+                menu.item(format!("Hide '{}'", label(pane)))
+            } else {
+                menu.item(label(pane)).checked(visible)
+            };
+            let id = item.disabled(disabled).id();
+            if !disabled {
+                routes.push((id, pane));
+            }
+        };
+        if let Some(pane) = header {
+            add(menu, pane, true);
+            menu.separator();
+        }
+        for pane in docked {
+            add(menu, pane, false);
+        }
+        routes
+    }
+}
+
+/// Renders the Explorer header `...` dropdown with the panes currently docked here.
 pub fn render_explorer_header_more_menu(
     ui: &mut Ui<'_>,
     trigger: &Response,
     panes: &mut ExplorerPaneState,
+    views: &ViewContainerRegistry,
+    has_folders: bool,
 ) {
-    let mut routes = [(0_usize, ExplorerPaneId::Folders); 4];
+    let mut routes = Vec::new();
     let chosen = vsc_dropdown_menu(ui, trigger, |menu| {
-        for (i, pane) in ExplorerPaneId::ALL.into_iter().enumerate() {
-            let id = menu
-                .item(pane.menu_label())
-                .checked(panes.is_visible(pane))
-                .id();
-            routes[i] = (id, pane);
-        }
+        routes = panes.visibility_entries(menu, views, has_folders, None);
     });
     if let Some(target_id) = chosen {
         for (id, pane) in routes {

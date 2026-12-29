@@ -208,7 +208,6 @@ fn problems_wheel_moves_fifty_pixels_and_reveals_a_thumb() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn first_dirty_key_updates_badge_and_open_editors() {
     let (_dir, mut h) = editing(&"line\n".repeat(20));
     h.app

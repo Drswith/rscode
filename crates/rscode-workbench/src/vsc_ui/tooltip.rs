@@ -501,14 +501,24 @@ impl VscHoverTooltip {
     }
 
     pub(crate) fn show_activity(
-        ui: &mut Ui<'_>, anchor: &Response, label: &str, cmd: Option<rscode_workspace::CommandId>,
+        ui: &mut Ui<'_>, anchor: &Response, id: &crate::view_containers::ViewContainerId, unsaved: usize,
         app: &crate::WorkbenchApp, ctx: rscode_workspace::WhenContext,
     ) {
         let delay = Self::managed_delay(app);
         if Self::should_show(ui, anchor, delay, InternalHoverGroup::Group(HoverGroup::ActivityBar), None) {
-            let shortcut = cmd.and_then(|c| crate::tooltip::resolve_command_chord(&app.keymap, c, ctx))
+            let label = id.tooltip_label();
+            let shortcut = id.focus_command().and_then(|c| crate::tooltip::resolve_command_chord(&app.keymap, c, ctx))
                 .map(|ch| crate::tooltip::DisplayChord::new(ch, app.keymap.platform()));
-            Self::render_label(ui, anchor.rect(), label, shortcut, Side::Right, Some(app));
+            if *id == crate::view_containers::ViewContainerId::Explorer && unsaved > 0 {
+                let plural = if unsaved == 1 { "" } else { "s" };
+                let desc = format_args!("{unsaved} unsaved file{plural}");
+                match shortcut {
+                    Some(sc) => Self::render_label(ui, anchor.rect(), format_args!("{label} ({sc}) - {desc}"), None::<&str>, Side::Right, Some(app)),
+                    None => Self::render_label(ui, anchor.rect(), format_args!("{label} - {desc}"), None::<&str>, Side::Right, Some(app)),
+                };
+            } else {
+                Self::render_label(ui, anchor.rect(), label, shortcut, Side::Right, Some(app));
+            }
         }
     }
 

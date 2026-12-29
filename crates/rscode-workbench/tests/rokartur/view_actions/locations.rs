@@ -447,6 +447,12 @@ fn a_view_alone_in_a_new_side_bar_entry_is_not_offered_another_one() {
     h.settle();
     let choices: Vec<_> = active_menu_entries()
         .into_iter()
+        .find_map(|entry| match entry {
+            VscMenuEntry::Submenu { label, children, disabled: false } if label == "Move To" => Some(children),
+            _ => None,
+        })
+        .expect("Timeline offers view relocation")
+        .into_iter()
         .filter_map(|e| match e {
             VscMenuEntry::Item {
                 label, disabled, ..

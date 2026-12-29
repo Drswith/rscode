@@ -464,7 +464,6 @@ impl EditorGroups {
             .cloned()
             .map(|mut tab| {
                 tab.id = self.alloc_tab_id();
-                tab.is_dirty = false;
                 tab
             });
         let target_id = self.active_group_id;

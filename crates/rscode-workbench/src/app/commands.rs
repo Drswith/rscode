@@ -201,7 +201,7 @@ impl WorkbenchApp {
                 self.request_close(&self.editor_groups.leaf_ids(), target);
             }
             CommandId::CLOSE_OTHER_EDITORS => self.request_close(&[self.editor_groups.active_group_id], CloseTarget::Others),
-            CommandId::CLOSE_SAVED_EDITORS => { let r = self.editor_groups.close_saved_tabs(self.editor_groups.active_group_id, self.close_empty_groups); self.release_closed_tabs(r); }
+            CommandId::CLOSE_SAVED_EDITORS => self.request_close(&[self.editor_groups.active_group_id], CloseTarget::Saved),
             CommandId::CLOSE_EDITORS_TO_THE_RIGHT => self.request_close(&[self.editor_groups.active_group_id], CloseTarget::Right),
             CommandId::JOIN_ALL_GROUPS => {
                 self.editor_groups.join_all_groups();

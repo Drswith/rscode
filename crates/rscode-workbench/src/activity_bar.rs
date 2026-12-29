@@ -13,6 +13,21 @@ use crate::view_containers::{ViewContainerId, ViewRelocationAction, ViewSlot};
 use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 impl WorkbenchApp {
+    // A split can show one working copy in multiple groups. Count buffers, not tabs.
+    pub(crate) fn unsaved_file_count(&self) -> usize {
+        let short = matches!(self.auto_save_mode(),
+            crate::AutoSaveMode::AfterDelay(d) if d <= std::time::Duration::from_secs(1));
+        self.buffers
+            .values()
+            .filter(|entry| {
+                entry.buffer.is_dirty()
+                    && !(short && entry.buffer.path().is_some_and(|path| {
+                        path.is_absolute() || self.workspace_index.is_some()
+                    }))
+            })
+            .count()
+    }
+
     pub(crate) fn render_activity_bar(&mut self, ui: &mut Ui<'_>) {
         let metrics = self.shell_metrics;
         let is_modern = metrics.is_modern();
@@ -50,6 +65,8 @@ impl WorkbenchApp {
         let active_chip_bg = to_cpui_color(self.colors.modern_activity_bar_active_bg);
         let border = to_cpui_color(self.colors.side_bar_border);
         let when_ctx = self.when_context();
+        let unsaved = self.unsaved_file_count();
+        let scm = self.scm_view.uncommitted_badge_str().unwrap_or_default();
         let mut gear_action = crate::menus::ManageGearAction::None;
 
         let border_on_left = !is_modern
@@ -57,6 +74,7 @@ impl WorkbenchApp {
         let mut clicked_view_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let mut icon_secondary_clicked = false;
+        let mut toggle_badge = None;
         let mut item_action = crate::menus::ChromeContextAction::None;
         let mut open_keybindings = false;
         let active_primary_id = self.view_containers.active_view(ViewSlot::PrimarySideBar);
@@ -115,7 +133,13 @@ impl WorkbenchApp {
                             } else {
                                 inactive_fg
                             };
-                            let show_scm_badge = *id == ViewContainerId::SourceControl;
+                            // compositeBarActions.ts gates only the visual badge, not its hover description.
+                            let badge_hidden = self.view_containers.hidden_activity_badges.contains(id);
+                            let badge: Option<&dyn std::fmt::Display> = match id {
+                                ViewContainerId::Explorer if !badge_hidden && unsaved > 0 => Some(&unsaved),
+                                ViewContainerId::SourceControl if !badge_hidden && !scm.is_empty() => Some(&scm),
+                                _ => None,
+                            };
                             let (_, resp) = if is_modern {
                                 let mut hit_resp = None;
                                 ui.container(Style::row().w(inner_w).h(item_h).center())
@@ -139,9 +163,7 @@ impl WorkbenchApp {
                                                         .center(),
                                                 )
                                                 .children(|ui| {
-                                                    if show_scm_badge
-                                                        && let Some(badge) = self.scm_view.uncommitted_badge_str()
-                                                    {
+                                                    if let Some(badge) = badge {
                                                         ui.stack().size(chip_size, chip_size).children(|ui| {
                                                             ui.container(Style::row().size(chip_size, chip_size).center()).children(|ui| {
                                                                 render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), icon_size, icon_color);
@@ -181,9 +203,7 @@ impl WorkbenchApp {
                                         }))
                                         .children(|_| {});
                                         ui.container(Style::row().w(45).h(48).center()).children(|ui| {
-                                            if show_scm_badge
-                                                && let Some(badge) = self.scm_view.uncommitted_badge_str()
-                                            {
+                                            if let Some(badge) = badge {
                                                 ui.stack().size(36, 36).children(|ui| {
                                                     ui.container(Style::row().size(36, 36).center()).children(|ui| {
                                                         render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), 24.0, icon_color);
@@ -211,7 +231,7 @@ impl WorkbenchApp {
                                         });
                                     })
                             };
-                            crate::vsc_ui::VscHoverTooltip::show_activity(ui, &resp, id.tooltip_label(), id.focus_command(), self, when_ctx);
+                            crate::vsc_ui::VscHoverTooltip::show_activity(ui, &resp, id, unsaved, self, when_ctx);
                             record_ink(ui, id, &resp);
                             if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
@@ -226,11 +246,13 @@ impl WorkbenchApp {
                                 ui,
                                 &resp,
                                 id.title(),
+                                badge_hidden,
                                 self.nls_catalog.as_ref(),
                             );
                             match ab_act {
                                 ActivityBarItemMenuAction::None => {}
                                 ActivityBarItemMenuAction::ConfigureKeybinding => open_keybindings = true,
+                                ActivityBarItemMenuAction::ToggleBadge => toggle_badge = Some(id.clone()),
                                 ActivityBarItemMenuAction::Relocate(reloc) => pending_reloc = Some((idx, reloc)),
                                 ActivityBarItemMenuAction::Chrome(action) => item_action = action,
                             }
@@ -298,6 +320,13 @@ impl WorkbenchApp {
                 }
             });
 
+        if let Some(id) = toggle_badge {
+            let hidden = &mut self.view_containers.hidden_activity_badges;
+            if !hidden.remove(&id) {
+                hidden.insert(id);
+            }
+            ui.request_repaint();
+        }
         if let Some(idx) = clicked_view_idx
             && let Some(id) = self.view_containers.primary.get(idx).cloned()
         {
@@ -349,6 +378,7 @@ impl WorkbenchApp {
 enum ActivityBarItemMenuAction {
     None,
     ConfigureKeybinding,
+    ToggleBadge,
     Relocate(ViewRelocationAction),
     Chrome(crate::menus::ChromeContextAction),
 }
@@ -357,6 +387,7 @@ fn render_activity_bar_item_context_menu(
     ui: &mut Ui<'_>,
     resp: &cpui::Response,
     view_label: &str,
+    badge_hidden: bool,
     nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ActivityBarItemMenuAction {
     let mut chrome = Vec::new();
@@ -366,7 +397,8 @@ fn render_activity_bar_item_context_menu(
         let mut hide_buf = [0u8; 64];
         let hide_label = fmt_hide_quoted(view_label, &mut hide_buf);
         routes.push((menu.item(hide_label).id(), ActivityBarItemMenuAction::None));
-        routes.push((menu.item("Hide Badge").id(), ActivityBarItemMenuAction::None));
+        let label = if badge_hidden { "Show Badge" } else { "Hide Badge" };
+        routes.push((menu.item(label).id(), ActivityBarItemMenuAction::ToggleBadge));
         menu.separator();
         menu.submenu("Move To", |sub| {
             for (target, label) in [

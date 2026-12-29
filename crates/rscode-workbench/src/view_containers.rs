@@ -280,6 +280,8 @@ pub struct ViewContainerRegistry {
     pub(crate) panel_bar: PanelBar,
     #[serde(skip)]
     pub(crate) accounts_hidden: bool,
+    #[serde(skip)]
+    pub(crate) hidden_activity_badges: std::collections::HashSet<ViewContainerId>,
 }
 
 /// Per-window composite bar state. A focused unpinned view stays visible until switched away.
@@ -325,6 +327,7 @@ impl ViewContainerRegistry {
             last_synced_panel: Some(PanelTab::Terminal),
             panel_bar: PanelBar::default(),
             accounts_hidden: false,
+            hidden_activity_badges: Default::default(),
         }
     }
 
