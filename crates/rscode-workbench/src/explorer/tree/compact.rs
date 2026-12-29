@@ -226,6 +226,7 @@ pub(crate) fn render_with_resources(
                             .gap(5)
                             .rounded(list_colors.row_radius)
                             .border(if row_border.a == 0.0 { 0 } else { 1 }, row_border)
+                            .when(row_paint == crate::focus_zone::RowPaintStyle::InactiveSelected, |s| list_colors.selection_border(s))
                             .items_center()
                             .justify_between()
                             .overflow_hidden()

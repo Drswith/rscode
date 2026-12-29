@@ -110,6 +110,7 @@ pub(crate) fn apply_color_key(
         "list.inactiveSelectionForeground" => colors.list_inactive_selection_fg = value,
         "list.focusOutline" => colors.list_focus_outline = value,
         "list.focusAndSelectionOutline" => colors.list_focus_and_selection_outline = value,
+        "activeContrastBorder" => colors.active_contrast_border = value,
         "tree.indentGuidesStroke" => colors.tree_indent_guides_stroke = value,
         "list.highlightForeground" => colors.list_highlight_fg = value,
         "quickInputList.focusHighlightForeground" => colors.quick_input_focus_highlight_fg = value,

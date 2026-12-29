@@ -6,7 +6,7 @@
 
 use std::cell::Cell;
 
-use cpui::{Color, Ui};
+use cpui::{Color, Style, Ui};
 use rscode_theme::ThemePackage;
 
 use crate::WorkbenchApp;
@@ -82,6 +82,8 @@ pub struct ListFocusColors {
     pub active_selection_bg: Color,
     /// `--vscode-list-inactiveSelectionBackground`
     pub inactive_selection_bg: Color,
+    /// Unfocused selection outline from `activeContrastBorder`.
+    pub selection_outline: Color,
     /// `--vscode-focusBorder`
     pub focus_border: Color,
     /// `--vscode-list-highlightForeground`
@@ -92,14 +94,35 @@ pub struct ListFocusColors {
     pub row_radius: f32,
 }
 
+impl ListFocusColors {
+    // listWidget.ts uses a dotted selection outline distinct from the solid focus ring.
+    pub(crate) fn selection_border(self, style: Style) -> Style {
+        if self.selection_outline.a > 0.0 {
+            style.border(1, self.selection_outline).border_dotted()
+        } else {
+            style
+        }
+    }
+
+    pub(crate) fn row(self, visual: RowVisualState, base: Style) -> Style {
+        match visual {
+            RowVisualState::ActiveFocused => base.border(1, self.focus_border).bg(self.active_selection_bg),
+            RowVisualState::InactiveBlurred => self.selection_border(base).bg(self.inactive_selection_bg),
+            RowVisualState::None => base.bg(crate::transparent()),
+        }
+    }
+}
+
 /// Resolves exact VS Code `1.151.1` list focus/blur and match highlight tokens directly from the
 /// active [`ThemePackage`] and shell mode (`modern_ui`).
 #[must_use]
 pub fn resolve_list_focus_colors(theme: &ThemePackage, modern_ui: bool) -> ListFocusColors {
     let colors = &theme.colors;
+    let (active, inactive) = theme.outlined_list_backgrounds();
     ListFocusColors {
-        active_selection_bg: rgba_to_color(colors.list_active_selection_bg),
-        inactive_selection_bg: rgba_to_color(colors.list_inactive_selection_bg),
+        active_selection_bg: rgba_to_color(active),
+        inactive_selection_bg: rgba_to_color(inactive),
+        selection_outline: rgba_to_color(colors.active_contrast_border),
         focus_border: rgba_to_color(colors.list_focus_outline),
         highlight_fg: rgba_to_color(colors.list_highlight_fg),
         focus_highlight_fg: rgba_to_color(colors.quick_input_focus_highlight_fg),
@@ -112,6 +135,24 @@ pub fn resolve_list_focus_colors(theme: &ThemePackage, modern_ui: bool) -> ListF
 #[must_use]
 pub fn list_focus_colors_for_theme(theme: &ThemePackage) -> ListFocusColors {
     resolve_list_focus_colors(theme, VscPalette::current().modern_ui)
+}
+
+#[test]
+fn high_contrast_selection_stays_visible_without_a_second_focus_ring() {
+    let theme = rscode_theme::ThemeLoader::load_from_jsonc(
+        "custom",
+        r##"{"type":"hcDark","colors":{"activeContrastBorder":"#12fefe"}}"##,
+    ).unwrap();
+    let list = resolve_list_focus_colors(&theme, true);
+    let blurred = list.row(RowVisualState::InactiveBlurred, Style::row());
+    assert_eq!(list.inactive_selection_bg.a, 0.);
+    assert_eq!(blurred.border, Some((1., rgba_to_color(rscode_theme::Rgba8::rgb(0x12fefe)))));
+    assert_eq!(blurred.border_style, cpui::BorderStyle::Dotted);
+    let active = list.row(RowVisualState::ActiveFocused, Style::row());
+    assert_eq!(active.border_style, cpui::BorderStyle::Solid);
+    assert_eq!(active.border, Some((1., list.focus_border)));
+    let plain = resolve_list_focus_colors(&ThemePackage::dark_modern(), true);
+    assert_eq!(plain.row(RowVisualState::InactiveBlurred, Style::row()).border, None);
 }
 
 #[derive(Clone, Copy, Debug)]

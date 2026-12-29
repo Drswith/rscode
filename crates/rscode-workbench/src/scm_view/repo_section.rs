@@ -20,7 +20,6 @@ use crate::menus::ScmRowContextAction;
 use crate::menus::builders::rows::render_scm_resource_menu;
 use crate::{
     WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon,
-    transparent,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -309,31 +308,20 @@ pub(super) fn render_scm_file_row(
         is_focused,
         crate::focus_zone::ContextMenuTarget::ScmRow(key_id),
     );
-    let (row_bg, row_border) = match row_visual {
-        crate::focus_zone::RowVisualState::ActiveFocused => {
-            (list_colors.active_selection_bg, list_colors.focus_border)
-        }
-        crate::focus_zone::RowVisualState::InactiveBlurred => {
-            (list_colors.inactive_selection_bg, transparent())
-        }
-        crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
-    };
 
     let mut hit = RowInteraction::default();
     let show_actions = RowInteraction::reveal(ui, key_id, is_focused || always_show_actions);
     let (_, row_resp) = ui.key((key_id, &entry.rel_path), |ui| {
         ui.container(
-            Style::row()
+            list_colors.row(row_visual, Style::row())
                 .w_fill()
                 .h(ROW_HEIGHT)
                 .pl(indent_left)
                 .pr(super::tree_content_inset() + 3)
                 .gap(4)
                 .rounded(list_colors.row_radius)
-                .border(if row_border.a > 0.0 { 1 } else { 0 }, row_border)
                 .items_center()
-                .justify_between()
-                .bg(row_bg),
+                .justify_between(),
         )
         .hover(|s| {
             if row_visual == crate::focus_zone::RowVisualState::None {

@@ -131,24 +131,13 @@ pub(super) fn render_row(
     } else {
         transparent()
     };
-    let (row_bg, row_border) = match row_visual {
-        crate::focus_zone::RowVisualState::ActiveFocused => {
-            (list_colors.active_selection_bg, list_colors.focus_border)
-        }
-        crate::focus_zone::RowVisualState::InactiveBlurred => {
-            (list_colors.inactive_selection_bg, transparent())
-        }
-        crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
-    };
     // The table stripe spans the full width. Keep the M22 trailing inset for interactive rows.
     let band = Style::column().w_fill().bg(zebra_bg).pr(26);
     let (_, resp) = ui.container(band).children(|ui| ui.container(
-            Style::row()
+            list_colors.row(row_visual, Style::row().border(ROW_BORDER, transparent()))
                 .w_fill()
                 .h(ROW_HEIGHT)
-                .border(ROW_BORDER, row_border)
-                .items_center()
-                .bg(row_bg),
+                .items_center(),
         )
         .hover(|s| {
             if row_visual == crate::focus_zone::RowVisualState::None {
