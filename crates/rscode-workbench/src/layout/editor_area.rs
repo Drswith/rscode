@@ -516,19 +516,7 @@ impl WorkbenchApp {
             }
         }
         if let Some((group_id, idx)) = events.close_tab {
-            let closing_path = self
-                .editor_groups
-                .root
-                .find_group(group_id)
-                .and_then(|g| g.tabs.get(idx))
-                .map(|t| t.rel_path.clone());
-            self.editor_groups
-                .close_tab_in_group_with_policy(group_id, idx, self.close_empty_groups);
-            self.prune_unreferenced_diff_tabs();
-            if let Some(rel) = closing_path {
-                self.close_buffer_if_unreferenced(&rel);
-            }
-            self.sync_active_metadata();
+            self.request_close(&[group_id], crate::group_modal::CloseTarget::Tab(idx));
         }
         if let Some(group_id) = events.split_group {
             self.editor_groups.focus_group(group_id);

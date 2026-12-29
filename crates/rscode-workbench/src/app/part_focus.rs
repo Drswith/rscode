@@ -9,8 +9,14 @@ const PREV: CommandId = CommandId("workbench.action.focusPreviousPart");
 const ACTIVITY: CommandId = CommandId("workbench.action.focusActivityBar");
 const TITLE: CommandId = CommandId("workbench.action.focusTitleBar");
 const STATUS: CommandId = CommandId("workbench.action.focusStatusBar");
+const OPEN_EDITORS: CommandId = CommandId("workbench.files.action.focusOpenEditorsView");
 
 pub(super) fn register(commands: &mut CommandRegistry, platform: Platform) {
+    commands.register(CommandDescriptor {
+        id: OPEN_EDITORS,
+        category: "Explorer",
+        title: "Focus on Open Editors View",
+    });
     if platform == Platform::MacOs {
         for (id, title) in [
             (NEXT, "Focus Next Part"),
@@ -30,7 +36,7 @@ pub(super) fn register(commands: &mut CommandRegistry, platform: Platform) {
 
 impl WorkbenchApp {
     pub(super) fn request_part_focus(&mut self, id: CommandId) -> bool {
-        if !matches!(id, NEXT | PREV | ACTIVITY | TITLE | STATUS) {
+        if !matches!(id, NEXT | PREV | ACTIVITY | TITLE | STATUS | OPEN_EDITORS) {
             return false;
         }
         self.pending_part_focus = Some(id);
@@ -41,6 +47,20 @@ impl WorkbenchApp {
         let Some(id) = self.pending_part_focus.take() else {
             return;
         };
+        if id == OPEN_EDITORS {
+            use crate::explorer::ExplorerPaneId::OpenEditors;
+            self.activity_view = ActivityView::Explorer;
+            self.reveal_view_slot(&crate::ViewContainerId::Explorer);
+            self.explorer_panes.set_visible(OpenEditors, true);
+            self.explorer_panes.set_expanded(OpenEditors, true);
+            action::blur();
+            ui.clear_focus();
+            self.focus_editor_pending = false;
+            self.terminal_focused = false;
+            self.editor_focused = false;
+            focus_zone::claim_zone(FocusZone::Explorer);
+            return;
+        }
         let sidebar = match self.activity_view {
             ActivityView::Search => "search.title",
             ActivityView::Extensions => "extensions.title",

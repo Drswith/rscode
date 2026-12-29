@@ -19,6 +19,62 @@ fn more(h: &Harness<WorkbenchApp>) -> (f32, f32) {
     (r.x + r.w / 2., r.y + r.h / 2.)
 }
 
+fn tab_label(h: &Harness<WorkbenchApp>, name: &str) -> (f32, f32) {
+    let y = more(h).1;
+    h.all(Role::Label)
+        .into_iter()
+        .find(|e| e.name() == Some(name) && (e.center().1 - y).abs() < 8.)
+        .unwrap_or_else(|| panic!("missing tab label {name}"))
+        .center()
+}
+
+#[test]
+fn keep_open_and_pin_follow_the_clicked_tab_and_unpin_keeps_dirty_text() {
+    use rscode_theme::IconThemeProvider;
+    use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};
+
+    let mut h = desktop();
+    let id = h.app.open_memory_buffer("preview.rs".into(), "", true);
+    h.app.open_memory_buffer("other.rs".into(), "", false);
+    h.settle();
+    let open_menu = |h: &mut Harness<WorkbenchApp>| {
+        h.secondary_click_at(tab_label(h, "preview.rs"));
+        h.settle();
+        let entries = active_menu_entries();
+        ["Keep Open", "Pin", "Unpin"].map(|title| {
+            entries.iter().find_map(|entry| match entry {
+                VscMenuEntry::Item { label, disabled, .. } if label == title => Some(!disabled),
+                _ => None,
+            })
+        })
+    };
+    assert_eq!(open_menu(&mut h), [Some(true), Some(true), None]);
+    h.click(Role::Label, "Keep Open");
+    h.settle();
+    assert_eq!(open_menu(&mut h), [Some(false), Some(true), None]);
+    h.click(Role::Label, "Pin");
+    h.settle();
+    h.click_at(tab_label(&h, "preview.rs"));
+    h.settle();
+    h.type_text("unsaved");
+    h.settle();
+    let env = h.app.menu_when_env();
+    assert!(env.lookup_bool("activeEditorIsPinned"));
+    assert!(env.lookup_bool("activeEditorIsNotPreview"));
+    assert!(env.lookup_bool("activeEditorIsDirty"));
+    h.click_at(tab_label(&h, "other.rs"));
+    h.settle();
+    assert!(!h.app.menu_when_env().lookup_bool("activeEditorIsPinned"));
+    assert_eq!(open_menu(&mut h), [Some(false), None, Some(true)]);
+    h.key(cpui::Key::Escape);
+    h.settle();
+    let icon = h.app.icon_theme().codicon_char("pinned-dirty").unwrap();
+    h.click_at(tab_label(&h, &icon.to_string()));
+    h.settle();
+    assert_eq!(h.app.buffer_text_and_dirty(id), Some(("unsaved".into(), true)));
+    assert_eq!(open_menu(&mut h), [Some(false), Some(true), None]);
+}
+
 #[test]
 fn blank_rail_splits_before_the_target_and_more_closes_only_that_group() {
     let mut h = desktop();
@@ -77,14 +133,7 @@ fn close_preconditions_follow_the_clicked_tab_and_its_neighbours() {
     h.settle();
     assert_eq!(h.app.editor_groups.active_group().unwrap().tabs.len(), 1);
     let disabled = |h: &mut Harness<WorkbenchApp>, tab: &str| {
-        let y = more(h).1;
-        let p = h
-            .all(Role::Label)
-            .into_iter()
-            .find(|e| e.name() == Some(tab) && (e.center().1 - y).abs() < 8.)
-            .expect("visible editor tab")
-            .center();
-        h.secondary_click_at(p);
+        h.secondary_click_at(tab_label(h, tab));
         h.settle();
         let entries = active_menu_entries();
         let bits = ["Close Others", "Close to the Right"].map(|title| {
@@ -108,4 +157,70 @@ fn close_preconditions_follow_the_clicked_tab_and_its_neighbours() {
     h.settle();
     assert_eq!(disabled(&mut h, "second.rs"), [false, true]);
     assert_eq!(disabled(&mut h, "Cargo.toml"), [false, false]);
+}
+
+#[test]
+fn close_all_preserves_the_dirty_sticky_editor_and_keyboard_close_skips_it() {
+    use rscode_workspace::CommandId;
+
+    let mut h = desktop();
+    h.app.force_close_editor_group(h.app.editor_groups.active_group_id);
+    let ordinary = h.app.open_memory_buffer("ordinary.rs".into(), "", false);
+    let id = h.app.open_memory_buffer("stay.rs".into(), "", true);
+    h.settle();
+    h.app.execute_command(CommandId::PIN_EDITOR);
+    assert_eq!(h.app.active_buffer_id(), Some(id));
+    assert!(h.app.editor_groups.active_group().unwrap().active_tab_ref().unwrap().is_sticky);
+    h.type_text("draft");
+    h.settle();
+    h.app.execute_command(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert!(h.app.pending_close_group.is_none());
+    assert_eq!(h.app.active_buffer_id(), Some(ordinary));
+    h.app.execute_command(CommandId::CLOSE_ALL_EDITORS);
+    assert!(h.app.pending_close_group.is_none());
+    h.app.execute_command(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert_eq!(h.app.active_buffer_id(), Some(id));
+    assert_eq!(h.app.buffer_text_and_dirty(id), Some(("draft".into(), true)));
+    let group = h.app.editor_groups.active_group().unwrap();
+    assert_eq!(group.tabs.len(), 1);
+    assert!(group.tabs[0].is_sticky);
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.editor.preventPinnedEditorClose":"never"}"#), None,
+    ).unwrap();
+    h.app.execute_command(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert_eq!(h.app.pending_close_group.as_ref().unwrap().dirty_titles, ["stay.rs"]);
+}
+
+#[test]
+fn an_old_discard_does_not_close_a_reopened_buffer_with_the_same_path() {
+    use rscode_workbench::DirtyGroupCloseAction;
+    use rscode_workspace::CommandId;
+
+    let mut h = desktop();
+    h.app.open_memory_buffer("draft.rs".into(), "", false);
+    h.settle();
+    h.type_text("first");
+    h.app.execute_command(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert!(h.app.pending_close_group.is_some());
+    let replacement = h.app.open_memory_buffer("draft.rs".into(), "second", false);
+    h.app.resolve_pending_group_close(DirtyGroupCloseAction::DontSave);
+    assert_eq!(h.app.active_buffer_id(), Some(replacement));
+    assert_eq!(h.app.buffer_text_and_dirty(replacement), Some(("second".into(), false)));
+}
+
+#[test]
+fn open_editors_chord_reveals_and_expands_the_pane() {
+    use cpui::Shortcut;
+    use rscode_workbench::explorer::ExplorerPaneId::OpenEditors;
+    use rscode_workbench::focus_zone::{FocusZone, current_focus_zone};
+
+    let mut h = desktop();
+    h.app.explorer_panes.set_visible(OpenEditors, false);
+    h.app.explorer_panes.set_expanded(OpenEditors, false);
+    h.shortcut(Shortcut::command('k'));
+    h.shortcut(Shortcut::new('e'));
+    h.settle();
+    assert!(h.app.explorer_panes.is_visible(OpenEditors));
+    assert!(h.app.explorer_panes.is_expanded(OpenEditors));
+    assert_eq!(current_focus_zone(), FocusZone::Explorer);
 }

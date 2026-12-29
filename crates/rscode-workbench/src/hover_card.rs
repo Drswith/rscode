@@ -30,6 +30,8 @@ pub struct HoverCardState {
     pub char_idx: Option<usize>,
     /// Last pointer hover tracking `(char_idx, started_at)` for dwell triggering.
     pub dwell_target: Option<(usize, Instant)>,
+    /// A dismissed hover stays closed until the pointer enters a new target.
+    pub(crate) dwell_dismissed: bool,
 }
 
 impl HoverCardState {
@@ -68,6 +70,7 @@ impl HoverCardState {
         self.pending_req_id = None;
         self.blocks.clear();
         self.char_idx = None;
+        self.dwell_dismissed = self.dwell_target.is_some();
     }
 }
 

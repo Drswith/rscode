@@ -58,7 +58,6 @@ fn pending(p: &Project) -> Desktop {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn shutdown_late_answer_keeps_replacement() {
     let p = Project::new("a");
     let mut h = pending(&p);
@@ -81,7 +80,6 @@ fn shutdown_late_answer_keeps_replacement() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn shutdown_late_answer_saves_moved_file() {
     let p = Project::new("a");
     let mut h = pending(&p);
@@ -102,7 +100,6 @@ fn shutdown_late_answer_saves_moved_file() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn shutdown_waiting_for_dirty_tab_confirmation() {
     let p = Project::new("a");
     p.settings(r#"{"window.dialogStyle":"custom"}"#);
@@ -120,7 +117,6 @@ fn shutdown_waiting_for_dirty_tab_confirmation() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn shutdown_close_key_preserves_unsaved_text() {
     let p = Project::new("a");
     p.settings(r#"{"window.dialogStyle":"custom"}"#);

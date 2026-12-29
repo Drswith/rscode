@@ -306,7 +306,6 @@ fn new_group_above_activates_empty_group() {
     new_group("workbench.action.newGroupAbove", 0, "RK-115");
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn pin_chord_moves_the_active_editor_first() {
     let (_ws, mut h) = files(3);
     support::shortcut(&mut h, "cmd-k");

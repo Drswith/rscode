@@ -97,6 +97,33 @@ mod tests {
     }
 
     #[test]
+    fn editor_pin_chord_respects_sticky_state_and_user_removal() {
+        let reg = CommandRegistry::with_vscode_defaults();
+        let mut km = KeychordMachine::vscode_defaults(Platform::MacOs);
+        let prefix = KeyStroke::parse_for_platform("cmd+k", Platform::MacOs).unwrap();
+        let enter = KeyStroke::parse_for_platform("enter", Platform::MacOs).unwrap();
+        let shift_enter = KeyStroke::parse_for_platform("shift+enter", Platform::MacOs).unwrap();
+        let chord = |km: &mut KeychordMachine, ctx, key| {
+            assert!(matches!(km.dispatch(prefix, ctx), ChordOutcome::PendingSecondKey { .. }));
+            km.dispatch(key, ctx)
+        };
+        let normal = WhenContext::empty();
+        let pinned = WhenContext::ACTIVE_EDITOR_IS_PINNED;
+        assert_eq!(chord(&mut km, normal, enter), ChordOutcome::Matched(CommandId::KEEP_EDITOR));
+        assert_eq!(chord(&mut km, normal, shift_enter), ChordOutcome::Matched(CommandId::PIN_EDITOR));
+        assert_eq!(chord(&mut km, pinned, shift_enter), ChordOutcome::Matched(CommandId::UNPIN_EDITOR));
+
+        let user = r#"[
+            { "key": "cmd+k shift+enter", "command": "-workbench.action.pinEditor" },
+            { "key": "cmd+k enter", "command": "workbench.action.pinEditor" }
+        ]"#;
+        km.apply_keybindings_jsonc(user, &reg).unwrap();
+        assert_eq!(chord(&mut km, normal, shift_enter), ChordOutcome::Unmatched);
+        assert_eq!(chord(&mut km, pinned, shift_enter), ChordOutcome::Matched(CommandId::UNPIN_EDITOR));
+        assert_eq!(chord(&mut km, normal, enter), ChordOutcome::Matched(CommandId::PIN_EDITOR));
+    }
+
+    #[test]
     fn rejects_jetbrains_conflicting_defaults() {
         let reg = CommandRegistry::with_vscode_defaults();
         assert_eq!(reg.resolve_id("editor.action.copyLinesDownAction"), None);

@@ -495,6 +495,7 @@ impl WorkbenchApp {
             language: rscode_syntax::LanguageId::Markdown,
             kind: crate::editor_groups::TabKind::ExtensionDetail { detail_id },
             is_preview: false,
+            is_sticky: false,
             is_dirty: false,
             cursor_line: 1,
             cursor_col: 1,

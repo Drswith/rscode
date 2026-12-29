@@ -364,7 +364,6 @@ fn scm_history_split_accounts_for_the_bottom_gap() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn dialog_cancel_is_next_to_the_rightmost_primary_button() {
     isolated(|root| {
         let mut h = start(root, false);
@@ -375,8 +374,11 @@ fn dialog_cancel_is_next_to_the_rightmost_primary_button() {
         shortcut(&mut h, "cmd-k");
         shortcut(&mut h, "w");
         assert!(
-            h.find(Role::Label, "Do you want to save the changes?")
-                .is_some()
+            h.find(
+                Role::Label,
+                "Do you want to save the changes you made to a.txt?"
+            )
+            .is_some()
         );
         let [primary, discard, cancel] = ["Save All & Close", "Don't Save", "Cancel"]
             .map(|n| h.find(Role::Label, n).unwrap().rect());

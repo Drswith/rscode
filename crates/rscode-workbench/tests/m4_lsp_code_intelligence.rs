@@ -488,8 +488,10 @@ fn m4_e2e_completion_fuzzy_auto_import_and_warm_latency() {
     harness.key(Key::Escape);
     assert!(!harness.app.completion_popup().open);
 
-    // Close last tab -> emits didClose.
+    // The final dirty view must stay open until the discard is confirmed.
     harness.app.execute_command(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert!(harness.app.pending_close_group.is_some());
+    harness.app.resolve_pending_group_close(rscode_workbench::DirtyGroupCloseAction::DontSave);
     wait_until(&mut harness, Duration::from_secs(2), |_| {
         fs::read_to_string(&log)
             .ok()
@@ -853,7 +855,9 @@ fn m4_e2e_verifier_regressions_cmd_click_midword_boundary_and_hover_dwell() {
     harness.frame();
     assert!(harness.app.hover_card().open, "pointer dwell must open hover card");
     harness.key(Key::Escape);
+    harness.move_to(hover_pt);
     assert!(!harness.app.hover_card().open);
+    assert!(harness.app.hover_card().pending_req_id.is_none());
 
     // 3. Cmd/Ctrl+Click on `compute_answer` triggers Go-to-Definition and pushes nav_back_stack.
     let back_before = harness.app.nav_back_len();

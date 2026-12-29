@@ -106,6 +106,9 @@ pub struct SessionTab {
     pub rel_path: PathBuf,
     /// Whether the tab is an italic preview tab.
     pub is_preview: bool,
+    /// Fixed at the start of its group. Older sessions have no sticky tabs.
+    #[serde(default)]
+    pub is_sticky: bool,
     /// Saved 1-based cursor line.
     pub cursor_line: u32,
     /// Saved 1-based cursor column.
@@ -435,6 +438,7 @@ pub(crate) fn snapshot_group_node(
                 .map(|t| SessionTab {
                     rel_path: t.rel_path.clone(),
                     is_preview: t.is_preview,
+                    is_sticky: t.is_sticky,
                     cursor_line: t.cursor_line,
                     cursor_col: t.cursor_col,
                 })

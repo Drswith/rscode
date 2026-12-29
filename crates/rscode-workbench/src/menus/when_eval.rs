@@ -62,8 +62,10 @@ pub struct MenuWhenEnv {
     pub multiple_editor_groups: bool,
     /// Active editor tab is a preview tab (`Keep Open`).
     pub editor_is_preview: bool,
-    /// Active editor tab is pinned (`Pin` vs `Unpin`).
+    /// VS Code's `activeEditorIsPinned` is the sticky state, independent of preview.
     pub editor_is_pinned: bool,
+    /// Editor tab has unsaved changes.
+    pub editor_is_dirty: bool,
     /// Active editor tab cannot be closed.
     pub editor_cannot_close: bool,
     /// Preview editors are enabled (`config.workbench.editor.enablePreview`).
@@ -162,6 +164,7 @@ impl MenuWhenEnv {
             return Self::for_workbench(base);
         };
         env.base = base;
+        env.editor_is_pinned = base.contains(WhenContext::ACTIVE_EDITOR_IS_PINNED);
         env.editor_text_focus = base.contains(WhenContext::EDITOR_FOCUS);
         env.editor_read_only = base.contains(WhenContext::EDITOR_READONLY);
         env.editor_writable = env.editor_buffer && !env.editor_read_only;
@@ -179,6 +182,7 @@ impl MenuWhenEnv {
             explorer_has_open_with: true,
             is_filesystem_resource: true,
             editor_tabs_visible: true,
+            editor_is_pinned: base.contains(WhenContext::ACTIVE_EDITOR_IS_PINNED),
             editor_enable_preview: true,
             side_by_side_active: base.contains(WhenContext::DIFF_EDITOR_FOCUS),
             can_split_in_group: true,
@@ -247,9 +251,10 @@ impl MenuWhenEnv {
 
     /// Configures this environment for an Editor tab context menu (`EditorTitleContext`).
     #[must_use]
-    pub fn for_editor_tab(mut self, is_preview: bool, is_pinned: bool, is_diff: bool) -> Self {
+    pub fn for_editor_tab(mut self, is_preview: bool, is_sticky: bool, is_diff: bool) -> Self {
+        self.base.set(WhenContext::ACTIVE_EDITOR_IS_PINNED, is_sticky);
         self.editor_is_preview = is_preview;
-        self.editor_is_pinned = is_pinned;
+        self.editor_is_pinned = is_sticky;
         self.side_by_side_active = is_diff;
         self.can_split_in_group = !is_diff;
         self
@@ -337,7 +342,8 @@ impl MenuWhenEnv {
             "editorPartMultipleEditorGroups" => self.multiple_editor_groups,
             "isInDiffEditor" | "textCompareEditorActive" => self.side_by_side_active,
             "editorHasDiagnostics" => self.editor_has_diagnostics,
-            "activeEditorIsPinned" => self.editor_is_pinned,
+            "activeEditorIsNotPreview" => self.active_editor.is_some() && !self.editor_is_preview,
+            "activeEditorIsDirty" => self.editor_is_dirty,
             "activeEditorCannotClose" => self.editor_cannot_close,
             "activeEditorAvailableEditorIds" => self.editor_has_available_ids,
             "config.workbench.editor.enablePreview" => self.editor_enable_preview,

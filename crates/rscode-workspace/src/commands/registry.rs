@@ -177,6 +177,12 @@ impl CommandId {
     pub const CLOSE_SAVED_EDITORS: Self = Self("workbench.action.closeUnmodifiedEditors");
     /// `workbench.action.closeEditorsToTheRight` (V2.1 M10)
     pub const CLOSE_EDITORS_TO_THE_RIGHT: Self = Self("workbench.action.closeEditorsToTheRight");
+    /// `workbench.action.keepEditor` (`Cmd/Ctrl+K Enter`)
+    pub const KEEP_EDITOR: Self = Self("workbench.action.keepEditor");
+    /// `workbench.action.pinEditor` (`Cmd/Ctrl+K Shift+Enter`)
+    pub const PIN_EDITOR: Self = Self("workbench.action.pinEditor");
+    /// `workbench.action.unpinEditor` (`Cmd/Ctrl+K Shift+Enter`)
+    pub const UNPIN_EDITOR: Self = Self("workbench.action.unpinEditor");
     /// `workbench.action.joinAllGroups` (V2.1 M10)
     pub const JOIN_ALL_GROUPS: Self = Self("workbench.action.joinAllGroups");
     /// `workbench.action.moveEditorToLeftGroup` (V2.1 M10)

@@ -65,7 +65,6 @@ RK-112	new_group_right_activates_empty_group	expected new group at 1, got ([["a.
 RK-113	new_group_left_activates_empty_group	expected new group at 0, got ([["a.txt"]], 0)
 RK-114	new_group_below_activates_empty_group	expected new group at 1, got ([["a.txt"]], 0)
 RK-115	new_group_above_activates_empty_group	expected new group at 0, got ([["a.txt"]], 0)
-RK-117	pin_chord_moves_the_active_editor_first	expected pinned c.txt first, got ["a.txt", "b.txt", "c.txt"]
 RK-118	title_more_menu_order	title menu was ["Show Opened Editors >", "---", "Close All", "Close Saved", "---", "Enable Preview Editors", "---", "(Lock Group)", "---", "Configure Editors"]
 RK-119	a_locked_group_opens_a_different_file_in_the_unlocked_group	expected a.txt in first group, got ([["a.txt", "b.txt"], ["b.txt", "a.txt"]], 1)
 RK-120	previous_recent_editor_crosses_group_boundaries	expected previous b.txt, got Some("c.txt")
@@ -378,10 +377,6 @@ RK-3700	cli_diff_and_merge	diff=false, after diff=2 tabs, after merge=4 tabs wit
 RK-3705	cli_new_associated_file_created_on_save	requested new.txt, active=Some("marker"), existed=false, saved=false, wait before and after close=true/true
 RK-3724	shutdown_save_all_reaches_inactive_file	Save All in another group, disk="a", model=Some(("xa", true))
 RK-3725	shutdown_revert_all_reaches_inactive_file	Revert All in another group, disk="a", model=Some(("xa", true))
-RK-3732	shutdown_waiting_for_dirty_tab_confirmation	close dirty tab, prompt=false, tabs=0, model=None, disk="a"
-RK-3734	shutdown_close_key_preserves_unsaved_text	Ctrl+W dirty tab, prompt=false, tabs=0, model=None, disk="a"
-RK-3727	shutdown_late_answer_keeps_replacement	replacement editors after stale discard []
-RK-3728	shutdown_late_answer_saves_moved_file	after reordering and Save, a.txt="xa", editors=[]
 RK-3200	term_state_new_with_compact_window_request	newInNewWindow expected one auxiliary window request, got 0
 RK-3201	term_state_move_panel_session_to_window	moving a panel terminal expected an auxiliary window, no panel groups and the same live session
 RK-3202	term_state_create_editor_for_drop	createTerminalEditor did not create an active terminal editor for a file drop
@@ -442,10 +437,8 @@ RK-3020	open_editors_shows_both_group_ordinals_after_splitting	Open Editors grou
 RK-3021	open_editors_alphabetical_order_is_local_to_each_group	alphabetical Open Editors grouped rows ["b.txt", "a.txt", "a.txt"]
 RK-3022	three_open_editors_occupy_three_rows_and_the_header	three Open Editors total height 195.35135
 RK-3023	open_editors_collapses_to_the_header_when_the_last_editor_closes	empty Open Editors total height 195.35135
-RK-3024	focus_open_editors_reveals_the_default_hidden_pane	Open Editors focus action left visibility and focus (false, Editor)
 RK-3025	stale_second_row_double_click_still_targets_the_file_it_drew	stale second row activated c.txt
 RK-3029	open_editors_up_then_space_opens_the_first_file_as_preview	Open Editors Up and Space left ("c.txt", false, Editor)
-RK-3030	open_editors_pin_moves_the_second_row_to_the_top	pin second Open Editors row left ["a.txt", "b.txt"]
 RK-3031	open_editors_file_context_menu_lists_the_reference_actions	Open Editors row context actions []
 RK-3040	moving_to_an_editor_window_removes_only_the_target_from_the_main_grid	main group after moving b.txt to a new window ([["a.txt", "b.txt"]], 0)
 RK-3041	splitting_extension_details_activates_an_empty_group	split extension groups ([["Extension: Theme Defaults"], ["Extension: Theme Defaults"]], 1)
@@ -454,7 +447,6 @@ RK-3043	cross_group_limit_first_evicts_the_old_file_from_the_active_column	limit
 RK-3044	cross_group_limit_next_closes_the_inactive_column	limit two after d.txt ([["a.txt", "c.txt", "d.txt"], ["b.txt"]], 0)
 RK-3045	limit_three_closes_the_clean_file_before_dirty_or_sticky_files	limit three with pin and edit ["sticky.txt", "dirty.txt", "clean.txt", "new.txt"]
 RK-3046	excluding_dirty_files_leaves_an_extra_slot_for_the_new_editor	limit three excluding dirty files ["sticky.txt", "dirty.txt", "clean.txt", "new.txt", "last.txt"]
-RK-3048	restoring_a_pinned_third_file_keeps_it_first_in_tab_order	restored pinned tab order ["a.txt", "b.txt", "c.txt"]
 RK-3049	new_group_keeps_problems_focused	Problems focus and new right group (false, false, ([["a.txt"]], 0))
 RK-3050	applying_layouts_transfers_focus_only_when_the_editor_had_it	layout focus transitions (1, true) false (1, false)
 RK-3051	clearing_editor_history_requests_custom_confirmation	missing clear editor history confirmation
@@ -479,7 +471,6 @@ RK-3076	a_drag_beyond_the_last_active_tab_paints_an_unbroken_two_pixel_line	no u
 RK-3080	six_tab_labels_end_at_the_sum_of_shaped_widths	fractional tab label a.ts exceeded width or right edge tolerance
 RK-3081	workspace_folder_settings_title_reopens_the_owning_folder_in_settings	missing Open Settings (UI) action on folder settings.json
 RK-3082	workspace_file_title_reopens_workspace_settings	missing Open Settings (UI) action on the workspace file
-RK-3083	unpin_hover_returns_after_dismissing_the_tab_menu	unpin hover before=false menu=true after=false
 RK-3084	dragging_a_terminal_tab_into_the_right_editor_group_removes_it_from_the_panel	terminal drag left 2 panel groups, original alive=true, editor groups ([["a.txt"], ["a.txt"]], 0)
 RK-3751	output_open_in_editor_reuses_channel	tabs before=0 after=0, text=None
 RK-3752	output_log_wrapping	multiline default=false, Log override=false
@@ -625,7 +616,6 @@ RK-5408	project_gitignore_offers_rust_template	no Rust template in Add Gitignore
 RK-5409	built_in_new_file_creates_untitled	expected untitled editor, got None
 RK-5410	display_language_picker_current_english	active language: "en — English (Built-in)", "Current display language"
 RK-5412	simple_file_dialog_shows_hidden_and_subdirectories	simple file dialog: []
-RK-5413	dirty_file_prompt_names_the_target	no save confirmation naming a.txt, pending=false
 RK-5414	palette_lists_import_and_default_profile	startup palette importSettings=false, openProfile.Default=false
 RK-5001	providers_stop_sidebar	a breakpoint stop left Explorer active instead of showing Run and Debug
 RK-5003	providers_call_stack_row	the stopped frame menu lacks Restart Frame, Copy Call Stack and Open Disassembly View
@@ -1027,7 +1017,6 @@ RK-9812	condition_editor_reserves_a_row_before_moving	Add Conditional Breakpoint
 RK-9900	explorer_restores_sash_then_reorders_collapsed_timeline	Moving collapsed Timeline above Files should retain 28, 300, 334 pixels, got ["project", "Outline", "Timeline"] [300, 334, 28]
 RK-9901	explorer_open_editors_body_clamp_reallocates_space_to_files	Expected 94 and 506 then 28 and 572 twice, got [160, 440] with three editors, [160, 440] empty and [160, 440] reopened
 RK-9902	scm_history_split_accounts_for_the_bottom_gap	Equal-weight Changes and Graph panes should occupy 328 and 334 pixels including the bottom gap, got [331.0, 331.0]
-RK-9903	dialog_cancel_is_next_to_the_rightmost_primary_button	The macOS three-button close dialog should place Cancel between Don't Save and Save All & Close, got ["cancel", "discard", "primary"]
 RK-9904	debug_stopped_session_uses_five_weighted_panes	A stopped session with loaded sources and three breakpoint rows should allocate 201, 148, 191, 28 and 94 pixels to the five Debug panes, got [44.0, 56.0] then None for the split around Loaded Scripts
 RK-10000	reopening_an_arranged_workspace_restores_the_right_hand_panel	the reopened workspace must retain all four visible bounds, including the right-hand Output panel
 RK-10001	changing_title_bar_style_prompts_before_restart	switching the title bar to native must ask to restart before changing the controls

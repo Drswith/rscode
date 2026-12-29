@@ -103,6 +103,11 @@ impl KeychordMachine {
             ("mod+k mod+w", CommandId::CLOSE_ALL_EDITORS, ""),
             ("mod+k mod+shift+w", CommandId::CLOSE_ALL_GROUPS, ""),
             ("mod+k u", CommandId::CLOSE_SAVED_EDITORS, ""),
+            // explorerViewlet.ts registers this focus command even while the pane is hidden.
+            ("mod+k e", CommandId("workbench.files.action.focusOpenEditorsView"), ""),
+            ("mod+k enter", CommandId::KEEP_EDITOR, ""),
+            ("mod+k shift+enter", CommandId::PIN_EDITOR, "!activeEditorIsPinned"),
+            ("mod+k shift+enter", CommandId::UNPIN_EDITOR, "activeEditorIsPinned"),
             ("mod+k mod+i", CommandId::SHOW_HOVER, "editorTextFocus"),
         ];
 

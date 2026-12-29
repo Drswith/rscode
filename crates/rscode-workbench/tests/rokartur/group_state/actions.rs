@@ -121,7 +121,6 @@ fn workspace_file_title_reopens_workspace_settings() {
     assert_eq!(h.app.settings_editor.scope_tab, SettingsScopeTab::Workspace);
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn unpin_hover_returns_after_dismissing_the_tab_menu() {
     let (_ws, mut h) = files(2);
     run(&mut h, CommandId("workbench.action.pinEditor"));
@@ -131,7 +130,7 @@ fn unpin_hover_returns_after_dismissing_the_tab_menu() {
         .all(Role::Label)
         .into_iter()
         .find(|e| {
-            strip.contains(e.center().0, e.center().1) && matches!(e.name(), Some("\u{ecee}" | "×"))
+            strip.contains(e.center().0, e.center().1) && e.name() == Some(&icon("pinned"))
         })
         .unwrap()
         .center();

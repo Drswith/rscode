@@ -535,6 +535,7 @@ impl WorkbenchApp {
             language: rscode_syntax::LanguageId::from_path(&rel_path),
             kind: crate::TabKind::Diff { diff_id },
             is_preview: true,
+            is_sticky: false,
             is_dirty: false,
             cursor_line: 1,
             cursor_col: 1,
