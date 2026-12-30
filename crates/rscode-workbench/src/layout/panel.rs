@@ -580,7 +580,7 @@ impl WorkbenchApp {
             let output = ui.container(body.pl(20)).children(|ui| {
                 ui.container(Style::column().fill()).children_with_response(|_| {}).1
             });
-            if super::surfaces::output(ui, &output, &mut self.tasks_ui) {
+            if super::surfaces::output(ui, &output, &mut self.tasks_ui, Some(&self.keymap)) {
                 self.execute_command(CommandId::SHOW_COMMANDS);
             }
         } else {

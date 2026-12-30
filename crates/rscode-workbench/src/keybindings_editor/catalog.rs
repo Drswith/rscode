@@ -111,6 +111,41 @@ pub(crate) fn command_label(id: &str) -> Option<&'static str> {
     keybinding_catalog().label(id)
 }
 
+// Menu labels include commands known only to the shortcut catalog. They must not
+// install dispatch rules or bring back a default removed in keybindings.json.
+pub(crate) fn menu_shortcut(
+    id: &str,
+    keys: &KeychordMachine,
+    env: &crate::menus::MenuWhenEnv,
+) -> Option<String> {
+    let catalog = keybinding_catalog();
+    let entry = &catalog.commands[*catalog.by_id.get(id)?];
+    let command = CommandId(&entry.id);
+    let chord = crate::tooltip::resolve_command_chord(keys, command, env.base).or_else(|| {
+        if keys.has_removed_default(command) && keys.catalog_overrides(command).is_empty() {
+            return None;
+        }
+        // lookupPrimaryKeybinding prefers a matching rule, then the highest priority fallback.
+        let (mut user, mut default, mut matched) = (None, None, None);
+        for (chord, when, source) in entry.bindings(keys) {
+            let active = crate::menus::when_eval::eval_menu_when(Some(when), env);
+            if source == KeybindingSource::User {
+                if active {
+                    return Some(chord);
+                }
+                user.get_or_insert(chord);
+            } else {
+                default = Some(chord);
+                if active {
+                    matched = Some(chord);
+                }
+            }
+        }
+        matched.or(user).or(default)
+    })?;
+    Some(super::vscode_ui_chord_display(chord, keys.platform()))
+}
+
 fn parse_catalog() -> KeybindingCatalog {
     let labels = parse_labels(LABELS_TXT);
     let root: Value =
@@ -253,6 +288,87 @@ fn json_str(val: Option<&Value>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_labels_follow_the_invoking_view_and_user_removals() {
+        use crate::menus::MenuWhenEnv;
+        use rscode_workspace::CommandRegistry;
+        let load = |json| {
+            let (keys, warning) = KeychordMachine::rebuild_with_catalog(
+                Platform::MacOs,
+                &[],
+                Some(json),
+                &CommandRegistry::with_vscode_defaults(),
+                catalog_command_id,
+            );
+            assert_eq!(warning, None);
+            keys
+        };
+        let output = MenuWhenEnv::default().with_view("workbench.panel.output");
+        let search = MenuWhenEnv::default().for_search_row(true, false);
+        let file = search.for_search_row(false, true);
+        let defaults = load("[]");
+        let label = |id, env| menu_shortcut(id, &defaults, env);
+        assert_eq!(
+            label("search.action.remove", &search).as_deref(),
+            Some("⌘Backspace")
+        );
+        assert_eq!(
+            label("search.action.copyMatch", &search).as_deref(),
+            Some("⌘C")
+        );
+        assert_eq!(label("search.action.copyAll", &search), None);
+        assert_eq!(
+            label("search.action.replaceAllInFile", &file).as_deref(),
+            Some("⇧⌘1")
+        );
+        assert_eq!(label("workbench.output.action.clearOutput", &output), None);
+        assert_eq!(
+            label("workbench.action.showCommands", &output).as_deref(),
+            Some("⇧⌘P")
+        );
+        let edited = load(
+            r#"[
+                {"key":"cmd+x","command":"editor.action.clipboardCopyAction","when":"!inOutput"},
+                {"key":"cmd+j","command":"search.action.copyMatch","when":"fileMatchFocus"},
+                {"key":"cmd+backspace","command":"-search.action.remove"},
+                {"key":"shift+cmd+1","command":"-search.action.replaceAllInFile"},
+                {"key":"cmd+shift+p","command":"-workbench.action.showCommands"}
+            ]"#,
+        );
+        let label = |id, env| menu_shortcut(id, &edited, env);
+        assert_eq!(
+            label("editor.action.clipboardCopyAction", &output).as_deref(),
+            Some("⌘C")
+        );
+        assert_eq!(
+            label("search.action.copyMatch", &search).as_deref(),
+            Some("⌘C")
+        );
+        assert_eq!(
+            label("search.action.copyMatch", &file).as_deref(),
+            Some("⌘J")
+        );
+        assert_eq!(label("search.action.remove", &search), None);
+        assert_eq!(
+            label("search.action.replaceAllInFile", &file).as_deref(),
+            Some("⇧⌘Enter")
+        );
+        assert_eq!(
+            label("workbench.action.showCommands", &output).as_deref(),
+            Some("F1")
+        );
+        let cleared = load(
+            r#"[
+                {"key":"cmd+shift+p","command":"-workbench.action.showCommands"},
+                {"key":"f1","command":"-workbench.action.showCommands"}
+            ]"#,
+        );
+        assert_eq!(
+            menu_shortcut("workbench.action.showCommands", &cleared, &output),
+            None
+        );
+    }
 
     #[test]
     fn same_chord_catalog_edits_survive_reload_without_adding_dispatch_rules() {

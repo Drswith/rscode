@@ -40,10 +40,11 @@ pub(super) fn menu(
     state: &SearchViewState,
     file: &FileSearchGroup,
     line: Option<&SearchMatch>,
+    keymap: Option<&rscode_workspace::KeychordMachine>,
 ) -> Option<SearchViewAction> {
     let env = crate::menus::MenuWhenEnv::for_context_menu()
         .for_search_row(line.is_some(), state.replace_expanded);
-    let command = row_menu_with_env(ui, r, MenuId::SearchContext, env, |cmd| match cmd {
+    let command = row_menu_with_env(ui, r, MenuId::SearchContext, env, keymap, |cmd| match cmd {
         "search.action.remove" | "search.action.copyMatch" | "search.action.copyAll" => true,
         "search.action.copyPath" | "search.action.revealInSideBar" => true,
         "search.action.replaceAllInFile" => true,

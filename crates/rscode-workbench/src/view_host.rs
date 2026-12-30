@@ -334,7 +334,7 @@ impl WorkbenchApp {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
                 self.search_view.set_workspace_root(self.workspace_index.as_ref()
                     .map_or_else(|| std::path::Path::new(""), |i| i.root()));
-                let act = self.search_view.render(ui, &self.active_theme, icons, &self.icon_bitmaps, self.font_kinds);
+                let act = self.search_view.render_with_keymap(ui, &self.active_theme, icons, &self.icon_bitmaps, self.font_kinds, Some(&self.keymap));
                 self.apply_search_view_action(act);
             }
             ViewContainerId::SourceControl => {
@@ -396,7 +396,7 @@ impl WorkbenchApp {
             }
             ViewContainerId::Output => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-                if refactor::render_output_panel(ui, &mut self.tasks_ui, &self.active_theme.label, self.active_theme.syntax_table.len(), &self.active_theme, icons, self.font_kinds) {
+                if refactor::tasks_ui::render_output_with_keymap(ui, &mut self.tasks_ui, &self.active_theme.label, self.active_theme.syntax_table.len(), &self.active_theme, icons, self.font_kinds, Some(&self.keymap)) {
                     self.execute_command(rscode_workspace::CommandId::SHOW_COMMANDS);
                 }
             }

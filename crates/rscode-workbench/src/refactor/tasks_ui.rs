@@ -348,6 +348,20 @@ pub fn render_output_panel(
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
 ) -> bool {
+    render_output_with_keymap(ui, state, theme_label, syntax_slots, theme, icons, font_kinds, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_output_with_keymap(
+    ui: &mut Ui<'_>,
+    state: &mut TasksUiState,
+    theme_label: &str,
+    syntax_slots: usize,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    keymap: Option<&rscode_workspace::KeychordMachine>,
+) -> bool {
     let fg = to_cpui_color(theme.colors.panel_title_active_fg);
     let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
     let border = to_cpui_color(theme.colors.panel_border);
@@ -557,5 +571,5 @@ pub fn render_output_panel(
     if clear_clicked {
         state.clear_output();
     }
-    output.is_some_and(|body| surfaces::output(ui, &body, state))
+    output.is_some_and(|body| surfaces::output(ui, &body, state, keymap))
 }
