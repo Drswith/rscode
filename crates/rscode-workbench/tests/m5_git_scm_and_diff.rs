@@ -780,6 +780,10 @@ fn diff_snapshot_pointer_tracks_text_and_unpaired_final_line() {
     let left = r.x + r.w * 0.25;
     let right = r.x + r.w * 0.75;
     assert_eq!(diff.total_rows(), 2);
+    let snapshot_margin = (r.x + 6., r.y + line * 0.5);
+    assert_eq!(h.move_to(snapshot_margin).cursor, cpui::CursorIcon::Default);
+    h.click_at(snapshot_margin);
+    assert!(h.app.debug_state().breakpoints.is_empty());
     assert_eq!(h.move_to((left, r.y + line * 1.5)).cursor, cpui::CursorIcon::Text);
     assert_eq!(h.move_to((right, r.y + line * 1.5)).cursor, cpui::CursorIcon::Default);
     assert_eq!(h.move_to((right, r.y + line * 0.5)).cursor, cpui::CursorIcon::Text);
@@ -818,9 +822,41 @@ fn diff_context_targets_follow_aligned_lines_and_keep_snapshots_read_only() {
     for (x, y) in [(r.x + 110., y), (right + 110., y), (right + 110., r.bottom() - 6.)] {
         assert_eq!(h.move_to((x, y)).cursor, cpui::CursorIcon::Text);
     }
-    for (x, y) in [(center, y), (right + 6., y), (r.x + 110., spacer), (r.right() - 2., y)] {
+    for (x, y) in [
+        (center, y), (right + line + 1., y), (r.x + line + 1., y), (r.x + 110., spacer),
+        (r.right() - 2., y), (r.x + 6., spacer), (right + 6., r.bottom() - 6.),
+    ] {
         assert_eq!(h.move_to((x, y)).cursor, cpui::CursorIcon::Default);
+        h.click_at((x, y));
+        assert!(h.app.debug_state().breakpoints_for_path(path).is_none());
     }
+    assert_eq!(h.move_to((right, y)).cursor, cpui::CursorIcon::ResizeColumn);
+    let dots = |h: &Harness<WorkbenchApp>| {
+        let frame = h.snapshot();
+        [r.x, right].map(|x| {
+            let offset = y as u32 * frame.width + (x + line * 0.5) as u32;
+            frame.pixels[offset as usize] & 0x00FF_FFFF
+        })
+    };
+    let plain = dots(&h);
+    let glyph = (r.x + line, y);
+    assert_eq!(h.move_to(glyph).cursor, cpui::CursorIcon::Pointer);
+    h.settle();
+    let hint = dots(&h);
+    assert_ne!(hint[0], plain[0]);
+    assert_eq!(hint[1], plain[1]);
+    h.press_at(glyph);
+    assert!(h.app.debug_state().breakpoints_for_path(path).unwrap().contains(&3));
+    h.release_at(glyph);
+    h.settle();
+    assert!(h.app.debug_state().breakpoints_for_path(path).unwrap().contains(&3));
+    assert_eq!(dots(&h), [0xE51400; 2]);
+    assert_eq!(h.move_to((right + 6., y)).cursor, cpui::CursorIcon::Pointer);
+    h.click_at((right + 6., y));
+    assert!(h.app.debug_state().breakpoints_for_path(path).is_none());
+    h.move_to((right + 110., y));
+    h.settle();
+    assert_eq!(dots(&h), plain);
     let open = |h: &mut Harness<WorkbenchApp>, x, y| {
         h.secondary_click_at((x, y));
         h.settle();

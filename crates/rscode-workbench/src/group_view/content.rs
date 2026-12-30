@@ -299,7 +299,7 @@ pub(super) fn render_group_body(
                 let resp = canvas(ui);
                 // Keep the canvas mounted when switching modes so the next hit has a live rect.
                 if !diff_state.inline_mode {
-                    let act = diff_editor::gutter::render(ui, resp.rect(), diff_state, entry, ctx);
+                    let act = diff_editor::gutter::render(ui, &resp, diff_state, entry, ctx, events);
                     if act != DiffHeaderAction::None {
                         diff_header_actions.push((diff_id, act));
                     }
@@ -341,7 +341,7 @@ pub(super) fn render_group_body(
             folded,
             ctx.diagnostics_revision,
             ctx.inlay_hints_revision,
-            ctx.debug_gutter_revision,
+            ctx.debug.gutter_revision,
             ctx.settings_revision,
             &ctx.theme.id,
             last_rect.w,
@@ -551,7 +551,7 @@ fn breadcrumb_glass(
         snap.scroll_x, snap.scroll_y, &snap.preedit, snap.preedit_cursor.clone().map(|r| (r.start, r.end)),
         snap.find_matches.as_ref().map(|m| crate::editor_canvas::overlays::find_revision(ui, m)),
         snap.active_find_match, &view.folded_lines,
-        ctx.diagnostics_revision, ctx.inlay_hints_revision, ctx.debug_gutter_revision,
+        ctx.diagnostics_revision, ctx.inlay_hints_revision, ctx.debug.gutter_revision,
         ctx.settings_revision, &ctx.theme.id, canvas.w, canvas.h,
     );
     let (w, h) = (bounds.w as usize, bounds.h as usize);
