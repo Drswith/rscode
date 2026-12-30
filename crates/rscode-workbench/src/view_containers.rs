@@ -9,6 +9,9 @@ use crate::{ActivityView, PanelTab};
 mod grouping;
 mod relocation;
 
+pub(crate) const FOCUS_OUTLINE: CommandId = CommandId("outline.focus");
+pub(crate) const FOCUS_TIMELINE: CommandId = CommandId("timeline.focus");
+
 /// Host workbench slot capable of docking any [`ViewContainerId`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -218,9 +221,9 @@ impl ViewContainerId {
             Self::Problems => Some(CommandId::VIEW_PROBLEMS),
             Self::Output => Some(CommandId::TOGGLE_OUTPUT),
             Self::Terminal => Some(CommandId::TOGGLE_TERMINAL),
-            Self::Outline
-            | Self::Timeline
-            | Self::DebugConsole
+            Self::Outline => Some(FOCUS_OUTLINE),
+            Self::Timeline => Some(FOCUS_TIMELINE),
+            Self::DebugConsole
             | Self::Preview
             | Self::ExtensionTree(_) => None,
         }

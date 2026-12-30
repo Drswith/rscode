@@ -321,8 +321,6 @@ RK-2028	editor_open_restores_a_maximized_secondary_sidebar	editor stayed hidden 
 RK-2029	editor_open_restores_a_maximized_panel	editor stayed hidden under maximized panel
 RK-2031	justify_returns_a_right_panel_to_bottom	justified panel left edge 52
 RK-2035	arrows_expand_only_the_next_explorer_pane	Outline and Timeline after Down Right (false, false)
-RK-2036	focus_timeline_expands_its_header	timeline.focus left the pane collapsed
-RK-2037	focus_outline_expands_its_header	outline.focus left the pane collapsed
 RK-2038	default_panes_fill_the_sidebar	default pane stack height 667
 RK-2039	compact_panes_fill_the_sidebar	compact pane stack height 668
 RK-2041	removed_hidden_panel_view_falls_back_to_problems	panel fallback with terminal Some(ExtensionTree("portPanel"))

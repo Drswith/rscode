@@ -17,6 +17,10 @@ use crate::vsc_ui::{VscPalette, rgba_to_color};
 pub enum FocusZone {
     /// Primary Side Bar Explorer tree or `Open Editors`.
     Explorer,
+    /// Outline and Timeline can retain focus independently of the file tree.
+    Outline,
+    /// Timeline list in its current view container.
+    Timeline,
     /// Primary Side Bar Search results tree.
     Search,
     /// Primary Side Bar Source Control changes list.
@@ -30,6 +34,16 @@ pub enum FocusZone {
     Panel,
     /// Floating Quick Input overlay.
     QuickInput,
+}
+
+impl FocusZone {
+    pub(crate) fn pane_view(self) -> Option<crate::ViewContainerId> {
+        match self {
+            Self::Outline => Some(crate::ViewContainerId::Outline),
+            Self::Timeline => Some(crate::ViewContainerId::Timeline),
+            _ => None,
+        }
+    }
 }
 
 /// Stable identifier of a list/tree row locked while its context menu remains open.
@@ -360,6 +374,15 @@ pub(crate) fn sync_post_frame(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
                 } else {
                     FocusZone::Editor
                 };
+            }
+        }
+        if let Some(view) = st.active_zone.pane_view() {
+            if app.terminal_focused || app.focus_terminal_pending {
+                st.active_zone = FocusZone::Panel;
+            } else if app.zen_mode || !app.view_visible(&view)
+                || app.editor_focused || app.focus_editor_pending || app.diff_focused || app.focus_diff_pending
+            {
+                st.active_zone = FocusZone::Editor;
             }
         }
         st.zone_claimed_this_frame = false;

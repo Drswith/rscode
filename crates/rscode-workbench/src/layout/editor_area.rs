@@ -255,7 +255,10 @@ impl WorkbenchApp {
 
         if self.panel_visible != self.prev_panel_visible {
             self.prev_panel_visible = self.panel_visible;
-            if !self.terminal_focused && !self.text_input_owns_focus() {
+            // Revealing a docked pane can open the panel with its own focus target.
+            let pane_focused = crate::focus_zone::current_focus_zone().pane_view()
+                .is_some_and(|id| self.view_visible(&id));
+            if !pane_focused && !self.terminal_focused && !self.text_input_owns_focus() {
                 self.focus_editor_pending = true;
             }
         }

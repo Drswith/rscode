@@ -11,6 +11,7 @@ impl WorkbenchApp {
     // the editor/PTY keep their ordinary Tab input when no toolbar is active.
     fn route_workbench_keys(&mut self, ui: &mut Ui<'_>) {
         self.chord_consumed_text_this_frame = false;
+        self.outline_state.focus_filter = false;
         if !ui.window_focused() || floating_menu::active_menu_rect().is_some() || select::dropdown_open() {
             return;
         }
@@ -49,9 +50,27 @@ impl WorkbenchApp {
             return;
         }
         let allow_tab = !self.editor_focused && !self.terminal_focused && !self.text_input_owns_focus();
-        if !action::navigate(ui, allow_tab) {
-            self.poll_shortcuts(ui);
+        if action::navigate(ui, allow_tab) {
+            return;
         }
+        if allow_tab && focus_zone::current_focus_zone() == focus_zone::FocusZone::Outline
+            && action::keyboard_focus().is_none() && !self.diff_focused
+            && !self.focus_editor_pending && !self.focus_terminal_pending && !self.focus_diff_pending
+            && self.view_visible(&crate::ViewContainerId::Outline)
+        {
+            if crate::explorer::filter::filter_shortcut_pressed(ui) {
+                self.outline_state.filter_visible = true;
+                self.outline_state.focus_filter = true;
+                return;
+            }
+            if self.outline_state.filter_visible && ui.take_key(Key::Escape) {
+                self.outline_state.filter_visible = false;
+                self.outline_state.set_filter_query(String::new());
+                ui.clear_focus();
+                return;
+            }
+        }
+        self.poll_shortcuts(ui);
     }
 
     /// Host focus observed during the last workbench frame.

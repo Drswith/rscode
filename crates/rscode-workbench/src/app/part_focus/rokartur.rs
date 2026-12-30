@@ -84,6 +84,68 @@ fn run(h: &mut Window, command: &'static str) -> (&'static str, bool) {
 }
 
 #[test]
+fn view_focus_routes_filter_to_outline_and_follows_relocated_panes() {
+    use crate::{ViewContainerId as View, ViewSlot as Slot};
+    let (_dir, mut h) = window();
+    run(&mut h, "workbench.view.search");
+    press(&mut h, "cmd-shift-p");
+    h.type_text("focus on outline view");
+    h.key(cpui::Key::Enter);
+    h.settle();
+    assert!(!h.app.quick_input_open);
+    assert_eq!(h.app.activity_view, crate::ActivityView::Explorer);
+    assert_eq!(focus_zone::current_focus_zone(), FocusZone::Outline);
+    assert!(!h.app.editor_focused);
+    press(&mut h, "cmd-alt-f");
+    h.type_text("abc");
+    h.settle();
+    assert_eq!(h.app.outline_state.filter_query, "abc");
+    press(&mut h, "cmd-shift-p");
+    assert!(h.app.quick_input_open);
+    h.key(cpui::Key::Escape);
+    h.settle();
+    assert!(!h.app.quick_input_open && h.app.outline_state.filter_visible);
+    assert_eq!(h.app.outline_state.filter_query, "abc");
+    assert!(!h.app.explorer_panes.ux.filter.open && !h.app.find_widget.open);
+    assert_eq!(h.app.active_buffer_entry().unwrap().buffer.text(), "one\n");
+    h.key(cpui::Key::Escape);
+    h.settle();
+    assert!(!h.app.outline_state.filter_visible);
+    assert!(h.app.outline_state.filter_query.is_empty());
+
+    assert_eq!(press(&mut h, "shift-f6"), "activity");
+    press(&mut h, "cmd-alt-f");
+    assert!(!h.app.outline_state.filter_visible, "toolbar owns the keyboard");
+    run(&mut h, "outline.focus");
+    h.app.explorer_panes.set_expanded(crate::ExplorerPaneId::Outline, false);
+    h.settle();
+    assert_ne!(focus_zone::current_focus_zone(), FocusZone::Outline);
+    assert!(h.app.when_context().contains(rscode_workspace::WhenContext::EDITOR_FOCUS));
+
+    h.app.move_view_to_slot(View::Timeline, Slot::SecondarySideBar);
+    h.app.auxiliary_bar_visible = false;
+    run(&mut h, "timeline.focus");
+    assert!(h.app.auxiliary_bar_visible);
+    assert_eq!(h.app.view_containers.active_view(Slot::SecondarySideBar), Some(&View::Timeline));
+    assert_eq!(focus_zone::current_focus_zone(), FocusZone::Timeline);
+    h.app.dock_view_in(View::Outline, View::Problems);
+    h.app.panel_visible = false;
+    h.app.view_containers.collapsed.insert(View::Outline);
+    run(&mut h, "outline.focus");
+    assert!(h.app.panel_visible);
+    assert!(!h.app.view_containers.collapsed.contains(&View::Outline));
+    assert_eq!(h.app.view_containers.active_view(Slot::Panel), Some(&View::Problems));
+    assert_eq!(focus_zone::current_focus_zone(), FocusZone::Outline);
+    assert!(!h.app.editor_focused);
+    press(&mut h, "cmd-alt-f");
+    h.type_text("moved");
+    h.settle();
+    assert_eq!(h.app.outline_state.filter_query, "moved");
+    assert_eq!(h.app.active_buffer_entry().unwrap().buffer.text(), "one
+");
+}
+
+#[test]
 fn walk_hidden_and_visible_panel() {
     let (_f, mut h) = window();
     let hidden = [(); 4].map(|_| press(&mut h, "f6"));
