@@ -441,7 +441,28 @@ fn a_view_alone_in_a_new_side_bar_entry_is_not_offered_another_one() {
     // Rehome Timeline to the same slot after moving it out and back.
     activate(&mut h, View::Timeline, Slot::Panel);
     activate(&mut h, View::Timeline, Slot::PrimarySideBar);
-    show(&mut h, CommandId::VIEW_EXPLORER);
+    assert_eq!(h.app.view_containers.container_of(&View::Timeline), &View::Timeline);
+    show(&mut h, CommandId("workbench.action.moveView"));
+    h.type_text("Timeline");
+    h.settle();
+    h.key(cpui::Key::Enter);
+    h.settle();
+    let destinations = h.app.quick_input_items();
+    let labels: Vec<_> = destinations.iter().map(|item| item.label.as_str()).collect();
+    assert_eq!(&labels[..6], &[
+        "New Panel Entry", "New Secondary Side Bar Entry", "Explorer",
+        "Search", "Source Control", "Run and Debug",
+    ]);
+    assert_eq!(destinations[2].inline_group, Some("Side Bar"));
+    assert!(destinations.iter().any(|item| item.label == "Problems" && item.inline_group == Some("Panel")));
+    assert!(!labels.contains(&"New Side Bar Entry") && !labels.contains(&"Testing"));
+
+    // Only a move into Explorer restores the Timeline header to the folder stack.
+    h.type_text("Explorer");
+    h.settle();
+    h.key(cpui::Key::Enter);
+    h.settle();
+    assert_eq!(h.app.view_containers.container_of(&View::Timeline), &View::Explorer);
     let at = header(&h, "Timeline");
     h.secondary_click_at(at);
     h.settle();

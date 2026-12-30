@@ -57,11 +57,20 @@ fn a_moved_view_is_hidden_by_the_state_of_the_container_it_is_in() {
     move_to(&mut h, View::Outline, Slot::SecondarySideBar);
     let second = h.app.last_layout.secondary_side_bar_rect.unwrap();
     let shown = labels(&h, second);
-    assert!(
-        shown.iter().any(|s| s.eq_ignore_ascii_case("Outline")),
+    assert_eq!(
+        shown
+            .iter()
+            .filter(|s| s.eq_ignore_ascii_case("Outline"))
+            .count(),
+        1,
         "{shown:?}"
     );
-    assert!(shown.iter().any(|s| s == "No active editor."), "{shown:?}");
+    assert!(
+        shown
+            .iter()
+            .any(|s| s == "The active editor cannot provide outline information."),
+        "{shown:?}"
+    );
     assert!(!h.app.explorer_panes.is_visible(Pane::Outline));
 }
 

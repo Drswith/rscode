@@ -51,6 +51,18 @@ fn themes_menu() -> Harness<WorkbenchApp> {
 }
 
 #[test]
+fn a_separator_is_not_a_disabled_action_row() {
+    let mut h = themes_menu();
+    assert!(active_submenu_rect().is_some());
+    let (_, upper) = h.find(Role::Label, "Layout Density").unwrap().center();
+    let (_, lower) = h.find(Role::Label, "Backup and Sync Settings...").unwrap().center();
+    h.move_to((active_menu_rect().unwrap().x + 20., (upper + lower) / 2.));
+    h.frame();
+    assert!(active_submenu_rect().is_none());
+    assert!(active_menu_rect().is_some());
+}
+
+#[test]
 fn sibling_hover_keeps_the_child_for_750ms_from_first_focus_loss() {
     let mut h = themes_menu();
     let child = active_submenu_rect().unwrap();

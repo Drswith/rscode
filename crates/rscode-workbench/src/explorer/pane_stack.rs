@@ -13,7 +13,7 @@ use crate::editor_groups::EditorGroup;
 use crate::outline_view::{self, render_outline_toolbar};
 use crate::timeline_view::{self, render_timeline_toolbar};
 use crate::view_containers::{
-    ViewContainerId, ViewRelocationAction, ViewSlot, relocation_entries,
+    ViewContainerId, ViewRelocationAction, relocation_entries,
 };
 use crate::vsc_ui::{PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStack};
 use crate::{WorkbenchApp, render_codicon, to_cpui_color};
@@ -21,10 +21,11 @@ use crate::{WorkbenchApp, render_codicon, to_cpui_color};
 /// Renders Explorer's vertical `PaneView` accordion stack with zero steady-frame allocations.
 pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     let outline_in_primary =
-        app.view_containers.slot_of(&ViewContainerId::Outline) == ViewSlot::PrimarySideBar;
+        app.view_containers.container_of(&ViewContainerId::Outline) == &ViewContainerId::Explorer;
     let timeline_in_primary =
-        app.view_containers.slot_of(&ViewContainerId::Timeline) == ViewSlot::PrimarySideBar;
+        app.view_containers.container_of(&ViewContainerId::Timeline) == &ViewContainerId::Explorer;
 
+    let slot = app.view_containers.slot_of(&ViewContainerId::Explorer);
     let mut docked = [ExplorerPaneId::Folders; 4];
     let count = app
         .explorer_panes
@@ -241,7 +242,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                     ui,
                     &vc_id,
                     hdr_resp,
-                    ViewSlot::PrimarySideBar,
+                    slot,
                 )
             {
                 pending_reloc = Some((vc_id, ViewRelocationAction::MoveTo(target)));
@@ -254,7 +255,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                 );
                 if pane.view_container_id().is_some() {
                     menu.submenu("Move To", |sub| {
-                        relocation_entries(sub, ViewSlot::PrimarySideBar, &mut moves);
+                        relocation_entries(sub, slot, &mut moves);
                     });
                 }
             });

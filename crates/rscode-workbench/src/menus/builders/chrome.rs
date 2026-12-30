@@ -109,15 +109,15 @@ impl WorkbenchApp {
             }
             ChromeContextAction::TogglePanelPin(tab) => {
                 // compositeBar.ts:418–465 resets the active composite when unpinning it.
-                let hidden = &mut self.view_containers.panel_bar.unpinned;
+                let hidden = self.view_containers.panel_bar.unpinned;
                 if hidden[tab as usize] {
-                    hidden[tab as usize] = false;
+                    self.view_containers.panel_bar.unpinned[tab as usize] = false;
                     self.apply_chrome_context_action(ChromeContextAction::SelectPanelTab(tab));
-                } else if let Some(next) = self.view_containers.panel.iter()
+                } else if let Some(next) = self.view_containers.panel.iter().filter(|id| self.view_containers.is_container(id))
                     .filter_map(ViewContainerId::to_panel_tab)
                     .find(|t| *t != tab && !hidden[*t as usize] && (*t != PanelTab::Problems || self.problems_visibility))
                 {
-                    hidden[tab as usize] = true;
+                    self.view_containers.panel_bar.unpinned[tab as usize] = true;
                     if self.view_containers.active_panel.to_panel_tab() == Some(tab) {
                         self.apply_chrome_context_action(ChromeContextAction::SelectPanelTab(next));
                     }
@@ -146,9 +146,9 @@ impl WorkbenchApp {
         let shortcut = |cmd| resolve_command_chord(&self.keymap, cmd, ctx)
             .map(|chord| DisplayChord::new(chord, self.keymap.platform()));
         let mut views = self.view_containers.primary.iter()
-            .filter(|v| v.is_core_activity_bar_view())
+            .filter(|v| self.view_containers.is_container(v) && v.is_core_activity_bar_view())
             .filter_map(ViewContainerId::focus_command);
-        let mut tabs = self.view_containers.panel.iter().filter_map(ViewContainerId::to_panel_tab)
+        let mut tabs = self.view_containers.panel.iter().filter(|id| self.view_containers.is_container(id)).filter_map(ViewContainerId::to_panel_tab)
             .filter(|t| *t != PanelTab::Problems || self.problems_visibility);
         let settings = self.resolved_settings();
         CHROME.set(ChromeMenuState {

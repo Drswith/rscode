@@ -34,7 +34,6 @@ RK-209	a_drop_before_the_first_activity_item_goes_first	expected SourceControl f
 RK-210	a_drag_over_the_panel_title_past_its_tabs_shows_no_line	Search stayed in PrimarySideBar after dropping on panel title
 RK-211	a_deactivated_window_hides_the_cursors_and_stops_the_blink	inactive editor still draws the caret
 RK-212	a_key_that_renames_an_untitled_editor_draws_the_title_bar	newUntitledFile did not create an editor
-RK-213	move_view_lists_only_the_visible_views	Move View did not open a picker
 RK-301	a_physical_mouse_wheel_scrolls_the_terminal_smoothly_with_smooth_scrolling	expected intermediate row at 40ms, got 3 of 3
 RK-302	a_second_physical_notch_mid_animation_restarts_from_the_current_position	reverse notch jumped from row 3 to 0
 RK-303	a_late_notch_extends_the_terminal_scroll_past_the_first_deadline	expected increasing rows at 112/128/240ms, got 3/6/6
@@ -858,7 +857,6 @@ RK-8401	palette_lists_contributed_gitignore_once_with_canonical_title	The contri
 RK-8404	extension_tree_welcome_follows_empty_row_transitions	Tree welcome GitHub icon should appear for an empty provider and hide when populated, got [false, false]
 RK-8405	explorer_command_click_toggles_the_second_row_on_macos	Explorer row fills should mark sub then add and remove a.txt with Cmd-click, counts 1 and [1, 1]
 RK-8408	timeline_select_older_then_newer_exposes_compare_selected	Cmd-selecting the newer Timeline entry after First should expose Compare Selected on the second row
-RK-8409	timeline_without_provider_after_last_editor_closes	Without a workspace provider closing the last editor should explain that the active editor cannot provide timeline information, got ["No active editor."]
 RK-8600	ext9_empty_saved_workspace_prompts_at_startup	No localized trust question at startup for a saved workspace with an empty folders list
 RK-8601	ext9_first_unverified_install	First unverified MS-CEINTL install expected publisher consent before installation, downloads=["MS-CEINTL.pack.vsix"], disk=["ms-ceintl.pack@2.0.0"]
 RK-8602	ext9_cross_publisher_pack_consent	alpha.pack expected consent naming two other publishers and verified ownership, disk=["alpha.pack@2.0.0"]
@@ -959,9 +957,6 @@ RK-9519	editor_floating_content_toolbar_filters_contributions_by_extension	A txt
 RK-9600	activity_drop_in_place_opens_search	Dropping Search in its existing position before Source Control did not open the Search input
 RK-9601	activity_search_dropped_before_output	Dropping Search at the left edge of Output should place its input in the panel immediately before Output, saw ["problems", "output", "debug console", "terminal", "ports"]
 RK-9602	activity_drag_scm_before_explorer	Dragging Source Control before Explorer should leave it first now and on reopening, got false and false
-RK-9603	outline_is_last_panel_tab	The new Outline tab should be last in the panel, saw ["problems", "output", "debug console", "terminal", "outline", "ports"]
-RK-9604	secondary_to_panel_returns_problems	Moving the secondary side bar back to the panel should restore the Problems tab in its previous order, saw ["output", "debug console", "terminal", "ports"]
-RK-9605	panel_to_secondary_keeps_problems_active	Move Panel to Secondary Side Bar should transfer all tabs and keep Problems visible, got []
 RK-9606	explorer_activity_drag_to_secondary_title	Dragging Explorer to the secondary title should show its file there and remove the activity item
 RK-9607	explorer_returns_from_secondary_by_drag	Dropping the secondary Explorer tab on the Search activity icon did not return Explorer to the primary side bar
 RK-9608	explorer_activity_move_menu_destinations	The default Explorer Move To menu should offer only Secondary Side Bar and Panel, got ["Primary Side Bar", "Secondary Side Bar", "Panel", "Reset View Locations"]

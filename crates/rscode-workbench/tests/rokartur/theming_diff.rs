@@ -263,8 +263,27 @@ fn a_key_that_renames_an_untitled_editor_draws_the_title_bar() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn move_view_lists_only_the_visible_views() {
+    fn key(h: &mut Desktop, key: Key) {
+        h.key(key);
+        h.settle();
+    }
+    fn select_view(h: &mut Desktop, view: &str, first: bool) {
+        shortcut(h, "cmd-shift-p");
+        h.type_text("View: Move View");
+        h.settle();
+        if first {
+            key(h, Key::Down);
+            key(h, Key::Down);
+        }
+        key(h, Key::Enter);
+        assert!(h.app.quick_input_open);
+        h.type_text(view);
+        h.settle();
+        key(h, Key::Enter);
+        assert!(h.app.quick_input_open);
+        assert_eq!(h.app.quick_input_items()[0].label, "New Panel Entry");
+    }
     let (_ws, mut h) = workspace();
     let _ = outline(&h);
     h.app
@@ -277,4 +296,32 @@ fn move_view_lists_only_the_visible_views() {
     let rows = h.app.quick_input_items();
     assert!(rows.iter().any(|row| row.label == "Outline"));
     assert!(!rows.iter().any(|row| row.label == "Open Editors"));
+    key(&mut h, Key::Escape);
+
+    select_view(&mut h, "Outline", true);
+    assert!(!h.app.quick_input_items().iter().any(|r| r.label == "Explorer"));
+    key(&mut h, Key::Enter);
+    assert!(h.app.panel_visible);
+    assert_eq!(h.app.view_containers.slot_of(&View::Outline), Slot::Panel);
+    h.app.explorer_panes.set_visible(rscode_workbench::ExplorerPaneId::Outline, false);
+    h.app.execute_command(CommandId("workbench.action.moveView"));
+    h.settle();
+    assert!(h.app.quick_input_items().iter().any(|row| row.label == "Outline"));
+    key(&mut h, Key::Escape);
+    select_view(&mut h, "Timeline", false);
+    key(&mut h, Key::Down);
+    key(&mut h, Key::Enter);
+    assert_eq!(h.app.view_containers.container_of(&View::Timeline), &View::Timeline);
+    select_view(&mut h, "Search", false);
+    assert!(!h.app.quick_input_items().iter().any(|r| r.label == "New Side Bar Entry"));
+    key(&mut h, Key::Escape);
+    assert_eq!(h.app.view_containers.container_of(&View::Search), &View::Search);
+    for (view, parent) in [(View::Search, View::Explorer), (View::Timeline, View::Problems)] {
+        select_view(&mut h, view.title(), false);
+        h.type_text(parent.title());
+        h.settle();
+        key(&mut h, Key::Enter);
+        assert!(!h.app.quick_input_open);
+        assert_eq!(h.app.view_containers.container_of(&view), &parent);
+    }
 }

@@ -208,17 +208,24 @@ impl OutlineViewState {
     }
 }
 
-/// Renders the enhanced `Outline` body inside the Explorer accordion pane (toolbar lives in header).
+/// Renders the Outline body. The host owns the header and toolbar.
 pub(crate) fn render_outline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) -> Option<u32> {
     let Some(tab) = app
         .editor_groups
         .active_group()
         .and_then(EditorGroup::active_tab_ref)
     else {
-        let muted = crate::to_cpui_color(app.colors.tab_inactive_fg);
-        ui.container(Style::column().fill().p(12)).children(|ui| {
-            ui.text("No active editor.").text_sm().text_color(muted);
-        });
+        // outlinePane.css:22–28
+        let font = crate::vsc_ui::system_font::system_font();
+        ui.container(Style::column().fill().px(22).pt(10).overflow_hidden())
+            .children(|ui| {
+                ui.text("The active editor cannot provide outline information.")
+                    .font(font.kind)
+                    .letter_spacing(font.letter_spacing)
+                    .text_size(font.size)
+                    .line_height(font.size * 1.4)
+                    .text_color(crate::to_cpui_color(app.colors.side_bar_fg).alpha(0.5));
+            });
         return None;
     };
 
@@ -274,48 +281,6 @@ pub(crate) fn render_outline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) -> Op
             None
         }
     }
-}
-
-/// Renders the standalone `Outline` view (with its own inline toolbar) inside any host
-/// `ViewSlot` such as `Secondary Side Bar` or `Panel`.
-pub(crate) fn render_outline_view(app: &mut WorkbenchApp, ui: &mut Ui<'_>) -> Option<u32> {
-    let when_ctx = app.when_context();
-    let mut jumped = None;
-    ui.container(Style::column().fill().overflow_hidden())
-        .children(|ui| {
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .h(22)
-                    .px(8)
-                    .items_center()
-                    .justify_between(),
-            )
-            .children(|ui| {
-                ui.text("OUTLINE")
-                    .text_size(11)
-                    .font_semibold()
-                    .text_color(crate::to_cpui_color(app.colors.tab_inactive_fg));
-                let icons = if app.is_dark_theme {
-                    &app.icon_theme_dark
-                } else {
-                    &app.icon_theme_light
-                };
-                ui.row().gap(2).items_center().children(|ui| {
-                    render_outline_toolbar(
-                        ui,
-                        &mut app.outline_state,
-                        &app.colors,
-                        icons,
-                        app.font_kinds,
-                        &app.keymap,
-                        when_ctx,
-                    );
-                });
-            });
-            jumped = render_outline_pane(app, ui);
-        });
-    jumped
 }
 
 impl WorkbenchApp {

@@ -60,6 +60,10 @@ pub enum QuickInputMode {
     Help,
     /// Focus/open any docked view container (`view ` prefix).
     Views,
+    /// Choose a visible view, then a new entry or an existing container.
+    MoveView,
+    /// Select where the chosen view should be moved.
+    MoveViewDestination,
     /// Switch to or create an integrated terminal session (`term ` prefix).
     Terminals,
     /// Run a workspace or detected task (`task ` prefix).
@@ -80,6 +84,8 @@ pub enum QuickInputMode {
     SettingsImport,
     /// Settings actions for the current user profile.
     Profiles,
+    /// Snippet actions available from Manage.
+    Snippets,
     /// Centered scrollable `Customize Layout...` QuickInput (`ADR-0005` Decision C).
     CustomizeLayout,
     /// Status Bar Remote window actions picker.
@@ -139,6 +145,8 @@ pub enum QuickInputAction {
     SetQuery(String),
     /// Dispatch a registered workbench command ID.
     RunCommand(CommandId),
+    /// Dispatch a snippet action from Manage.
+    Snippet(crate::menus::ManageGearAction),
     /// Task index and generation of the list shown when this row was selected.
     RunTask(usize, u64),
     /// Jump to a 1-based line (and optional 1-based column) in the active tab.
@@ -150,6 +158,12 @@ pub enum QuickInputAction {
     },
     /// Focus or reveal a workbench view container across Primary/Secondary Side Bar or Panel.
     FocusView(ViewContainerId),
+    /// Choose which view to relocate.
+    MoveView(ViewContainerId),
+    /// Give the selected view its own entry in this slot.
+    NewViewEntry(crate::ViewSlot),
+    /// Place the selected view alongside the existing container's views.
+    DockView(ViewContainerId),
     /// Switch to an existing integrated terminal session by index.
     SelectTerminal(usize),
     /// Spawn and focus a new integrated terminal session.
@@ -340,6 +354,7 @@ pub struct SymbolPeekState {
 impl WorkbenchApp {
     /// Opens Quick Input in the specified mode with initial query text.
     pub fn open_quick_input(&mut self, mode: QuickInputMode, query: String) {
+        self.view_containers.moving_view = None;
         self.explorer_panes.ux.compare_picker = None;
         if mode != QuickInputMode::EditorPicker {
             self.explorer_panes.ux.editor_picker = None;
@@ -374,6 +389,7 @@ impl WorkbenchApp {
 
     /// Closes Quick Input, reverting uncommitted Theme Picker previews or `@:` Peek Scroll.
     pub fn close_quick_input(&mut self, revert_preview: bool) {
+        self.view_containers.moving_view = None;
         self.explorer_panes.ux.compare_picker = None;
         if revert_preview {
             if self.quick_input_mode == QuickInputMode::ThemePicker {
@@ -555,6 +571,10 @@ impl WorkbenchApp {
                     self.run_task_definition(&task, &root);
                 }
             }
+            QuickInputAction::Snippet(action) => {
+                self.close_quick_input(false);
+                self.apply_manage_gear_action(action);
+            }
             QuickInputAction::RunCommand(cmd) => {
                 let enabled = self.command_enabled(cmd);
                 if self.quick_input_mode == QuickInputMode::Commands && enabled {
@@ -575,6 +595,24 @@ impl WorkbenchApp {
                     self.nav_history.record_jump(cur);
                 }
                 self.goto_line_in_active_tab(line, col);
+            }
+            QuickInputAction::MoveView(view) => {
+                self.open_quick_input(QuickInputMode::MoveViewDestination, String::new());
+                self.view_containers.moving_view = Some(view);
+            }
+            QuickInputAction::NewViewEntry(slot) => {
+                let moving = self.view_containers.moving_view.take();
+                self.close_quick_input(false);
+                if let Some(view) = moving {
+                    self.detach_view_to_slot(view, slot);
+                }
+            }
+            QuickInputAction::DockView(container) => {
+                let moving = self.view_containers.moving_view.take();
+                self.close_quick_input(false);
+                if let Some(view) = moving {
+                    self.dock_view_in(view, container);
+                }
             }
             QuickInputAction::FocusView(id) => {
                 self.close_quick_input(false);

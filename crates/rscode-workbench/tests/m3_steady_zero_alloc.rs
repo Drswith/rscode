@@ -48,6 +48,30 @@ fn settled_user_task_picker_allocates_zero() {
 }
 
 #[test]
+fn settled_grouped_search_and_timeline_allocate_zero() {
+    use rscode_workbench::ViewContainerId::{Explorer, Problems, Search, Timeline};
+    let mut app = WorkbenchApp::new(Vec::new());
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut renderer = Offscreen::with_fonts(1280., 800., 1., &fonts).unwrap();
+    let mut ctx = Context::new(Theme::dark());
+    app.dock_view_in(Search, Explorer);
+    app.dock_view_in(Timeline, Problems);
+    for _ in 0..16 {
+        app.poll_background_updates();
+        ctx.frame(&mut renderer, &mut app);
+    }
+    assert!(app.side_bar_visible && app.panel_visible);
+    ALLOCATIONS.with(|n| n.set(0));
+    COUNTING.with(|on| on.set(true));
+    for _ in 0..16 {
+        ctx.frame(&mut renderer, &mut app);
+    }
+    COUNTING.with(|on| on.set(false));
+    assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+}
+
+#[test]
 fn settled_full_workbench_steady_frames_allocate_zero() {
     measure_full_workbench(false, false);
 }

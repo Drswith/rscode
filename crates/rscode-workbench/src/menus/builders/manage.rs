@@ -3,7 +3,10 @@ use super::{chrome::activity_bar_menu, for_each_grouped, pick_route};
 use crate::menus::{ChromeContextAction, MenuId, MenuWhenEnv, SubmenuId, vsc_menu_item_for_cmd};
 use crate::nls::keys as nk;
 use crate::vsc_ui::{VscMenuBuilder, floating_menu::side_dropdown_menu, vsc_context_menu};
-use crate::{CustomizeLayoutAction, QuickInputMode, ShellMode, WorkbenchApp};
+use crate::{
+    CustomizeLayoutAction, QuickInputAction, QuickInputItem, QuickInputMode, ShellMode,
+    WorkbenchApp,
+};
 use cpui::{Response, Ui};
 use rscode_workspace::{
     CommandId, KeychordMachine, WhenContext, import::ImportSelection, nls::NlsCatalog,
@@ -37,6 +40,8 @@ pub enum ManageGearAction {
     Extensions,
     /// Open Color Theme picker.
     ColorTheme,
+    /// Choose a supported snippet action.
+    Snippets,
     /// Start import with only snippets selected.
     ImportSnippets,
     /// Browse snippet contributions on Open VSX.
@@ -50,6 +55,23 @@ pub enum ManageGearAction {
 }
 
 impl WorkbenchApp {
+    pub(crate) fn snippet_action_items(&self) -> Vec<QuickInputItem> {
+        let query = self.quick_input_query.trim().to_ascii_lowercase();
+        [
+            ("Import Snippets...", ManageGearAction::ImportSnippets),
+            (
+                "Find Snippet Extensions...",
+                ManageGearAction::SnippetExtensions,
+            ),
+        ]
+        .into_iter()
+        .filter(|(label, _)| label.to_ascii_lowercase().contains(&query))
+        .map(|(label, action)| {
+            QuickInputItem::new(label, "", "", QuickInputAction::Snippet(action))
+        })
+        .collect()
+    }
+
     /// Applies an action emitted by the Manage Gear menu.
     pub fn apply_manage_gear_action(&mut self, action: ManageGearAction) {
         match action {
@@ -67,6 +89,9 @@ impl WorkbenchApp {
             }
             ManageGearAction::Extensions => self.execute_command(CommandId::VIEW_EXTENSIONS),
             ManageGearAction::ColorTheme => self.execute_command(CommandId::SELECT_THEME),
+            ManageGearAction::Snippets => {
+                self.open_quick_input(QuickInputMode::Snippets, String::new())
+            }
             ManageGearAction::ImportSnippets => {
                 self.open_settings_import_wizard();
                 self.settings_import.selection = ImportSelection {
@@ -158,15 +183,15 @@ fn build_manage(
                 command(m, t(nk::MI_KEYBINDINGS), CommandId::OPEN_GLOBAL_KEYBINDINGS),
                 Action::KeyboardShortcuts,
             )),
-            ("workbench.action.openSnippets", _) => m.submenu("Snippets", |sub| {
-                routes.push((sub.item("Import Snippets...").id(), Action::ImportSnippets));
-                routes.push((
-                    sub.item("Find Snippet Extensions...").id(),
-                    Action::SnippetExtensions,
-                ));
-            }),
+            // configureSnippets.ts:282,325 opens a picker on activation.
+            ("workbench.action.openSnippets", _) => {
+                routes.push((m.item("Snippets").id(), Action::Snippets))
+            }
             ("workbench.action.tasks.openUserTasks", _) => {
                 routes.push((m.item(title).id(), Action::Tasks))
+            }
+            ("workbench.userDataSync.actions.turnOn", _) => {
+                m.item(title).disabled(true);
             }
             (_, Some(SubmenuId::ThemesSubMenu)) => m.submenu(title, |sub| {
                 routes.push((
@@ -253,11 +278,16 @@ fn manage_order_and_density_follow_the_invoking_window() {
             "Layout Density",
         ];
         let count = if mode == ShellMode::Classic { 9 } else { 10 };
-        assert_eq!(names, &expected[..count]);
+        assert_eq!(&names[..count], &expected[..count]);
+        assert_eq!(&names[count..], &["|", "Backup and Sync Settings..."]);
+        assert!(
+            matches!(entries.last(), Some(Item { id, disabled: true, .. })
+            if routes.iter().all(|(route, _)| route != id))
+        );
         assert!(matches!(&entries[2], Item { id, disabled: false, .. }
             if routes.contains(&(*id, ManageGearAction::Profiles))));
         if mode != ShellMode::Classic {
-            let Some(Submenu { children, .. }) = entries.last() else {
+            let Submenu { children, .. } = &entries[count - 1] else {
                 panic!("missing density")
             };
             let compact = mode == ShellMode::ModernCompact;

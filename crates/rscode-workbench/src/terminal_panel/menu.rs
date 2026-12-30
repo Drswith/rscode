@@ -39,17 +39,7 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn terminal_rename_active(&self) -> bool {
-        use crate::view_containers::{ViewContainerId, ViewSlot};
-        if self.terminal_split.rename.is_none() {
-            return false;
-        }
-        let slot = self.view_containers.slot_of(&ViewContainerId::Terminal);
-        let visible = match slot {
-            ViewSlot::PrimarySideBar => self.side_bar_visible,
-            ViewSlot::SecondarySideBar => self.auxiliary_bar_visible,
-            ViewSlot::Panel => self.panel_visible,
-        };
-        visible && self.view_containers.active_view(slot) == Some(&ViewContainerId::Terminal)
+        self.terminal_split.rename.is_some() && self.view_visible(&crate::ViewContainerId::Terminal)
     }
 
     pub(crate) fn begin_terminal_rename(&mut self, index: usize) {

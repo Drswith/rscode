@@ -109,9 +109,9 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             panel.map(|r| [r.x, r.y, r.w, r.h].map(f32::to_bits)),
             bar.icons,
             bar.unpinned,
-            bar.ports_hidden,
+            (bar.ports_hidden, app.view_containers.ports_in_secondary),
             app.problems_visibility,
-            &app.view_containers.panel,
+            (&app.view_containers.panel, &app.view_containers.children),
             &app.view_containers.active_panel,
             app.nls().locale(),
             app.shell_metrics.mode as u8,
@@ -182,7 +182,11 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
                 }
                 left += width + 2.0 * 16.0;
             };
-            for id in &app.view_containers.panel {
+            for entry in app.view_containers.panel_entries() {
+                let Some((_, id)) = entry else {
+                    tab_label("Ports", false);
+                    continue;
+                };
                 let active = *id == app.view_containers.active_panel;
                 if id.to_panel_tab().is_some_and(|t| {
                     (t == crate::PanelTab::Problems && !app.problems_visibility)
@@ -191,9 +195,6 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
                     continue;
                 }
                 tab_label(id.localized_title(&app.nls_catalog), active);
-            }
-            if !bar.ports_hidden {
-                tab_label("Ports", false);
             }
         }
         // terminal.css and terminal_panel/paint.rs: include the visible grid in the blur.

@@ -1,6 +1,8 @@
 //! Host renderer for the mirror-side Secondary/Auxiliary Side Bar, drag-and-drop
 //! relocation tracking, and slot-agnostic view container body dispatch (`DRS-319`).
 
+mod group;
+
 use cpui::{CursorIcon, Rect, Response, Side, Sizing, Style, Ui};
 use rscode_terminal::TerminalPalette;
 use rscode_workspace::CommandId;
@@ -167,21 +169,20 @@ impl WorkbenchApp {
         let border = to_cpui_color(self.colors.side_bar_border);
         let when_ctx = self.when_context();
 
-        let active_idx = self
-            .view_containers
-            .active_view(ViewSlot::SecondarySideBar)
-            .and_then(|active| {
-                self.view_containers
-                    .secondary
-                    .iter()
-                    .position(|id| id == active)
-            });
+        let secondary_ids = &self.view_containers.secondary;
+        let active = self.view_containers.active_view(ViewSlot::SecondarySideBar);
+        let visible = |id: &ViewContainerId| self.secondary_tab_visible(id);
+        let active_idx = secondary_ids.iter().position(|id| Some(id) == active && visible(id))
+            .or_else(|| secondary_ids.iter().position(visible));
+        let count = secondary_ids.iter().filter(|id| visible(id)).count();
+        let preview_visible = visible(&ViewContainerId::Preview);
+        let bar = self.view_containers.panel_bar;
+        let show_ports = self.view_containers.ports_in_secondary && !bar.ports_hidden;
         let mut clicked_tab_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let mut close_clicked = false;
         let border_on_right = !is_modern
             && matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
-        let secondary_ids = &self.view_containers.secondary;
         let view_drag = &mut self.view_drag;
         let last_layout = &self.last_layout;
         let keymap = &self.keymap;
@@ -205,16 +206,22 @@ impl WorkbenchApp {
                     .justify_between(),
             )
             .children(|ui| {
-                ui.row().h_fill().gap(4).items_center().overflow_hidden().children(|ui| {
+                let compact = count + usize::from(show_ports) > 1;
+                ui.row().h_fill().gap(if compact { 0 } else { 4 }).items_center().overflow_hidden().children(|ui| {
                     for (idx, id) in secondary_ids.iter().enumerate() {
+                        if !self.view_containers.is_container(id) || (*id == ViewContainerId::Preview && !preview_visible) {
+                            continue;
+                        }
                         let is_active = active_idx == Some(idx);
                         let (_, tab_resp) = ui
                             .container(Style::column().h_fill().justify_between().items_center())
                             .hover(|s| s.bg(hover_bg))
                             .children_with_response(|ui| {
                                 ui.container(Style::row().h(1)).children(|_| {});
-                                ui.row().px(6).gap(4).items_center().children(|ui| {
-                                    render_codicon(ui, icons, font_kinds, id.codicon(), id.fallback_glyph(), 13.0, if is_active { fg } else { muted });
+                                ui.row().px(if compact { 4 } else { 6 }).gap(4).items_center().children(|ui| {
+                                    if !compact {
+                                        render_codicon(ui, icons, font_kinds, id.codicon(), id.fallback_glyph(), 13.0, if is_active { fg } else { muted });
+                                    }
                                     let label = if !self.nls_catalog.is_empty() {
                                         id.localized_title(self.nls_catalog.as_ref())
                                     } else if uppercase {
@@ -240,6 +247,9 @@ impl WorkbenchApp {
                         if act != ViewRelocationAction::None {
                             pending_reloc = Some((idx, act));
                         }
+                    }
+                    if show_ports {
+                        ui.text(if uppercase { "PORTS" } else { "Ports" }).text_size(11).font_medium().text_color(muted);
                     }
                 });
                 let (_, close_resp) = ui
@@ -309,6 +319,13 @@ impl WorkbenchApp {
         let _panel_body = (slot == ViewSlot::Panel).then(|| {
             crate::vsc_ui::tooltip::enter_hover_group(crate::vsc_ui::HoverGroup::PanelBody)
         });
+        if self.view_containers.has_children(id) && self.render_group(ui, id, slot) {
+            return;
+        }
+        self.render_single_view(ui, id, slot);
+    }
+
+    fn render_single_view(&mut self, ui: &mut Ui<'_>, id: &ViewContainerId, slot: ViewSlot) {
         let when_ctx = self.when_context();
         match id {
             ViewContainerId::Explorer => {
@@ -358,12 +375,12 @@ impl WorkbenchApp {
                 }
             }
             ViewContainerId::Outline => {
-                if let Some(line_1) = outline_view::render_outline_view(self, ui) {
+                if let Some(line_1) = outline_view::render_outline_pane(self, ui) {
                     self.goto_line_in_active_tab(line_1, Some(1));
                 }
             }
             ViewContainerId::Timeline => {
-                crate::timeline_view::render_timeline_view(self, ui);
+                crate::timeline_view::render_timeline_pane(self, ui);
             }
             ViewContainerId::Preview => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
