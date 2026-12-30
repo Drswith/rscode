@@ -2,6 +2,7 @@
 //! (`ADR-0005` Decision B, `DRS-323`).
 
 mod content;
+pub(crate) use content::{breadcrumb_picker, render_breadcrumbs};
 pub(crate) use content::breadcrumb_picker::symbol_preview;
 mod reorder;
 mod tab_actions;
@@ -108,7 +109,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) tab_hover_delay: std::time::Duration,
     pub(crate) workspace_root: Option<&'a Path>,
     pub(crate) workspace_index: Option<&'a crate::WorkspaceIndex>,
-    pub(crate) find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
+    pub(crate) find_matches: Option<Arc<Vec<Range<usize>>>>,
     pub(crate) find_zone_height: f32,
     pub(crate) active_find_match: usize,
     pub(crate) focus_editor_pending: bool,

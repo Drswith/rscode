@@ -65,7 +65,7 @@ impl crate::menus::MenuWhenEnv {
     }
 }
 
-pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'_>) {
+pub(crate) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'_>) {
     if !matches!(group.active_tab_ref().map(|tab| tab.kind), Some(TabKind::Diff { .. })) {
         breadcrumb_strip(ui, group, ctx);
     }
@@ -75,7 +75,7 @@ fn breadcrumb_strip(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'
     let is_modern = ctx.shell_metrics.is_modern();
     let border = to_cpui_color(ctx.theme.colors.tab_border);
 
-    ui.container(Style::column().w_fill().h(22).px(if is_modern { 1 } else { 0 }).overflow_hidden())
+    ui.container(Style::column().w_fill().h(crate::vsc_ui::BREADCRUMBS_HEIGHT).px(if is_modern { 1 } else { 0 }).overflow_hidden())
         .children(|ui| {
             if let Some(tab) = group.active_tab_ref() {
                 let path_seg_count = tab.rel_path.components().count();
@@ -321,7 +321,7 @@ pub(super) fn render_group_body(
         let (scroll_x, scroll_y, last_rect) =
             view.map_or((0.0, 0.0, Rect::default()), |v| (v.scroll_x, v.scroll_y, v.last_rect));
         let folded = view.map_or(ctx.empty_folds, |v| &v.folded_lines);
-        let find_revision = ctx.find_matches.filter(|_| is_group_active)
+        let find_revision = ctx.find_matches.as_ref().filter(|_| is_group_active)
             .map(|m| crate::editor_canvas::overlays::find_revision(ui, m));
         let input_preedit = ui.input().preedit.as_str();
         let input_preedit_cursor = ui.input().preedit_cursor.filter(|&(s, e)| {
