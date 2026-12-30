@@ -7,7 +7,7 @@
 use cpui::{CursorIcon, Side, Style, Ui};
 
 use crate::vsc_ui::hit::{ink_hover, record_ink};
-use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu};
+use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu_at};
 use crate::tooltip::workbench_tooltip;
 use crate::view_containers::{ViewContainerId, ViewRelocationAction, ViewSlot};
 use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transparent};
@@ -311,7 +311,15 @@ impl WorkbenchApp {
                         }
                         workbench_tooltip(ui, &gear_resp, self.nls_catalog.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE), None, Side::Right, &self.keymap, when_ctx);
                         crate::vsc_ui::action::vertical_button(ui, &gear_resp, "activity", true);
-                        gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx, self.nls_catalog.as_ref());
+                        // globalCompositeBar.ts:258 anchors to the label, inset by half the lane
+                        // on both axes (floatingPanels.css:343–376). Keep the entire row clickable.
+                        let anchor = if is_modern && let Some(bar) = ab_rect {
+                            let inset = (bar.w - gear_h) * 0.5;
+                            cpui::Rect::new(bar.x + inset, bar.bottom() - inset - gear_h, gear_h, gear_h)
+                        } else {
+                            gear_resp.rect()
+                        };
+                        gear_action = render_manage_gear_menu_at(ui, &gear_resp, anchor, &self.keymap, when_ctx, self.nls_catalog.as_ref());
                     });
                 });
 

@@ -375,7 +375,6 @@ RK-3204	term_state_panel_drop_takes_focus	dropping two files at the center of th
 RK-3205	term_state_icon_search_height	Change Icon expected a 25 px search field above the icon list
 RK-3206	term_state_localized_rename_prompt	Polish terminal rename prompt Podaj nazwę terminala was not shown
 RK-3207	term_state_resize_overlay_lifetime	terminal size label visibility at 0, 400 and 600 ms expected [true, true, false], got [false, false, false]
-RK-3209	term_state_ai_shell_priority	Copilot CLI should precede bash for create and split, got ["bash", "Copilot CLI"] and ["bash", "Copilot CLI"]
 RK-3210	term_state_mouse_reporting_sash_drag	a 600 px tabs sash drag over a mouse-reporting terminal should clamp at 500 px, got 120
 RK-3211	term_state_tabs_text_and_actions_thresholds	terminal tab text at [46,63,80] and actions at [105,106] expected [false,true,true] and [false,true]
 RK-3213	term_state_box_drawing_contrast	U+2500 should keep its original color under terminal contrast correction
@@ -551,8 +550,6 @@ RK-4502	terminal_actions_edit_tab_replaces_appearance_group	the terminal appeara
 RK-4503	terminal_actions_edit_tab_with_modal_disabled	right-clicking the terminal tab should offer Edit Tab instead of separate rename, icon and color actions
 RK-4504	terminal_actions_localized_edit_tab	terminal tab menu should display Rediger fane... with the appearanceCustomization.appearance action
 RK-4505	terminal_actions_change_icon_no_appearance_editor	Change Icon with appearance customization disabled should open the terminal icon picker
-RK-4400	expanding_outline_and_timeline_gives_each_its_header_and_minimum_body_as_the_reference_does	Expanding Outline and Timeline in 662px should produce [366, 148, 148], got [351.68, 166.72, 143.6]
-RK-4401	a_collapsed_pane_comes_back_at_its_expanded_size	Reopening Outline after dragging the sash 80px up should restore [406, 228, 28], got [353.4219, 280.57813, 28.0]
 RK-4404	a_drop_on_the_lower_half_puts_the_pane_after_the_target	Dropping Timeline below Folders should put it at index 1, got Some(2)
 RK-4405	numbers_past_999_show_thousands	1000 pending changes should show 1K on the activity badge, got Some("1000")
 RK-4408	the_debug_container_more_actions_list_its_view_container_title_items	Run and Debug More Actions should include a Views submenu headed by Debug Console, no Views submenu opened

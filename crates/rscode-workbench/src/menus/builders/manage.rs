@@ -7,7 +7,7 @@ use crate::{
     CustomizeLayoutAction, QuickInputAction, QuickInputItem, QuickInputMode, ShellMode,
     WorkbenchApp,
 };
-use cpui::{Response, Ui};
+use cpui::{Rect, Response, Ui};
 use rscode_workspace::{
     CommandId, KeychordMachine, WhenContext, import::ImportSelection, nls::NlsCatalog,
 };
@@ -226,8 +226,19 @@ pub fn render_manage_gear_menu(
     ctx: WhenContext,
     nls: &NlsCatalog,
 ) -> ManageGearAction {
+    render_manage_gear_menu_at(ui, resp, resp.rect(), keymap, ctx, nls)
+}
+
+pub(crate) fn render_manage_gear_menu_at(
+    ui: &mut Ui<'_>,
+    resp: &Response,
+    anchor: Rect,
+    keymap: &KeychordMachine,
+    ctx: WhenContext,
+    nls: &NlsCatalog,
+) -> ManageGearAction {
     let mut routes = Vec::new();
-    let chosen = side_dropdown_menu(ui, resp, |m| {
+    let chosen = side_dropdown_menu(ui, resp, anchor, |m| {
         build_manage(m, keymap, ctx, nls, MODE.get(), &mut routes)
     });
     if let Some(action) = pick_route(chosen, routes) {

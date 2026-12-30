@@ -290,7 +290,12 @@ fn profiles() -> Desktop {
 }
 #[test]
 fn the_new_terminal_dropdown_lists_each_profile_to_create_and_split() {
-    let _h = profiles();
+    let h = profiles();
+    let bounds = active_menu_rect().unwrap();
+    let title = label(&h, bounds, "Split Terminal with Profile");
+    // menu.ts: row insets, label and shortcut padding, then 1.8em either side of the arrow.
+    let chrome = 10. + 8. * 13. + 3.6 * 16.;
+    assert!((bounds.w - title.w - chrome).abs() < 2., "{bounds:?} {title:?}");
     let entries = menu();
     assert_eq!(
         entries[..4],

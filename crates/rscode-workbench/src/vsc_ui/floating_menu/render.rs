@@ -48,7 +48,6 @@ pub(super) struct MenuRenderTelemetry {
     pub(super) over_parent_row: bool,
     pub(crate) clicked_submenu_idx: Option<usize>,
     pub(crate) pointer_in_submenu: bool,
-    pub(crate) child_hovered: Option<usize>,
     pub(crate) pointer_cursor: bool,
 }
 
@@ -83,7 +82,7 @@ impl VscFloatingMenu {
         let open_submenu_idx = state.open_submenu_idx;
         let pal = VscPalette::current();
         let (win_w, win_h) = ui.window_size();
-        let size = menu_size(ui, entries);
+        let size = menu_size(ui, entries, state.open_key.is_some_and(|key| key.is_dropdown));
         let (x, y) = menu_position(state.anchor, size, (win_w, win_h), state.horizontal);
         let bounds = Rect::new(x, y, size.0, size.1);
         let pointer = ui.pointer();
@@ -135,6 +134,13 @@ impl VscFloatingMenu {
                 &pal,
                 menu_height(items),
                 |ui, offset, clip| {
+                    // menu.ts:304,381. Padding keeps the last focus without becoming a row target.
+                    let in_padding = ptr.is_some_and(|(x, y)| rect.contains(x, y) && !clip.contains(x, y));
+                    let retained = if in_padding && (!child || state.paint.parent == open_submenu_idx) {
+                        state.paint.highlighted[usize::from(child)]
+                    } else {
+                        None
+                    };
                     let mut top = clip.y - offset;
                     for (idx, entry) in items.iter().enumerate() {
                         let row = Rect::new(
@@ -153,6 +159,7 @@ impl VscFloatingMenu {
                             clip,
                             ptr,
                             pointer_nav,
+                            retained == Some(idx),
                             &pal,
                             use_list_focus_bg,
                             !child && state.focus_visible,
@@ -207,7 +214,7 @@ impl VscFloatingMenu {
         if let Some((sub_idx, sub_pos)) = paint(ui, entries, bounds, false)
             && let VscMenuEntry::Submenu { children, .. } = &entries[sub_idx]
         {
-            let size = menu_size(ui, children);
+            let size = menu_size(ui, children, false);
             let (sx, sy) = submenu_position(sub_pos, x + STROKE_THICKNESS, size, (win_w, win_h));
             let sr = Rect::new(sx, sy, size.0, size.1);
             paint(ui, children, sr, true);
@@ -244,7 +251,6 @@ impl VscFloatingMenu {
                 over_parent_row,
                 clicked_submenu_idx,
                 pointer_in_submenu,
-                child_hovered,
                 pointer_cursor,
             },
         )
@@ -349,6 +355,7 @@ fn render_menu_entry(
     clip: Rect,
     pointer: Option<(f32, f32)>,
     pointer_nav: bool,
+    retained: bool,
     pal: &VscPalette,
     use_list_focus_bg: bool,
     focus_visible: bool,
@@ -383,7 +390,7 @@ fn render_menu_entry(
     let hit = visible_bounds(prehit_rect.inset(-FLOATING_MENU_ROW_PAD_X, 0.), clip);
     let hovered = !disabled && pointer.is_some_and(|(x, y)| hit.contains(x, y));
     let highlighted =
-        !disabled && (keyboard_focused || (pointer_nav && hovered) || parent_sub_locked);
+        !disabled && (keyboard_focused || (pointer_nav && (hovered || retained)) || parent_sub_locked);
     // defaultStyles.ts:242–250 uses list hover colors for all focused actions.
     let (bg, fg) = if use_list_focus_bg && highlighted {
         (pal.list_focus_bg, pal.list_focus_fg)
@@ -525,12 +532,12 @@ fn menu_height(entries: &[VscMenuEntry]) -> f32 {
     entries.iter().map(row_height).sum::<f32>() + MENU_PADDING_Y * 2.
 }
 
-fn menu_size(ui: &Ui<'_>, entries: &[VscMenuEntry]) -> (f32, f32) {
+fn menu_size(ui: &Ui<'_>, entries: &[VscMenuEntry], dropdown: bool) -> (f32, f32) {
     let (w, h) = ui.window_size();
     // menu.ts:466 limits the scrollable menu inside its two borders.
     let limit = (h - 35.).max(10.) + 2. * STROKE_THICKNESS;
     (
-        menu_width(ui, entries).round().min(w),
+        menu_width(ui, entries, dropdown).round().min(w),
         menu_height(entries).min(limit).min(h),
     )
 }

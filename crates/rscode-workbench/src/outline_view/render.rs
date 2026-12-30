@@ -221,6 +221,7 @@ pub fn render_outline_rows(
             }
 
             if rows.is_empty() {
+                *scroll_target_row = None;
                 ui.container(Style::column().fill().p(12).gap(4)).children(|ui| {
                     ui.text(active_title)
                         .text_sm()
@@ -246,7 +247,7 @@ pub fn render_outline_rows(
                 0.0
             };
 
-            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
+            let (_, scroll) = crate::vsc_ui::VscScrollArea::new().fill().children_with_response(ui, |ui| {
                 ui.container(Style::column().w_fill().px(4).py(2)).children(|ui| {
                     let mut badge_buf = [0u8; 16];
                     for (idx, row) in rows.iter().enumerate() {
@@ -331,11 +332,59 @@ pub fn render_outline_rows(
                     }
                 });
             });
+            // outlinePane.ts:326–346 reveals an offscreen symbol once, leaving manual scroll alone.
+            let height = scroll.rect().h;
+            let target = active_row_idx.map(|i| (i, rows[i].id));
+            if height > 0.
+                && ui.local_mut(("outline-follow", scroll.id()), || None, |last| {
+                    std::mem::replace(last, target) != target
+                })
+                && let Some(i) = active_row_idx
+            {
+                let top = 2. + i as f32 * OUTLINE_ROW_HEIGHT;
+                let offset = ui.scroll_offset(&scroll);
+                if top < offset || top + OUTLINE_ROW_HEIGHT > offset + height {
+                    ui.set_scroll_offset(&scroll, (top + (OUTLINE_ROW_HEIGHT - height) * 0.5).max(0.));
+                }
+            }
         });
 
     (action, filter_changed)
 }
 
+#[test]
+fn outline_reveals_changed_symbol_without_undoing_manual_scroll() {
+    use cpui_test::{Harness, Role, Setup};
+    use crate::ExplorerPaneId;
+
+    let mut app = WorkbenchApp::default();
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let source: String = (1..=20).map(|i| format!("fn item_{i}() {{}}\n")).collect();
+    app.open_memory_buffer("outline.rs".into(), &source, false);
+    app.explorer_panes.set_expanded(ExplorerPaneId::Outline, true);
+    let mut h = Harness::with(Setup::new().size(1024, 768).fonts(fonts), app);
+    h.settle();
+    let body = h.app.explorer_panes.stack.body_rects[1];
+    let visible = |h: &Harness<WorkbenchApp>, name: &str| {
+        h.all(Role::Label).into_iter().any(|e| {
+            e.name() == Some(name) && body.contains(e.center().0, e.center().1)
+        })
+    };
+    assert!(!visible(&h, "item_10"));
+    h.app.goto_line_in_active_tab(10, Some(1));
+    h.frame();
+    h.settle();
+    assert!(visible(&h, "item_10"));
+    h.scroll_at((body.x + 60., body.y + 50.), 0., 150.);
+    h.settle();
+    h.frame();
+    assert!(!visible(&h, "item_10"));
+    h.app.goto_line_in_active_tab(11, Some(1));
+    h.frame();
+    h.settle();
+    assert!(visible(&h, "item_11"));
+}
 
 /// Renders the pure-CPU `Preview` view inside a sidebar slot.
 pub(crate) fn render_preview_sidebar_view(

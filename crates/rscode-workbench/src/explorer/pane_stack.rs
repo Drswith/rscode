@@ -176,6 +176,11 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
             } else {
                 &app.icon_theme_light
             };
+            // paneview.css: hovering the body also reveals the expanded pane's actions.
+            let pointer_in_pane = ui.pointer().is_some_and(|(px, py)| {
+                app.explorer_panes.stack.header_rects[idx].contains(px, py)
+                    || app.explorer_panes.stack.body_rects[idx].contains(px, py)
+            });
             match docked[idx] {
                 ExplorerPaneId::OpenEditors => {
                     let count = app.unsaved_file_count();
@@ -188,13 +193,9 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                     }
                 }
                 ExplorerPaneId::Folders => {
-                    let ptr_in_folders = ui.pointer().is_some_and(|(px, py)| {
-                        app.explorer_panes.stack.header_rects[idx].contains(px, py)
-                            || app.explorer_panes.stack.body_rects[idx].contains(px, py)
-                    });
                     let explorer_focused = crate::focus_zone::current_focus_zone()
                         == crate::focus_zone::FocusZone::Explorer;
-                    if hovered || ptr_in_folders || explorer_focused {
+                    if hovered || pointer_in_pane || explorer_focused {
                         let act = render_explorer_header_toolbar(
                             ui,
                             &app.colors,
@@ -224,7 +225,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                     );
                 }
                 ExplorerPaneId::Timeline
-                    if hovered
+                    if (hovered || pointer_in_pane)
                         && app.explorer_panes.is_expanded(ExplorerPaneId::Timeline)
                         && render_timeline_toolbar(ui, &app.colors, icons, app.font_kinds) =>
                 {
@@ -307,7 +308,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
     match event {
         PaneStackEvent::None => {}
         PaneStackEvent::ToggleExpanded(idx) => {
-            if pending_toolbar_act == ExplorerHeaderToolbarAction::None && idx < count {
+            if !pending_timeline_refresh && pending_toolbar_act == ExplorerHeaderToolbarAction::None && idx < count {
                 app.explorer_panes.toggle_expanded(docked[idx]);
             }
         }
@@ -503,4 +504,90 @@ fn render_single_root_folders_pane(
         Some(&app.extensions),
         nls,
     )
+}
+
+#[test]
+fn timeline_opens_at_its_minimum_and_keeps_actions_on_body_hover() {
+    use cpui_test::{Harness, Role, Setup};
+    use rscode_theme::IconThemeProvider;
+
+    let mut fonts = cpui_test::fonts();
+    let mut app = WorkbenchApp::default();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let refresh = app.icon_theme_dark.codicon_char("refresh").unwrap().to_string();
+    let mut h = Harness::with(Setup::new().size(1024, 768).fonts(fonts), app);
+    h.settle();
+    let header = h.app.explorer_panes.stack.header_rects[2];
+    let point = (header.x + 40., header.y + header.h / 2.);
+    h.click_at(point);
+    h.settle();
+    let stack = h.app.explorer_panes.stack;
+    assert_eq!(stack.body_rects[2].h, 120.);
+    assert!(stack.body_rects[2].contains(point.0, point.1));
+    let action = h.all(Role::Label).into_iter().find(|e| {
+        e.name() == Some(refresh.as_str()) && stack.header_rects[2].contains(e.center().0, e.center().1)
+    }).expect("Timeline refresh on body hover");
+    h.click_at(action.center());
+    h.settle();
+    assert!(h.app.explorer_panes.is_expanded(ExplorerPaneId::Timeline));
+
+    let sash = stack.sash_rects[0].unwrap();
+    let start = (sash.x + 40., sash.y + sash.h / 2.);
+    h.drag_at(start, (start.0, start.1 - 60.));
+    h.settle();
+    let resized = h.app.explorer_panes.stack.body_rects[2].h;
+    assert!((resized - 180.).abs() < 1.);
+    for _ in 0..2 {
+        let header = h.app.explorer_panes.stack.header_rects[2];
+        h.click_at((header.x + 40., header.y + header.h / 2.));
+        h.settle();
+    }
+    assert_eq!(h.app.explorer_panes.stack.body_rects[2].h, resized);
+}
+
+#[test]
+fn timeline_fills_below_capped_open_editors_and_drag_preserves_folders_height() {
+    use cpui_test::{Harness, Setup};
+    use ExplorerPaneId::{Folders, OpenEditors, Outline, Timeline};
+
+    let mut fonts = cpui_test::fonts();
+    let mut app = WorkbenchApp::default();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let rows = app.editor_groups.active_group().unwrap().tabs.len();
+    assert!(rows >= 2);
+    app.explorer_panes.set_visible(OpenEditors, true);
+    app.explorer_panes.set_expanded(Folders, false);
+    app.explorer_panes.set_expanded(Timeline, true);
+    let mut h = Harness::with(Setup::new().size(1024, 768).fonts(fonts), app);
+    h.settle();
+    let stack = h.app.explorer_panes.stack;
+    let ceiling = rows as f32 * super::row::ROW_HEIGHT;
+    assert_eq!(stack.body_rects[0].h, ceiling);
+    let remaining = stack.last_total_height - 4. * stack.header_rects[0].h - ceiling;
+    assert!((stack.body_rects[3].h - remaining).abs() < 1.);
+    assert_eq!(h.app.explorer_panes.ratio(Timeline), 0.);
+
+    h.app.explorer_panes.set_visible(OpenEditors, false);
+    h.app.explorer_panes.set_expanded(Folders, true);
+    h.app.explorer_panes.set_expanded(Outline, true);
+    h.frame();
+    h.frame();
+    h.settle();
+    let stack = h.app.explorer_panes.stack;
+    assert_eq!(stack.body_rects[1].h, 120.);
+    let sash = stack.sash_rects[0].unwrap();
+    let start = (sash.x + 40., sash.y + sash.h / 2.);
+    h.drag_at(start, (start.0, start.1 - 80.));
+    h.settle();
+    let before = h.app.explorer_panes.stack;
+    assert!((before.body_rects[1].h - 200.).abs() < 1.);
+    assert_eq!(before.body_rects[2].h, 120.);
+    let sash = before.sash_rects[1].unwrap();
+    let start = (sash.x + 40., sash.y + sash.h / 2.);
+    h.drag_at(start, (start.0, start.1 - 40.));
+    h.settle();
+    let after = h.app.explorer_panes.stack;
+    for (i, delta) in [0., -40., 40.].into_iter().enumerate() {
+        assert!((after.body_rects[i].h - before.body_rects[i].h - delta).abs() < 1.);
+    }
 }

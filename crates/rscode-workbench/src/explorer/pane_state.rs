@@ -95,8 +95,7 @@ impl ExplorerPaneId {
         match self {
             Self::OpenEditors => 44.0,
             Self::Folders => 64.0,
-            Self::Outline => 64.0,
-            Self::Timeline => 64.0,
+            Self::Outline | Self::Timeline => 120.0, // paneview.ts: vertical minimumBodySize
         }
     }
 
@@ -138,7 +137,8 @@ impl ExplorerPaneState {
         Self {
             visible: [false, true, true, true],
             expanded: [true, true, false, false],
-            ratios: [0.18, 0.56, 0.24, 0.20],
+            // splitview.ts onViewChange: initially collapsed panes first open at their minimum.
+            ratios: [0.18, 0.56, 0.0, 0.0],
             stack: VscPaneStackState::default(),
             ux: super::compact::ExplorerUxState::new(),
         }
@@ -184,9 +184,15 @@ impl ExplorerPaneState {
         self.ratios[pane as usize]
     }
 
-    /// Sets the proportional height ratio for `pane` (clamped positive).
+    /// A zero Outline or Timeline ratio preserves the initial minimum across session restores.
     pub fn set_ratio(&mut self, pane: ExplorerPaneId, ratio: f32) {
-        self.ratios[pane as usize] = ratio.clamp(0.05, 10.0);
+        self.ratios[pane as usize] = if matches!(pane, ExplorerPaneId::Outline | ExplorerPaneId::Timeline)
+            && ratio == 0.0
+        {
+            0.0
+        } else {
+            ratio.clamp(0.05, 10.0)
+        };
     }
 
     /// Returns the visible panes currently docked inside Explorer (zero heap allocation).
@@ -269,6 +275,32 @@ impl ExplorerPaneState {
             }
         }
     }
+}
+
+#[test]
+fn initially_collapsed_panes_can_share_and_resize_without_folders() {
+    use crate::WorkbenchApp;
+    use cpui_test::{Harness, Setup};
+    use ExplorerPaneId::{Folders, Outline, Timeline};
+
+    let mut app = WorkbenchApp::default();
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    app.explorer_panes.set_expanded(Folders, false);
+    app.explorer_panes.set_expanded(Outline, true);
+    app.explorer_panes.set_expanded(Timeline, true);
+    let mut h = Harness::with(Setup::new().size(1024, 768).fonts(fonts), app);
+    h.frame();
+    h.frame();
+    h.settle();
+    let old = h.app.explorer_panes.stack;
+    assert_eq!(old.body_rects[1].h, old.body_rects[2].h);
+    let sash = old.sash_rects[1].unwrap();
+    let from = (sash.x + 40., sash.y + sash.h / 2.);
+    h.drag_at(from, (from.0, from.1 - 40.));
+    h.settle();
+    let resized = h.app.explorer_panes.stack;
+    assert!((resized.body_rects[2].h - old.body_rects[2].h - 40.).abs() < 1.);
 }
 
 impl crate::WorkbenchApp {

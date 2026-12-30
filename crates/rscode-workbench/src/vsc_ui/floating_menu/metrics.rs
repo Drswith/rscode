@@ -10,7 +10,7 @@ pub(super) const SHADOW_BLUR: f32 = 12.0;
 pub(super) const INDICATOR_SIZE: f32 = 16.0;
 pub(super) const INDICATOR_PADDING: f32 = 1.8 * INDICATOR_SIZE;
 
-pub(super) fn menu_width(ui: &Ui<'_>, entries: &[VscMenuEntry]) -> f32 {
+pub(super) fn menu_width(ui: &Ui<'_>, entries: &[VscMenuEntry], dropdown: bool) -> f32 {
     // Both label and keybinding span (even empty) have 2em padding on each side.
     let chrome =
         2.0 * (STROKE_THICKNESS + FLOATING_MENU_ROW_PAD_X) + 4.0 * FLOATING_MENU_CHECK_GUTTER_WIDTH;
@@ -24,8 +24,10 @@ pub(super) fn menu_width(ui: &Ui<'_>, entries: &[VscMenuEntry]) -> f32 {
                 shortcut.as_deref().map_or(0.0, |s| text_width(ui, s)),
             ),
             VscMenuEntry::Submenu { label, .. } => {
-                // The end margin positions the glyph, but its flex item still reserves 16px.
-                (label, INDICATOR_SIZE + 2.0 * INDICATOR_PADDING)
+                // The dropdown's measured 1.8em gutters absorb the glyph (menu.ts:1679).
+                // Context menus reserve its advance too (03_03 and 03_09 DOM probes).
+                let advance = if dropdown { 0. } else { INDICATOR_SIZE };
+                (label, 2.0 * INDICATOR_PADDING + advance)
             }
             VscMenuEntry::Separator => continue,
         };

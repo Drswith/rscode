@@ -15,6 +15,7 @@ use crate::vsc_ui::{VscMenuBuilder, vsc_dropdown_menu_on_press};
 #[derive(Clone, Debug)]
 pub(crate) struct Shell {
     pub name: String,
+    ai: bool,
     pub path: String,
     pub args: Vec<String>,
 }
@@ -91,6 +92,7 @@ fn installed(user: Option<&Value>) -> Vec<Shell> {
         let login = cfg!(target_os = "macos") && matches!(program, "bash" | "zsh" | "fish");
         out.push(Shell {
             name: name.into(),
+            ai: false,
             path: path.to_string_lossy().into_owned(),
             args: if login { vec!["-l".into()] } else { Vec::new() },
         });
@@ -112,13 +114,18 @@ fn installed(user: Option<&Value>) -> Vec<Shell> {
                 .filter_map(Value::as_str)
                 .map(String::from)
                 .collect();
+            let name = name.replace(['\n', '\t', '\r'], "");
+            let lower = name.to_ascii_lowercase();
             out.push(Shell {
-                name: name.replace(['\n', '\t', '\r'], ""),
+                name,
+                ai: lower.contains("copilot") || lower.contains("claude"),
                 path: path.into(),
                 args,
             });
         }
     }
+    // terminalMenus.ts:854–864,918. Keep discovery order inside both groups.
+    out.sort_by_key(|profile| !profile.ai);
     out
 }
 
@@ -163,8 +170,11 @@ pub(super) fn dropdown(
         }
         if !profiles.is_empty() {
             menu.separator();
-            let mut add = |menu: &mut VscMenuBuilder, split| {
+            let mut add = |menu: &mut VscMenuBuilder, split: bool| {
                 for (index, profile) in profiles.iter().enumerate() {
+                    if !split && index > 0 && !profile.ai && profiles[index - 1].ai {
+                        menu.separator();
+                    }
                     let id = menu.item(&profile.name).id();
                     routes.push((id, Action::LaunchProfile { index, split }));
                 }
