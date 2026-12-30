@@ -495,58 +495,45 @@ fn multi_level_escape_focus_stack_unwinds_recorder_modal_quickinput_find() {
         "layer 5: double-clicking a keybinding row must open Define Keybinding recorder"
     );
 
-    // Escape #1: cancels recorder ONLY (modal, notifications, quickinput, find remain open).
+    // modalEditorPart.ts captures Escape before the recorder can stop propagation.
     let _ = h.key(Key::Escape);
     h.settle();
-    assert!(
-        h.app.keybindings_editor.recording.is_none(),
-        "Escape #1 must cancel recorder"
-    );
-    assert!(
-        h.app.preferences_modal_open(),
-        "Escape #1 must keep floating modal open"
-    );
-    assert!(
-        h.app.notifications.center_open,
-        "Escape #1 must NOT steal Notifications Center state"
-    );
+    assert!(h.app.keybindings_editor.recording.is_none());
+    assert!(!h.app.preferences_modal_open(), "Escape must close the floating editor");
+    assert!(h.app.keybindings_editor.last_record_modal_rect.is_none());
+    assert!(!h.app.keybindings_editor.has_selection);
+    assert!(h.app.notifications.center_open);
+    assert!(h.app.quick_input_open);
+    assert!(h.app.find_widget.open);
 
-    // Escape #2: closes floating Preferences modal.
-    let _ = h.key(Key::Escape);
-    h.settle();
-    assert!(
-        !h.app.preferences_modal_open(),
-        "Escape #2 must close floating modal"
-    );
-
-    // Escape #3: closes Notifications Center.
+    // Escape #2: closes Notifications Center.
     let _ = h.key(Key::Escape);
     h.settle();
     assert!(
         !h.app.notifications.center_open,
-        "Escape #3 must close Notifications Center"
+        "Escape #2 must close Notifications Center"
     );
     assert!(
         h.app.quick_input_open,
-        "Escape #3 must keep QuickInput open beneath"
+        "Escape #2 must keep QuickInput open beneath"
     );
 
-    // Escape #4: closes QuickInput.
+    // Escape #3: closes QuickInput.
     let _ = h.key(Key::Escape);
     h.settle();
     assert!(
         !h.app.quick_input_open,
-        "Escape #4 must close QuickInput"
+        "Escape #3 must close QuickInput"
     );
     assert!(
         h.app.find_widget.open,
-        "Escape #4 must keep Find Widget open beneath"
+        "Escape #3 must keep Find Widget open beneath"
     );
 
-    // Escape #5: closes Find Widget.
+    // Escape #4: closes Find Widget.
     let _ = h.key(Key::Escape);
     h.settle();
-    assert!(!h.app.find_widget.open, "Escape #5 must close Find Widget");
+    assert!(!h.app.find_widget.open, "Escape #4 must close Find Widget");
 
     let _ = fs::remove_dir_all(&ws);
 }
