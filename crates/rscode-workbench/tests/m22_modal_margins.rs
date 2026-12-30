@@ -14,6 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use cpui::Snapshot;
 use cpui_test::{Harness, Role, Setup};
+use rscode_theme::IconThemeProvider;
 use rscode_workbench::keybindings_editor::render::ROW_HEIGHT as KB_ROW_HEIGHT;
 use rscode_workbench::preferences_modal::{
     PREFERENCES_MODAL_HEADER_H, preferences_modal_rect,
@@ -73,6 +74,55 @@ fn new_modern_dark_app(label: &str) -> (PathBuf, WorkbenchApp, WorkbenchFontKind
     app.set_font_kinds(kinds);
     app.commit_theme("2026-dark");
     (dir, app, kinds, setup)
+}
+
+#[test]
+fn modal_title_context_configures_the_clicked_action_without_activating_it() {
+    use rscode_workbench::vsc_ui::floating_menu::active_menu_rect;
+
+    for settings in [true, false] {
+        let (dir, app, _, setup) = new_modern_dark_app("header-context");
+        let mut h = Harness::with(setup, app);
+        let mut header = preferences_modal_rect(1280., 800., false);
+        header.h = PREFERENCES_MODAL_HEADER_H;
+        let (open, json) = if settings {
+            (CommandId::OPEN_SETTINGS, "settings.switchToJSON")
+        } else {
+            (CommandId::OPEN_GLOBAL_KEYBINDINGS, CommandId::OPEN_KEYBINDINGS_JSON.0)
+        };
+        for (name, command) in [
+            ("go-to-file", json),
+            ("link-external", "workbench.action.moveModalEditorToMain"),
+            ("screen-full", "workbench.action.toggleModalEditorMaximized"),
+            ("close", "workbench.action.closeModalEditor"),
+        ] {
+            h.app.execute_command(open);
+            h.settle();
+            let icon = h.app.icon_theme().codicon_char(name).unwrap().to_string();
+            let point = h.all(Role::Label).into_iter()
+                .find(|e| e.name() == Some(icon.as_str()) && header.contains(e.center().0, e.center().1))
+                .expect("header button").center();
+            h.secondary_click_at(point);
+            h.settle();
+            assert!(h.find(Role::Label, "Configure Keybinding").is_some(), "{command}");
+            h.key(cpui::Key::Escape);
+            h.settle();
+            assert!(active_menu_rect().is_none());
+            assert_eq!(h.app.settings_editor.modal_open, settings);
+            assert_eq!(h.app.keybindings_editor.modal_open, !settings);
+            h.secondary_click_at(point);
+            h.settle();
+            h.click(Role::Label, "Configure Keybinding");
+            h.settle();
+            assert!(h.app.keybindings_editor.modal_open);
+            assert_eq!(h.app.keybindings_editor.query, command);
+            assert!(h.app.keybindings_editor.rows.iter().any(|r| r.command.0 == command), "{command}");
+            h.key(cpui::Key::Escape);
+            h.settle();
+            assert!(!h.app.preferences_modal_open());
+        }
+        let _ = fs::remove_dir_all(dir);
+    }
 }
 
 #[test]
@@ -472,7 +522,6 @@ fn modal_json_close_cancel_and_save_keep_the_main_split_intact() {
 
 #[test]
 fn modal_json_dock_and_close_preserve_a_shared_dirty_buffer() {
-    use rscode_theme::IconThemeProvider;
 
     let (dir, mut app, _, setup) = new_modern_dark_app("json-dock");
     let main = app.open_memory_buffer("main.txt".into(), "main", false);
