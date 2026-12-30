@@ -265,6 +265,27 @@ fn dirty_group_close_chord_modal_covers_cancel_dont_save_and_save_all() {
     assert!(harness.find(Role::Label, "Don't Save").is_some());
     assert!(harness.find(Role::Label, "Save All & Close").is_some());
 
+    // The visible editor still provides a cursor, but the confirmation owns input.
+    let r = harness.app.active_tab_view().unwrap().last_rect;
+    let before = harness.app.active_buffer_entry().unwrap().buffer.text();
+    let selection = harness.app.active_buffer_entry().unwrap().buffer.selections().clone();
+    let body = (r.x + r.w * 0.6, r.y + 16.);
+    assert_eq!(harness.move_to(body).cursor, cpui::CursorIcon::Text);
+    assert_eq!(harness.move_to((r.x + 2., body.1)).cursor, cpui::CursorIcon::Pointer);
+    assert_eq!(harness.move_to((r.x + 28., body.1)).cursor, cpui::CursorIcon::Default);
+    harness.scroll_at(body, 40., 40.);
+    assert_eq!(harness.app.active_tab_view().unwrap().scroll_x, 0.);
+    harness.secondary_click_at(body);
+    assert!(rscode_workbench::vsc_ui::floating_menu::active_menu_rect().is_none());
+    harness.click_at(body);
+    assert_eq!(harness.app.active_buffer_entry().unwrap().buffer.selections(), &selection);
+    harness.type_text("must not edit");
+    harness.shortcut(Shortcut::command('s'));
+    harness.settle();
+    assert!(harness.app.pending_close_group.is_some());
+    assert_eq!(harness.app.active_buffer_entry().unwrap().buffer.text(), before);
+    assert_eq!(fs::read_to_string(&file_path).unwrap(), "fn main() {}\n");
+
     // Branch 1: Cancel keeps split & dirty tab intact.
     harness.click(Role::Label, "Cancel");
     assert!(harness.app.pending_close_group.is_none());

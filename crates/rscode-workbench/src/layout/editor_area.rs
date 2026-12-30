@@ -28,15 +28,6 @@ impl WorkbenchApp {
             &t.rel_path, self.workspace_index.as_ref().map(WorkspaceIndex::root),
         ).is_empty());
         let active = self.editor_groups.active_group().is_some_and(|g| g.id == group_id);
-        let ctx_act = menus::builders::render_editor_context_menu(
-            ui,
-            &resp,
-            &self.keymap,
-            self.when_context(),
-            has_diagnostics,
-            Some(&self.extensions),
-            self.nls_catalog.as_ref(),
-        );
         let rect = resp.rect();
         if let Some(buf_id) = buf_id_opt {
             let (scroll_x, scroll_y) = self
@@ -64,7 +55,18 @@ impl WorkbenchApp {
             };
             self.paint_snapshots.insert(group_id as u32, snap);
         }
-        ctx_act
+        if self.pending_close_group.is_some() {
+            return menus::EditorContextAction::None;
+        }
+        menus::builders::render_editor_context_menu(
+            ui,
+            &resp,
+            &self.keymap,
+            self.when_context(),
+            has_diagnostics,
+            Some(&self.extensions),
+            self.nls_catalog.as_ref(),
+        )
     }
 
     /// Renders editor groups, handles tab/canvas/diff inputs, and positions all floating

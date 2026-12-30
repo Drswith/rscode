@@ -24,20 +24,24 @@ impl WorkbenchApp {
 
         let is_active_group = self.editor_groups.active_group().is_some_and(|g| g.id == group_id);
         let rect = resp.rect();
+        let confirming = self.pending_close_group.is_some();
         if let Some(view) = self.tab_views.get_mut(&tab_id) {
             view.last_rect = rect;
+            if confirming {
+                view.drag_anchor = None;
+            }
         }
-        if self.pending_close_group.is_some()
-            || (self.preferences_modal_open() && self.editor_groups.modal.as_ref().is_none_or(|g| g.id != group_id))
+        if confirming {
+            self.hover_card.dwell_target = None;
+        }
+        if (self.preferences_modal_open() && self.editor_groups.modal.as_ref().is_none_or(|g| g.id != group_id))
+            || (!confirming && self.handle_vertical_scrollbar(ui, group_id, tab_id, resp))
         {
-            return (preedit, preedit_cursor);
-        }
-        if self.handle_vertical_scrollbar(ui, group_id, tab_id, resp) {
             return (preedit, preedit_cursor);
         }
 
         // Mouse wheel scrolling (tracks hover inside this pane, honoring word wrap visual rows).
-        if resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {
+        if !confirming && resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {
             let cell_w = self.last_cell_width.max(1.0);
             let (visual_rows, line_h) = self
                 .editor_groups
@@ -147,7 +151,7 @@ impl WorkbenchApp {
                         self.hover_card.dwell_target = None;
                     } else {
                         ui.set_cursor(CursorIcon::Text);
-                        if self.lsp_supervisor.is_some()
+                        if !confirming && self.lsp_supervisor.is_some()
                             && !self.text_input_owns_focus()
                             && !self.completion_popup.open
                             && !self.references_popup.open
@@ -198,6 +202,11 @@ impl WorkbenchApp {
                     }
                 } else if self.lsp_supervisor.is_some() {
                     self.hover_card.dwell_target = None;
+                }
+
+                // A save prompt leaves the underlying pointer shape visible, but owns input.
+                if confirming {
+                    return (preedit, preedit_cursor);
                 }
 
                 // contextmenu.ts: preserve all cursors when any selection contains the click.
@@ -298,7 +307,7 @@ impl WorkbenchApp {
             }
         }
 
-        if !is_active_group || crate::vsc_ui::action::keyboard_focus().is_some() {
+        if confirming || !is_active_group || crate::vsc_ui::action::keyboard_focus().is_some() {
             return (preedit, preedit_cursor);
         }
 
