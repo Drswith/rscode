@@ -381,6 +381,106 @@ fn status_bar_context_menu_toggles_per_item_visibility() {
 }
 
 #[test]
+fn modal_breadcrumbs_move_the_canvas_and_own_escape_before_the_editor() {
+    use rscode_workbench::preferences_modal::{PREFERENCES_MODAL_HEADER_H, preferences_modal_rect};
+    use rscode_workbench::vsc_ui::BREADCRUMBS_HEIGHT;
+    let dir = temp_dir("modal-breadcrumbs");
+    let (setup, kinds) = make_setup(1280, 800);
+    let mut app = WorkbenchApp::new(vec![dir.clone()]);
+    app.set_font_kinds(kinds);
+    assert!(app.open_file(Path::new("README.md"), false));
+    app.apply_settings_jsonc(Some(r#"{"workbench.editor.useModal":"all"}"#), None)
+        .unwrap();
+    let mut h = Harness::with(setup, app);
+    h.settle();
+    let grid = h.app.active_tab_view().unwrap().last_rect;
+    let first = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| {
+            e.name() == Some("README.md")
+                && e.center().0 > grid.x
+                && (grid.y - BREADCRUMBS_HEIGHT..grid.y).contains(&e.center().1)
+        })
+        .expect("grid file breadcrumb")
+        .center();
+    h.click_at(first);
+    h.settle();
+    let grid_picker = |h: &Harness<WorkbenchApp>| {
+        h.all(Role::Label)
+            .into_iter()
+            .any(|e| e.name() == Some("README.md") && e.center().0 > grid.x && e.center().1 > grid.y)
+    };
+    assert!(grid_picker(&h));
+    assert!(h.app.open_file(Path::new("src/alpha.rs"), false));
+    h.settle();
+    assert!(!grid_picker(&h));
+    let top = preferences_modal_rect(1280., 800., false).y + PREFERENCES_MODAL_HEADER_H;
+    let body = h.app.active_tab_view().unwrap().last_rect;
+    assert!((body.y - top - BREADCRUMBS_HEIGHT).abs() <= 1., "{body:?}");
+    let crumb = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name() == Some("alpha.rs") && (top..body.y).contains(&e.center().1))
+        .expect("modal file breadcrumb")
+        .center();
+    let sibling = |h: &Harness<WorkbenchApp>| {
+        h.all(Role::Label)
+            .into_iter()
+            .find(|e| e.name() == Some("beta.rs") && e.center().1 > body.y && e.center().0 > body.x)
+            .map(|e| e.center())
+    };
+    h.click_at(crumb);
+    h.settle();
+    assert!(sibling(&h).is_some());
+    h.key(Key::Escape);
+    h.settle();
+    assert!(h.app.preferences_modal_open());
+    assert!(sibling(&h).is_none());
+    h.type_text("x");
+    h.settle();
+    assert!(
+        h.app
+            .active_buffer_entry()
+            .unwrap()
+            .buffer
+            .text()
+            .starts_with('x')
+    );
+    h.click_at(crumb);
+    h.settle();
+    h.click_at(sibling(&h).unwrap());
+    h.settle();
+    assert!(h.app.preferences_modal_open());
+    assert!(
+        h.app
+            .editor_groups
+            .active_group()
+            .unwrap()
+            .active_tab_ref()
+            .unwrap()
+            .rel_path
+            .ends_with("beta.rs")
+    );
+    h.click_at((body.x + 110., body.y + 9.));
+    h.settle();
+    assert!(
+        h.app
+            .active_buffer_entry()
+            .unwrap()
+            .buffer
+            .selections()
+            .primary()
+            .head
+            > 0
+    );
+    h.key(Key::Escape);
+    h.settle();
+    assert!(!h.app.preferences_modal_open());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn breadcrumb_picker_opens_siblings_and_jumps_to_symbol() {
     reset_focus_zone_state();
     reset_floating_menu_state();

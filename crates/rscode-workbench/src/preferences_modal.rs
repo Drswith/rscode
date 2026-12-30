@@ -86,7 +86,10 @@ impl WorkbenchApp {
             && !(is_keybindings && self.keybindings_editor.editing_when.is_some())
             && ui.take_key(Key::Escape)
         {
-            if is_settings && crate::vsc_ui::select::dismiss_dropdown() {
+            if is_json && crate::group_view::breadcrumb_picker::dismiss() {
+                self.focus_editor_pending = true;
+                ui.request_repaint();
+            } else if is_settings && crate::vsc_ui::select::dismiss_dropdown() {
                 ui.request_repaint();
             } else {
                 self.close_preferences_modal();

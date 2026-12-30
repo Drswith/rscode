@@ -1,6 +1,6 @@
 //! Text editors in the modal part share the main editor’s buffers and input path.
 use cpui::{Sizing, Ui};
-use crate::{EditorTab, TabKind, WorkbenchApp};
+use crate::{EditorTab, TabKind, WorkbenchApp, group_view::{breadcrumb_picker, render_breadcrumbs}};
 
 impl WorkbenchApp {
     pub(crate) fn prepare_preferences_list(&mut self, kind: TabKind) -> bool {
@@ -49,6 +49,7 @@ impl WorkbenchApp {
         if !self.editor_groups.open_modal(tab) {
             return false;
         }
+        breadcrumb_picker::dismiss();
         self.release_list_json();
         self.tab_views.entry(id).or_default();
         let (origin, maximized) = if self.settings_editor.modal_open {
@@ -69,6 +70,7 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn finish_modal_json(&mut self, docked: bool) {
+        breadcrumb_picker::dismiss();
         self.cancel_preferences_json_request();
         let origin = self.settings_editor.json_origin.take();
         let maximized = std::mem::take(&mut self.settings_editor.json_maximized);
@@ -91,18 +93,27 @@ impl WorkbenchApp {
     }
 
     pub(super) fn render_modal_json(&mut self, ui: &mut Ui<'_>) {
-        let Some(group) = &self.editor_groups.modal else { return };
-        let Some(tab) = group.active_tab_ref() else { return };
-        let (gid, tid) = (group.id, tab.id);
-        let resp = ui.custom_area(gid as u32, Sizing::FILL, Sizing::FILL)
-            .opaque().ime().track_pointer().response();
         let covered = self.pending_close_group.is_some() || self.quick_input_open
             || crate::vsc_ui::floating_menu::active_menu_rect().is_some();
+        let (groups, ctx) = self.group_render_context(ui, 0., covered);
+        let Some(group) = &groups.modal else { return };
+        let Some(tab) = group.active_tab_ref() else { return };
+        let (gid, tid, index) = (group.id, tab.id, group.active_tab);
+        render_breadcrumbs(ui, group, &ctx);
+        let resp = ui.custom_area(gid as u32, Sizing::FILL, Sizing::FILL)
+            .opaque().ime().track_pointer().response();
+        let picked = breadcrumb_picker::render_if_open(ui, gid, tid, &ctx);
+        let covered = covered || breadcrumb_picker::is_breadcrumb_picker_open();
         if self.focus_editor_pending && !covered {
             ui.focus(&resp);
             self.focus_editor_pending = false;
         }
         let action = self.handle_canvas(ui, gid, tid, resp, covered);
         self.apply_editor_context_action(ui, gid, action);
+        if let Some(action) = picked {
+            self.apply_tab_context_action(ui, gid, index, action);
+            self.focus_editor_pending = true;
+            ui.request_repaint();
+        }
     }
 }

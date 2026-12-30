@@ -69,68 +69,17 @@ impl WorkbenchApp {
         )
     }
 
-    /// Renders editor groups, handles tab/canvas/diff inputs, and positions all floating
-    /// editor overlays dynamically from captured frame `Rect`s and `layout.overlay_bounds()`.
-    pub(crate) fn render_editor_groups_only(
+    pub(crate) fn group_render_context(
         &mut self,
         ui: &mut Ui<'_>,
-        editor_w: f32,
         group_area_h: f32,
-        layout: &WorkbenchRects,
-    ) {
-        self.diff_paint_snapshots.clear();
-        let mut events = group_view::GroupEvents::new();
-        events.terminal_responses = std::mem::take(&mut self.terminal_split.editor_responses);
-        let mut canvas_responses = std::mem::take(&mut self.canvas_responses);
-        canvas_responses.clear();
-        let mut diff_canvas_responses = std::mem::take(&mut self.diff_canvas_responses);
-        diff_canvas_responses.clear();
-        let mut diff_header_actions = std::mem::take(&mut self.diff_header_actions);
-        diff_header_actions.clear();
-        let mut conflict_banner_actions = std::mem::take(&mut self.conflict_banner_actions);
-        conflict_banner_actions.clear();
-        let mut group_close_rects = std::mem::take(&mut self.group_close_rects);
-        group_close_rects.clear();
-        let mut group_more_rects = std::mem::take(&mut self.group_more_rects);
-        group_more_rects.clear();
+        focus_moved: bool,
+    ) -> (&mut crate::EditorGroups, group_view::GroupRenderCtx<'_>) {
         let active_group_id = self.editor_groups.active_group().map_or(self.editor_groups.active_group_id, |g| g.id);
         let leaf_count = self.editor_groups.leaf_count();
 
-        if self.find_widget.open
-            && let Some(buf_id) = self.active_buffer_id()
-            && let Some(entry) = self.buffers.get(&buf_id)
-        {
-            self.find_widget.refresh_for_buffer(&entry.buffer);
-        }
-        let find_matches = self
-            .find_widget
-            .open
-            .then(|| self.find_widget.matches_arc());
-        let active_find_match = self.find_widget.active_match;
-        let find_zone_height = if self.find_widget.open { self.find_widget.height() } else { 0.0 };
-
-        self.sync_settings_editor_for_render();
-        self.sync_keybindings_editor_for_render();
-        self.preview.refresh_source_ratios(
-            &self.editor_groups.root,
-            &self.path_to_buffer,
-            &self.buffers,
-            &self.tab_views,
-        );
-        let mut settings_editor = std::mem::take(&mut self.settings_editor);
-        let mut keybindings_editor = std::mem::take(&mut self.keybindings_editor);
-        let mut preview = std::mem::take(&mut self.preview);
-        let mut ext_detail_tabs = std::mem::take(&mut self.extensions.detail_tabs);
-        let ext_empty_images = std::mem::take(&mut self.extensions.empty_images);
         let when_ctx = self.when_context();
         let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
-        // viewCursors.ts:233-235 and contextMenuHandler.ts:145-163. The editor
-        // can remain the focus return target while the menu or panel owns input.
-        let panel_focused = self.panel_visible
-            && (self.terminal_focused
-                || (!self.editor_focused && !self.focus_editor_pending
-                    && crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Panel));
-        let focus_moved = panel_focused || crate::vsc_ui::floating_menu::active_menu_rect().is_some();
         let blink_visible = self.cursor_blink.editor_cursor_visible() && !focus_moved;
         let ctx = group_view::GroupRenderCtx {
             terminal: crate::terminal_panel::editor_canvas::EditorTerminals {
@@ -171,9 +120,9 @@ impl WorkbenchApp {
             glass_opacity: crate::vsc_ui::tooltip::glass::chrome_opacity(self, ui),
             workspace_root,
             workspace_index: self.workspace_index.as_ref(),
-            find_matches: find_matches.as_ref(),
-            find_zone_height,
-            active_find_match,
+            find_matches: self.find_widget.open.then(|| self.find_widget.matches_arc()),
+            find_zone_height: if self.find_widget.open { self.find_widget.height() } else { 0.0 },
+            active_find_match: self.find_widget.active_match,
             focus_editor_pending: self.focus_editor_pending,
             editor_focused: self.editor_focused,
             focus_diff_pending: self.focus_diff_pending,
@@ -188,9 +137,65 @@ impl WorkbenchApp {
             shell_metrics: self.shell_metrics,
             hovered_tab: self.hovered_tab,
         };
+        (&mut self.editor_groups, ctx)
+    }
+
+    /// Renders editor groups, handles tab/canvas/diff inputs, and positions all floating
+    /// editor overlays dynamically from captured frame `Rect`s and `layout.overlay_bounds()`.
+    pub(crate) fn render_editor_groups_only(
+        &mut self,
+        ui: &mut Ui<'_>,
+        editor_w: f32,
+        group_area_h: f32,
+        layout: &WorkbenchRects,
+    ) {
+        self.diff_paint_snapshots.clear();
+        let mut events = group_view::GroupEvents::new();
+        events.terminal_responses = std::mem::take(&mut self.terminal_split.editor_responses);
+        let mut canvas_responses = std::mem::take(&mut self.canvas_responses);
+        canvas_responses.clear();
+        let mut diff_canvas_responses = std::mem::take(&mut self.diff_canvas_responses);
+        diff_canvas_responses.clear();
+        let mut diff_header_actions = std::mem::take(&mut self.diff_header_actions);
+        diff_header_actions.clear();
+        let mut conflict_banner_actions = std::mem::take(&mut self.conflict_banner_actions);
+        conflict_banner_actions.clear();
+        let mut group_close_rects = std::mem::take(&mut self.group_close_rects);
+        group_close_rects.clear();
+        let mut group_more_rects = std::mem::take(&mut self.group_more_rects);
+        group_more_rects.clear();
+        if self.find_widget.open
+            && let Some(buf_id) = self.active_buffer_id()
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            self.find_widget.refresh_for_buffer(&entry.buffer);
+        }
+
+        self.sync_settings_editor_for_render();
+        self.sync_keybindings_editor_for_render();
+        self.preview.refresh_source_ratios(
+            &self.editor_groups.root,
+            &self.path_to_buffer,
+            &self.buffers,
+            &self.tab_views,
+        );
+        let mut settings_editor = std::mem::take(&mut self.settings_editor);
+        let mut keybindings_editor = std::mem::take(&mut self.keybindings_editor);
+        let mut preview = std::mem::take(&mut self.preview);
+        let mut ext_detail_tabs = std::mem::take(&mut self.extensions.detail_tabs);
+        let ext_empty_images = std::mem::take(&mut self.extensions.empty_images);
+        // viewCursors.ts:233-235 and contextMenuHandler.ts:145-163. The editor
+        // can remain the focus return target while the menu or panel owns input.
+        let panel_focused = self.panel_visible
+            && (self.terminal_focused
+                || (!self.editor_focused && !self.focus_editor_pending
+                    && crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Panel));
+        let focus_moved = panel_focused || crate::vsc_ui::floating_menu::active_menu_rect().is_some();
+        let (groups, ctx) = self.group_render_context(ui, group_area_h, focus_moved);
+        let find_zone_height = ctx.find_zone_height;
         group_view::render_group_node(
             ui,
-            &mut self.editor_groups.root,
+            &mut groups.root,
             &ctx,
             &mut preview,
             &mut settings_editor,

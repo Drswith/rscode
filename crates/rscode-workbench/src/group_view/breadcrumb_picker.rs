@@ -94,6 +94,11 @@ pub fn is_breadcrumb_picker_open() -> bool {
     PICKER_OPEN.with(Cell::get)
 }
 
+pub(crate) fn dismiss() -> bool {
+    PICKER_STATE.with_borrow_mut(|s| *s = None);
+    PICKER_OPEN.replace(false)
+}
+
 pub(super) fn selected_segment(group: u64, tab: u64) -> Option<usize> {
     PICKER_STATE.with_borrow(|s| {
         let st = s.as_ref()?;
@@ -129,8 +134,7 @@ pub(super) fn toggle_for_segment(
             .is_some_and(|st| st.group_id == group_id && st.tab_id == tab_id && st.segment_idx == clicked_idx)
     });
     if same_open {
-        PICKER_OPEN.with(|c| c.set(false));
-        PICKER_STATE.with(|s| *s.borrow_mut() = None);
+        dismiss();
         return;
     }
 
@@ -181,7 +185,7 @@ pub(super) fn toggle_for_segment(
 
 /// Renders the active `BreadcrumbPickerOverlay` (if open for `group_id`) and returns any
 /// activated [`TabContextAction`] to dispatch through `events.tab_context_action`.
-pub(super) fn render_if_open(
+pub(crate) fn render_if_open(
     ui: &mut Ui<'_>,
     group_id: u64,
     tab_id: u64,
@@ -194,8 +198,7 @@ pub(super) fn render_if_open(
     let owner = PICKER_STATE.with_borrow(|s| s.as_ref().map(|st| (st.group_id, st.tab_id)));
     if owner != Some((group_id, tab_id)) {
         if owner.is_some_and(|(group, _)| group == group_id) {
-            PICKER_STATE.with_borrow_mut(|s| *s = None);
-            PICKER_OPEN.with(|c| c.set(false));
+            dismiss();
         }
         return None;
     }
@@ -397,8 +400,7 @@ pub(super) fn render_if_open(
     }
 
     if close {
-        PICKER_OPEN.with(|c| c.set(false));
-        PICKER_STATE.with(|s| *s.borrow_mut() = None);
+        dismiss();
         ui.request_repaint();
     }
 
