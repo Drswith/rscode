@@ -197,7 +197,7 @@ pub fn render_tab_context_menu(
     extensions: Option<&ExtensionsState>,
     nls: &NlsCatalog,
 ) -> TabContextAction {
-    tab_menu(ui, resp, false, is_preview, None, leaf_count, keymap, ctx, extensions, nls)
+    tab_menu(ui, resp, false, is_preview, None, leaf_count, keymap, || MenuWhenEnv::from_when_context(ctx), extensions, nls)
 }
 
 // Only unclaimed presses delivered to the close action bubble to its parent.
@@ -211,14 +211,14 @@ pub(crate) fn tab_menu(
     position: Option<(usize, usize, &crate::EditorTab)>,
     leaf_count: usize,
     keymap: &KeychordMachine,
-    ctx: WhenContext,
+    group_env: impl FnOnce() -> MenuWhenEnv,
     extensions: Option<&ExtensionsState>,
     nls: &NlsCatalog,
 ) -> TabContextAction {
     let mut routes = Vec::new();
     let chosen = crate::vsc_ui::vsc_context_menu_with_extra_trigger(ui, resp, child_secondary, |menu| {
         // editorTabsControl.ts binds these keys to the clicked tab even in an inactive group.
-        let mut env = MenuWhenEnv::from_when_context(ctx);
+        let mut env = group_env();
         if let Some((_, _, tab)) = position {
             env = env.for_editor_tab(tab.is_preview, tab.is_sticky, matches!(tab.kind, crate::TabKind::Diff { .. }));
             env.editor_is_dirty = tab.is_dirty;
@@ -249,7 +249,7 @@ pub(crate) fn tab_menu(
                 return;
             }
             if let Some((label, cmd, enabled, act)) =
-                map_tab_context_entry(cmd_id, title, env.editor_is_preview, leaf_count, nls)
+                map_tab_context_entry(cmd_id, title, &env, leaf_count, nls)
             {
                 // editor.contribution.ts:422–423 evaluates the clicked group, even if inactive.
                 let enabled = enabled && position.is_none_or(|(index, count, _)| match act {
@@ -284,7 +284,7 @@ pub(crate) fn tab_menu(
 fn map_tab_context_entry<'a>(
     cmd_id: &str,
     ref_title: &'a str,
-    is_preview: bool,
+    env: &MenuWhenEnv,
     leaf_count: usize,
     nls: &'a NlsCatalog,
 ) -> Option<(&'a str, Option<CommandId>, bool, TabContextAction)> {
@@ -297,12 +297,12 @@ fn map_tab_context_entry<'a>(
         "workbench.action.closeEditorsInGroup" => Some((ref_title, Some(CommandId::CLOSE_ALL_EDITORS), leaf_count > 0, TabContextAction::CloseAll)),
         "copyFilePath" => Some((ref_title, None, true, TabContextAction::CopyPath)),
         "copyRelativeFilePath" => Some((t(nk::EXPLORER_COPY_REL_PATH), Some(CommandId::COPY_RELATIVE_FILE_PATH), true, TabContextAction::CopyRelativePath)),
-        "breadcrumbs.copyPath" => Some((ref_title, None, true, TabContextAction::CopyBreadcrumbsPath)),
+        "breadcrumbs.copyPath" => Some((ref_title, None, env.breadcrumbs_visible && env.breadcrumbs_has_symbols, TabContextAction::CopyBreadcrumbsPath)),
         "revealFileInOS" => Some((ref_title, None, true, TabContextAction::RevealInFinder)),
         "revealInExplorer" => Some((ref_title, None, true, TabContextAction::RevealInExplorerView)),
         "typescript.findAllFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("typescript.findAllFileReferences")))),
         "markdown.findAllFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("markdown.findAllFileReferences")))),
-        "workbench.action.keepEditor" => Some((ref_title, Some(CommandId::KEEP_EDITOR), is_preview, TabContextAction::KeepOpen)),
+        "workbench.action.keepEditor" => Some((ref_title, Some(CommandId::KEEP_EDITOR), env.editor_is_preview, TabContextAction::KeepOpen)),
         "workbench.action.pinEditor" => Some((ref_title, Some(CommandId::PIN_EDITOR), true, TabContextAction::TogglePin)),
         "workbench.action.unpinEditor" => Some((ref_title, Some(CommandId::UNPIN_EDITOR), true, TabContextAction::TogglePin)),
         "workbench.action.splitEditor" => Some((t(nk::MI_SPLIT_RIGHT), Some(CommandId::SPLIT_EDITOR), true, TabContextAction::SplitRight)),

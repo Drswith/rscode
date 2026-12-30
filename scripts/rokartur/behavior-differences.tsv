@@ -249,7 +249,7 @@ RK-1429	quick_command_hover_multiple_definitions	Cmd hover did not show the two-
 RK-1600	the_terminal_menu_lists_the_commands_the_port_has	Terminal should list new, split, newInNewWindow, runActiveFile, runSelectedText, got ["workbench.action.terminal.new", "workbench.action.terminal.split", "workbench.action.tasks.runTask", "workbench.action.tasks.build", "workbench.action.terminal.clear", "workbench.action.terminal.kill"]
 RK-1601	an_open_file_enables_save_and_revert	Opening a clean file should enable Save and Revert and disable Save All, got [Some(true), None, None]
 RK-1602	the_selection_menu_names_the_multi_cursor_modifier_it_switches_to	Expected Selection to switch from Cmd+Click to Alt+Click, got None then None
-RK-1603	native_menus_show_keybindings_as_key_equivalents_or_in_the_label	Expected About, Hide and Quit for RSCode in the Mac menu model, got ["About rscode", "Hide rscode", "Quit rscode"], missing (Cmd key, Shift) = [("p", true)]
+RK-1603	native_menus_show_keybindings_as_key_equivalents_or_in_the_label	Expected native Command Palette… with an ellipsis, got "Command Palette..."
 RK-1604	the_custom_help_menu_shows_the_update_state_before_about	Expected Check for Updates between the last two separators before About, got ["Show All Commands", "Keyboard Shortcuts Reference", "-", "Install 'rscode' Command in PATH", "-", "About"]
 RK-1605	open_recent_lists_folders_then_files_before_more	Expected Reopen Closed Editor, folder, file and More as separate groups, got ["/tmp/a&b", "/tmp/one.txt"]
 RK-1606	the_custom_open_recent_menu_lists_the_entries	Expected groups for folder, file and More in custom Open Recent, got ["/a", "/b.txt"]

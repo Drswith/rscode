@@ -304,6 +304,7 @@ pub(super) fn placeholder(
         }
         QuickInputMode::EditorPicker => "Select editor...",
         QuickInputMode::RemoveRootFolder => "Select workspace folder",
+        QuickInputMode::Profiles => "Select a profile action",
         QuickInputMode::Commands => "Type a command...",
         QuickInputMode::Symbols => "Search symbols in active file...",
         QuickInputMode::CategorizedSymbols => {

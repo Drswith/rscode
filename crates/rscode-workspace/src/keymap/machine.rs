@@ -30,8 +30,9 @@ impl KeychordMachine {
         };
         let defaults: &[(&str, CommandId, &str)] = &[
             // Workbench & Navigation
-            ("mod+shift+p", CommandId::SHOW_COMMANDS, ""),
+            // Reverse lookup must prefer the primary binding over F1 (commandsQuickAccess.ts).
             ("f1", CommandId::SHOW_COMMANDS, ""),
+            ("mod+shift+p", CommandId::SHOW_COMMANDS, ""),
             ("mod+p", CommandId::QUICK_OPEN, ""),
             ("mod+b", CommandId::TOGGLE_SIDEBAR, ""),
             ("mod+alt+b", CommandId::TOGGLE_AUXILIARY_BAR, ""),

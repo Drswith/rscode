@@ -13,7 +13,8 @@ use rscode_core::BufferId;
 
 use super::{GroupEvents, GroupRenderCtx};
 use crate::diff_editor::{self, DiffHeaderAction};
-use crate::editor_groups::{EditorGroup, TabKind};
+use crate::model::enclosing_symbol;
+use crate::editor_groups::{EditorGroup, EditorTab, TabKind};
 use crate::extensions::{ExtensionsAction, detail as ext_detail};
 use crate::keybindings_editor::{
     KeybindingsEditorAction, KeybindingsEditorState, render as keybindings_render,
@@ -28,17 +29,6 @@ use crate::{
     render_codicon, to_cpui_color,
 };
 
-fn enclosing_symbol(
-    symbols: &[rscode_syntax::SymbolBreadcrumb],
-    line: u32,
-) -> Option<&rscode_syntax::SymbolBreadcrumb> {
-    let upper = symbols.partition_point(|s| *s.line_range.start() <= line);
-    symbols[upper.saturating_sub(256)..upper]
-        .iter()
-        .filter(|s| s.line_range.contains(&line))
-        .min_by_key(|s| s.line_range.end().saturating_sub(*s.line_range.start()))
-}
-
 #[test]
 fn outline_gap_has_no_active_symbol() {
     let symbols = [rscode_syntax::SymbolBreadcrumb {
@@ -50,6 +40,31 @@ fn outline_gap_has_no_active_symbol() {
     assert_eq!(enclosing_symbol(&symbols, 4), None);
 }
 
+const MAX_SEGMENTS: usize = 16;
+
+// breadcrumbsControl.ts:483 counts the outline picker between symbols as a non-file element.
+fn outline_index(tab: &EditorTab, paths: usize, has_outline: bool) -> Option<usize> {
+    let len = tab.breadcrumbs.len();
+    if tab.kind != TabKind::Text || paths == 0 {
+        return None;
+    }
+    if len > paths && len <= MAX_SEGMENTS {
+        return Some(len - 1);
+    }
+    (len == paths && len < MAX_SEGMENTS && has_outline).then_some(len)
+}
+
+impl crate::menus::MenuWhenEnv {
+    pub(crate) fn set_breadcrumbs(&mut self, tab: Option<&EditorTab>, entry: Option<&crate::BufferEntry>) {
+        self.breadcrumbs_possible = tab.is_some_and(|t| !t.breadcrumbs.is_empty());
+        self.breadcrumbs_visible = self.breadcrumbs_possible;
+        self.breadcrumbs_has_symbols = tab.is_some_and(|t| {
+            let has_outline = entry.is_some_and(|e| !e.syntax.symbols.is_empty());
+            outline_index(t, t.rel_path.components().count(), has_outline).is_some()
+        });
+    }
+}
+
 pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'_>) {
     let is_modern = ctx.shell_metrics.is_modern();
     let border = to_cpui_color(ctx.theme.colors.tab_border);
@@ -59,7 +74,7 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
             if let Some(tab) = group.active_tab_ref() {
                 let path_seg_count = tab.rel_path.components().count();
                 let len = tab.breadcrumbs.len();
-                let mut segs = [VscBreadcrumbSegment::path(""); 16];
+                let mut segs = [VscBreadcrumbSegment::path(""); MAX_SEGMENTS];
                 let count = len.min(segs.len());
                 let (file_glyph, file_color) = match file_icon_for_path(
                     ctx.icons,
@@ -80,6 +95,7 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     .and_then(|id| ctx.buffers.get(id))
                     .filter(|_| tab.kind == TabKind::Text)
                     .map_or(&[][..], |entry| entry.syntax.symbols.as_slice());
+                let outline = outline_index(tab, path_seg_count, !symbols.is_empty());
                 let active_sym = enclosing_symbol(symbols, tab.cursor_line.saturating_sub(1));
                 let active_sym_glyph = active_sym
                     .and_then(|s| resolve_symbol_codicon(s.kind_codicon))
@@ -87,14 +103,10 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                 let active_sym_color = active_sym
                     .map(|s| to_cpui_color(ctx.theme.colors.symbol_icon_fg(s.kind_codicon)));
                 for (i, seg_label) in tab.breadcrumbs.iter().take(count).enumerate() {
-                    let is_symbol = tab.kind == TabKind::Text
-                        && i + 1 == len
-                        && len > path_seg_count
-                        && path_seg_count > 0;
                     let is_file = tab.kind == TabKind::Text
                         && ((len > path_seg_count && i + 1 == path_seg_count)
                             || (len == path_seg_count && i + 1 == len));
-                    segs[i] = if is_symbol {
+                    segs[i] = if outline == Some(i) {
                         VscBreadcrumbSegment::symbol(
                             seg_label.as_str(),
                             active_sym_glyph,
@@ -107,12 +119,7 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     };
                 }
                 let mut total_len = count;
-                if tab.kind == TabKind::Text
-                    && len == path_seg_count
-                    && path_seg_count > 0
-                    && total_len < segs.len()
-                    && !symbols.is_empty()
-                {
+                if outline == Some(count) {
                     // breadcrumbsModel.ts:125 and breadcrumbsControl.ts:93 keep the outline
                     // picker reachable between symbols without claiming the first is active.
                     segs[total_len] = match active_sym {

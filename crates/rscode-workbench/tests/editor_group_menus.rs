@@ -29,6 +29,66 @@ fn tab_label(h: &Harness<WorkbenchApp>, name: &str) -> (f32, f32) {
 }
 
 #[test]
+fn copy_breadcrumbs_follows_the_active_pane_in_each_group() {
+    use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};
+    use rscode_workspace::CommandId;
+
+    let mut h = desktop();
+    h.app.open_memory_buffer("outline.ts".into(), "function one() {}\n\nfunction two() {}", false);
+    h.settle();
+    let copy_enabled = |h: &mut Harness<WorkbenchApp>, point| {
+        h.secondary_click_at(point);
+        h.settle();
+        let enabled = active_menu_entries().iter().find_map(|entry| match entry {
+            VscMenuEntry::Item { label, disabled, .. } if label == "Copy Breadcrumbs Path" => Some(!disabled),
+            _ => None,
+        });
+        h.key(cpui::Key::Escape);
+        h.settle();
+        enabled
+    };
+    let tab = tab_label(&h, "outline.ts");
+    assert_eq!(copy_enabled(&mut h, tab), Some(true));
+    h.app.goto_line_in_active_tab(2, Some(1));
+    h.settle();
+    assert!(h.find(Role::Label, "…").is_some());
+    assert_eq!(copy_enabled(&mut h, tab), Some(true));
+    h.app.execute_command(CommandId::SPLIT_EDITOR);
+    h.app.open_memory_buffer("plain.txt".into(), "no outline", false);
+    h.settle();
+    let plain = tab_label(&h, "plain.txt");
+    assert_eq!(copy_enabled(&mut h, plain), None);
+    assert!(!h.app.menu_when_env().breadcrumbs_has_symbols);
+    let left = tab_label(&h, "Cargo.toml");
+    assert_eq!(copy_enabled(&mut h, left), Some(true));
+}
+
+#[test]
+fn copy_breadcrumbs_copies_only_the_active_outline_and_preserves_the_gap() {
+    let mut h = desktop();
+    h.app.open_memory_buffer("outline.ts".into(), "class Foo {\n  run() {}\n}\n\nfunction bar() {}", false);
+    h.app.goto_line_in_active_tab(2, Some(1));
+    h.settle();
+    let copy = |h: &mut Harness<WorkbenchApp>| {
+        h.secondary_click_at(tab_label(h, "Cargo.toml"));
+        h.settle();
+        h.click(Role::Label, "Copy Breadcrumbs Path");
+        h.settle();
+        assert_eq!(h.app.editor_groups.active_group().unwrap().active_tab_ref().unwrap().title, "outline.ts");
+    };
+    copy(&mut h);
+    assert_eq!(h.app.last_copied_rel_path.as_deref(), Some("Foo.run"));
+    h.app.apply_settings_jsonc(Some(r#"{"[typescript]":{"breadcrumbs.symbolPathSeparator":"::"}}"#), None).unwrap();
+    h.settle();
+    copy(&mut h);
+    assert_eq!(h.app.last_copied_rel_path.as_deref(), Some("Foo::run"));
+    h.app.goto_line_in_active_tab(4, Some(1));
+    h.settle();
+    copy(&mut h);
+    assert_eq!(h.app.last_copied_rel_path.as_deref(), Some("Foo::run"));
+}
+
+#[test]
 fn keep_open_and_pin_follow_the_clicked_tab_and_unpin_keeps_dirty_text() {
     use rscode_theme::IconThemeProvider;
     use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};

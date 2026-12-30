@@ -383,18 +383,14 @@ fn chrome_ink(
     {
         let symbols = &entry.syntax.symbols;
         let line = tab.cursor_line.saturating_sub(1);
-        let end = symbols.partition_point(|s| *s.line_range.start() <= line);
-        if let Some(symbol) = symbols[end.saturating_sub(256)..end]
-            .iter()
-            .filter(|s| s.line_range.contains(&line))
-            .min_by_key(|s| s.line_range.end().saturating_sub(*s.line_range.start()))
-            .or_else(|| symbols.first())
-        {
+        if let Some(symbol) = crate::model::enclosing_symbol(symbols, line) {
             label(
                 x,
                 rect.y - crumbs * 0.5,
                 16.0 + 16.0 + 6.0 + super::text_width(ui, &symbol.name),
             );
+        } else if !symbols.is_empty() {
+            label(x, rect.y - crumbs * 0.5, 16.0 + super::text_width(ui, "…"));
         }
     }
     let mut x = rect.x;

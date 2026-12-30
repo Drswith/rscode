@@ -175,19 +175,19 @@ pub enum MenubarItem {
 /// Localized labels for macOS native Application & Window menus.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppMenuLabels {
-    /// `About rscode`
+    /// `About RSCode`
     pub about: String,
     /// `Preferences`
     pub preferences: String,
     /// `Services`
     pub services: String,
-    /// `Hide rscode`
+    /// `Hide RSCode`
     pub hide: String,
     /// `Hide Others`
     pub hide_others: String,
     /// `Show All`
     pub show_all: String,
-    /// `Quit rscode`
+    /// `Quit RSCode`
     pub quit: String,
     /// `Window`
     pub window: String,
@@ -204,13 +204,13 @@ impl AppMenuLabels {
     #[must_use]
     pub fn from_catalog(catalog: &NlsCatalog) -> Self {
         Self {
-            about: catalog.format_args(nk::MAC_ABOUT, &["rscode"]),
+            about: catalog.format_args(nk::MAC_ABOUT, &[MenubarModel::APP_NAME]),
             preferences: catalog.lookup_plain(nk::MI_PREFERENCES).to_owned(),
             services: catalog.lookup_plain(nk::MAC_SERVICES).to_owned(),
-            hide: catalog.format_args(nk::MAC_HIDE, &["rscode"]),
+            hide: catalog.format_args(nk::MAC_HIDE, &[MenubarModel::APP_NAME]),
             hide_others: catalog.lookup_plain(nk::MAC_HIDE_OTHERS).to_owned(),
             show_all: catalog.lookup_plain(nk::MAC_SHOW_ALL).to_owned(),
-            quit: catalog.format_args(nk::MAC_QUIT, &["rscode"]),
+            quit: catalog.format_args(nk::MAC_QUIT, &[MenubarModel::APP_NAME]),
             window: catalog.lookup_plain(nk::MAC_WINDOW).to_owned(),
             minimize: catalog.lookup_plain(nk::MAC_MINIMIZE).to_owned(),
             zoom: catalog.lookup_plain(nk::MAC_ZOOM).to_owned(),
@@ -284,6 +284,9 @@ pub struct MenubarModel {
 }
 
 impl MenubarModel {
+    /// Matches the application bundle's display name, independent of the CLI executable.
+    pub const APP_NAME: &'static str = "RSCode";
+
     /// Builds the full 8-menu model from a live [`MenubarSnapshotContext`].
     #[must_use]
     pub fn build(ctx: &MenubarSnapshotContext<'_>) -> Self {

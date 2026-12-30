@@ -187,7 +187,11 @@ fn native_menus_show_keybindings_as_key_equivalents_or_in_the_label() {
         missing.is_empty() && app == ["About RSCode", "Hide RSCode", "Quit RSCode"],
         "[RK-1603] Expected About, Hide and Quit for RSCode in the Mac menu model, got {app:?}, missing (Cmd key, Shift) = {missing:?}"
     );
-    assert_eq!(item_name(&model.menus[3].items[0]), "Command Palette…");
+    let palette = item_name(&model.menus[3].items[0]);
+    assert!(
+        palette == "Command Palette…",
+        "[RK-1603] Expected native Command Palette… with an ellipsis, got {palette:?}"
+    );
 }
 
 #[test]

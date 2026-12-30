@@ -245,6 +245,10 @@ fn open_editors_file_context_menu_lists_the_reference_actions() {
     let b = body(&h);
     h.secondary_click_at(center(label(&h, b, "a.txt")));
     h.settle();
+    assert!(active_menu_entries().iter().any(|entry| matches!(
+        entry,
+        VscMenuEntry::Item { label, shortcut: Some(keys), .. } if label == "Save" && keys == "⌘S"
+    )));
     let menu: Vec<_> = active_menu_entries()
         .into_iter()
         .map(|entry| match entry {

@@ -57,6 +57,22 @@ fn find_item<'a>(items: &'a [MenubarItem], label: &str) -> Option<&'a MenubarIte
 }
 
 #[test]
+fn mac_application_menu_uses_the_bundle_name_and_primary_palette_shortcut() {
+    let app = WorkbenchApp::with_platform(Vec::new(), rscode_workspace::Platform::MacOs);
+    let model = app.build_menubar_model();
+    let labels = &model.app_menu_labels;
+    assert_eq!(labels.about, "About RSCode");
+    assert_eq!(labels.hide, "Hide RSCode");
+    assert_eq!(labels.quit, "Quit RSCode");
+    // quickAccess.contribution.ts uses three literal dots for the View menu command.
+    assert!(matches!(
+        &model.menus[3].items[0],
+        MenubarItem::Action { label, key_equivalent: Some(key), .. }
+            if label == "Command Palette..." && key.cmd && key.shift && !key.alt && !key.ctrl && key.key == "p"
+    ));
+}
+
+#[test]
 fn menubar_model_matches_vanilla_8_menus_and_submenus() {
     let app = WorkbenchApp::new(Vec::new());
     let model = app.build_menubar_model();
