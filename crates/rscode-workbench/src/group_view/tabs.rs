@@ -12,7 +12,7 @@
 mod icon;
 mod scroll;
 
-use cpui::{Color, CursorIcon, Rect, Side, Style, Ui};
+use cpui::{Color, CursorIcon, Rect, Side, Sizing, Style, Ui};
 use rscode_workspace::{CommandId, GitFileStatus};
 
 use super::tab_actions::render_group_actions;
@@ -498,23 +498,25 @@ fn render_tab_inner(
     } else if shrink { label.w_fill() } else { label };
     ui.container(label).children(|ui| {
         icon::render(ui, ctx, tab, text_color, 20.0 - icon_gap);
-        let slot = if shrink {
-            Style::row().w_fill()
+        let (slot, width) = if shrink {
+            (Sizing::FILL, Sizing::Fit)
         } else if ctx.shell_metrics.is_modern() {
-            Style::row().w(crate::vsc_ui::floating_menu::text_width(ui, &tab.title).ceil())
+            // editortabscontrol.css:14. Keep the tab advance, but fit one line of actual glyphs.
+            let advance = crate::vsc_ui::floating_menu::text_width(ui, &tab.title).ceil();
+            let font = if tab.is_preview { cpui::Font::ui(13.).italic() } else { cpui::Font::ui(13.) };
+            let natural = ui.font_system().measure(font, &tab.title).ceil();
+            (Sizing::Fixed(advance), Sizing::Fixed(natural.min(advance + icon_gap)))
         } else {
-            Style::row()
+            (Sizing::Fit, Sizing::Fit)
         };
-        ui.container(slot).children(|ui| {
-            let title = ui.text(&tab.title).text_size(13).text_color(text_color);
-            let title = if shrink || !ctx.shell_metrics.is_modern() { title.truncate() } else { title };
+        ui.container(Style::row().w(slot)).children(|ui| {
+            let title = ui.text(&tab.title).w(width).text_size(13).text_color(text_color).truncate();
             if tab.is_preview { title.italic(); } else { title.not_italic(); }
         });
         // Live Electron `08_05`: git status badge (`M`/`U`/`A`) sits immediately to the right
         // of the filename (Modern) or left of the reserved close slot (Classic).
         // tabs.css:530 reserves the decoration independently of the close action.
-        if ctx.shell_metrics.is_modern() && let Some((badge, badge_color)) = git_dec
-        {
+        if ctx.shell_metrics.is_modern() && let Some((badge, badge_color)) = git_dec {
             ui.text(badge).text_size(11).font_medium().text_color(badge_color);
         }
     });
