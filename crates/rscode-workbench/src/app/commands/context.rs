@@ -119,7 +119,8 @@ impl WorkbenchApp {
                 self.ext_ui.has_supervisor() && self.extensions.menu_command_owners.contains_key(id.0)
             }
             None if !matches!(id, super::COMPARE_ACTIVE_FILE | CommandId("workbench.action.toggleMaximizedPanel")) => false,
-            _ => self.menu_when_env().command_enabled(id),
+            _ => self.editor_groups.lock_command_enabled(id)
+                .unwrap_or_else(|| self.menu_when_env().command_enabled(id)),
         }
     }
 }

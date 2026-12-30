@@ -125,6 +125,9 @@ pub enum SessionGroupNode {
         tabs: Vec<SessionTab>,
         /// Active tab index inside `tabs`.
         active_tab: usize,
+        /// Older sessions have no lock field and open with unlocked groups.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        locked: bool,
     },
     /// Split node dividing space between `first` and `second`.
     Split {
@@ -175,6 +178,7 @@ fn default_editor_groups() -> SessionGroupNode {
     SessionGroupNode::Leaf {
         tabs: Vec::new(),
         active_tab: 0,
+        locked: false,
     }
 }
 
@@ -446,6 +450,7 @@ pub(crate) fn snapshot_group_node(
             SessionGroupNode::Leaf {
                 tabs,
                 active_tab: group.active_tab,
+                locked: group.is_locked,
             }
         }
         EditorGroupNode::Split {

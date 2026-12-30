@@ -1,7 +1,10 @@
 //! Recursive editor group split tree, preview/pinned tabs, and seeded Explorer entries.
 
+mod locking;
 mod modal;
 mod tabs;
+
+pub(crate) use locking::{LOCK_GROUP, TOGGLE_LOCK_GROUP, UNLOCK_GROUP};
 
 use std::path::PathBuf;
 
@@ -167,6 +170,8 @@ impl EditorTab {
 pub struct EditorGroup {
     /// Stable group identifier.
     pub id: u64,
+    /// Keep unrelated implicit opens out of this group.
+    pub is_locked: bool,
     /// Open tabs in display order.
     pub tabs: Vec<EditorTab>,
     /// Index of the active tab within `tabs`.
@@ -174,6 +179,10 @@ pub struct EditorGroup {
 }
 
 impl EditorGroup {
+    fn empty(id: u64) -> Self {
+        Self { id, is_locked: false, tabs: Vec::new(), active_tab: 0 }
+    }
+
     /// Returns the active tab if the group is non-empty.
     #[must_use]
     pub fn active_tab_ref(&self) -> Option<&EditorTab> {
@@ -190,11 +199,8 @@ impl EditorGroup {
     /// Single-click (`preview == true`) replaces the existing preview tab if present.
     /// Double-click (`preview == false`) pins the tab upright.
     pub fn open_or_focus(&mut self, mut tab: EditorTab, preview: bool) {
-        if let Some(existing) = self
-            .tabs
-            .iter()
-            .position(|t| t.rel_path == tab.rel_path && std::mem::discriminant(&t.kind) == std::mem::discriminant(&tab.kind))
-        {
+        let preview = preview && !tab.is_dirty;
+        if let Some(existing) = self.index_of(&tab) {
             self.active_tab = existing;
             if let TabKind::Diff { diff_id } = tab.kind {
                 self.tabs[existing].kind = TabKind::Diff { diff_id };
@@ -209,7 +215,7 @@ impl EditorGroup {
             return;
         }
         tab.is_preview = preview && !tab.is_sticky;
-        if tab.is_preview && let Some(prev_idx) = self.tabs.iter().position(|t| t.is_preview) {
+        if tab.is_preview && let Some(prev_idx) = self.tabs.iter().position(|t| t.is_preview && !t.is_dirty) {
             self.tabs[prev_idx] = tab;
             self.active_tab = prev_idx;
             return;
@@ -329,17 +335,12 @@ impl EditorGroupNode {
             Self::Leaf(group) if group.id == target_id => {
                 let placeholder = std::mem::replace(
                     self,
-                    Self::Leaf(EditorGroup {
-                        id: 0,
-                        tabs: Vec::new(),
-                        active_tab: 0,
-                    }),
+                    Self::Leaf(EditorGroup::empty(0)),
                 );
                 let second_tabs = cloned_tab.into_iter().collect();
                 let second = Self::Leaf(EditorGroup {
-                    id: new_group_id,
                     tabs: second_tabs,
-                    active_tab: 0,
+                    ..EditorGroup::empty(new_group_id)
                 });
                 *self = Self::Split {
                     axis,
@@ -366,11 +367,7 @@ impl EditorGroupNode {
                 if matches!(first.as_ref(), Self::Leaf(g) if g.id == target_id) {
                     let survivor = std::mem::replace(
                         second.as_mut(),
-                        Self::Leaf(EditorGroup {
-                            id: 0,
-                            tabs: Vec::new(),
-                            active_tab: 0,
-                        }),
+                        Self::Leaf(EditorGroup::empty(0)),
                     );
                     *self = survivor;
                     return true;
@@ -378,11 +375,7 @@ impl EditorGroupNode {
                 if matches!(second.as_ref(), Self::Leaf(g) if g.id == target_id) {
                     let survivor = std::mem::replace(
                         first.as_mut(),
-                        Self::Leaf(EditorGroup {
-                            id: 0,
-                            tabs: Vec::new(),
-                            active_tab: 0,
-                        }),
+                        Self::Leaf(EditorGroup::empty(0)),
                     );
                     *self = survivor;
                     return true;
@@ -400,6 +393,7 @@ pub struct EditorGroups {
     pub root: EditorGroupNode,
     /// Focused leaf in the main grid, preserved while a preference file is open.
     pub active_group_id: u64,
+    pub(crate) group_mru: Vec<u64>,
     pub(crate) modal: Option<EditorGroup>,
     pub(crate) next_group_id: u64,
     pub(crate) next_tab_id: u64,
@@ -412,11 +406,11 @@ impl EditorGroups {
         let next_tab_id = initial_tabs.iter().map(|t| t.id).max().unwrap_or(0) + 1;
         Self {
             root: EditorGroupNode::Leaf(EditorGroup {
-                id: 1,
                 tabs: initial_tabs,
-                active_tab: 0,
+                ..EditorGroup::empty(1)
             }),
             active_group_id: 1,
+            group_mru: vec![1],
             modal: None,
             next_group_id: 2,
             next_tab_id,
@@ -442,7 +436,7 @@ impl EditorGroups {
             return true;
         }
         if self.root.find_group(id).is_some() {
-            self.active_group_id = id;
+            self.activate(id);
             true
         } else {
             false
@@ -466,7 +460,7 @@ impl EditorGroups {
             .root
             .split_group(target_id, axis, new_group_id, cloned_tab)
         {
-            self.active_group_id = new_group_id;
+            self.activate(new_group_id);
         }
         new_group_id
     }
@@ -492,7 +486,7 @@ impl EditorGroups {
         if was_empty && is_split {
             self.root.remove_leaf(group_id);
             if self.root.find_group(self.active_group_id).is_none() {
-                self.active_group_id = self.root.first_leaf_id();
+                self.activate(self.root.first_leaf_id());
             }
         } else {
             self.prune_empty_groups(close_empty_groups);
@@ -542,7 +536,7 @@ impl EditorGroups {
             pruned = true;
         }
         if self.root.find_group(self.active_group_id).is_none() {
-            self.active_group_id = self.root.first_leaf_id();
+            self.activate(self.root.first_leaf_id());
         }
         pruned
     }
@@ -562,7 +556,7 @@ impl EditorGroups {
             self.root.remove_leaf(target_id);
         }
         if self.root.find_group(self.active_group_id).is_none() {
-            self.active_group_id = self.root.first_leaf_id();
+            self.activate(self.root.first_leaf_id());
         }
         removed
     }
@@ -617,7 +611,8 @@ impl EditorGroups {
             .and_then(EditorGroup::active_tab_ref)
             .map(|t| t.id);
         let surviving_id = ids.first().copied().unwrap_or(1);
-        let mut merged = EditorGroup { id: surviving_id, tabs: Vec::new(), active_tab: 0 };
+        let mut merged = EditorGroup::empty(surviving_id);
+        merged.is_locked = self.root.find_group(surviving_id).is_some_and(|g| g.is_locked);
         let mut focused = None;
         for id in ids {
             let Some(group) = self.root.find_group_mut(id) else {
@@ -635,7 +630,7 @@ impl EditorGroups {
             .and_then(|aid| merged.tabs.iter().position(|t| t.id == aid))
             .unwrap_or_else(|| merged.tabs.len().saturating_sub(1));
         self.root = EditorGroupNode::Leaf(merged);
-        self.active_group_id = surviving_id;
+        self.activate(surviving_id);
     }
 
     /// Moves the active tab into the adjacent left (`dir < 0`) or right (`dir > 0`) group.
@@ -678,7 +673,7 @@ impl EditorGroups {
                     new_group_id,
                     Some(moving),
                 ) {
-                    self.active_group_id = new_group_id;
+                    self.activate(new_group_id);
                     return true;
                 }
             }
@@ -695,7 +690,7 @@ impl EditorGroups {
         if let Some(dest) = self.root.find_group_mut(target_id) {
             dest.merge_tab(moving);
         }
-        self.active_group_id = target_id;
+        self.activate(target_id);
         self.prune_empty_groups(close_empty_groups);
         true
     }
@@ -1143,6 +1138,7 @@ mod tests {
     fn preview_tab_replaces_existing_preview_and_pins_on_edit() {
         let mut group = EditorGroup {
             id: 1,
+            is_locked: false,
             tabs: vec![tab(1, "lib.rs")],
             active_tab: 0,
         };

@@ -328,6 +328,7 @@ fn m3_session_restore_and_single_instance_cli_file_line_col() {
     app1.execute_command(CommandId::SPLIT_EDITOR);
     app1.open_file(Path::new("beta.rs"), false);
     app1.goto_line_in_active_tab(6, Some(3));
+    app1.execute_command(CommandId("workbench.action.lockEditorGroup"));
     app1.save_session_now().unwrap();
     assert!(session_path.exists());
 
@@ -338,6 +339,11 @@ fn m3_session_restore_and_single_instance_cli_file_line_col() {
     assert!((app2.panel_height - 290.0).abs() < 0.5);
     assert!((app2.side_bar_width - 310.0).abs() < 0.5);
     assert_eq!(app2.editor_groups.leaf_count(), 2);
+    let locks: Vec<_> = app2.editor_groups.leaf_ids().into_iter()
+        .map(|id| app2.editor_groups.root.find_group(id).unwrap().is_locked).collect();
+    assert_eq!(locks, [false, true]);
+    // The unlocked leaf uses the pre-lock serialized representation.
+    assert_eq!(fs::read_to_string(&session_path).unwrap().matches("\"locked\"").count(), 1);
     let active_tab = app2
         .editor_groups
         .active_group()

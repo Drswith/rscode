@@ -285,7 +285,8 @@ pub(super) fn render_row(
         }
         menu.separator();
         row_item(menu, "Remove Keybinding", RowKey::Remove);
-        let can_reset = row.source == rscode_workspace::KeybindingSource::User;
+        let can_reset = row.source == rscode_workspace::KeybindingSource::User
+            || keymap.has_removed_default(row.command);
         let reset_id = menu.item("Reset Keybinding").disabled(!can_reset).id();
         if can_reset {
             routes.push((reset_id, KeybindingsEditorAction::ResetBinding { command: row.command }));
@@ -299,6 +300,7 @@ pub(super) fn render_row(
         }
     });
     if let Some(target_id) = chosen {
+        select = true;
         if let Some((_, key)) = shortcuts.into_iter().find(|(id, _)| *id == target_id) {
             action = key.run(row, ui);
         } else if chosen == copy_title {

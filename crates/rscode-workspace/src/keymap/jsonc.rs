@@ -5,11 +5,14 @@
 use std::fs;
 use std::path::PathBuf;
 
-use jsonc_parser::cst::{CstInputValue, CstNode, CstObject, CstRootNode};
+use jsonc_parser::cst::{CstArray, CstInputValue, CstNode, CstObject, CstRootNode};
 use jsonc_parser::{ParseOptions, parse_to_value};
 use serde::Deserialize;
 
-use super::types::KeymapError;
+use super::types::{KeyChord, KeybindingSource, KeymapError, Platform};
+
+#[cfg(test)]
+mod tests;
 
 /// Strict JSONC parse options matching VS Code `keybindings.json`.
 fn jsonc_parse_options() -> ParseOptions {
@@ -42,6 +45,21 @@ pub struct KeybindingOverride {
 /// Targeted lossless CST mutation applied to the top-level array in `keybindings.json`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeybindingMutation {
+    /// Edits one resolved row, preserving other conditions and provenance layers.
+    EditRow {
+        /// Positive command identifier.
+        command: String,
+        /// Original resolved chord, including both strokes for a two-key binding.
+        chord: KeyChord,
+        /// Layer that owns the selected row.
+        source: KeybindingSource,
+        /// Original condition, empty for an unconditional binding.
+        original_when: String,
+        /// New chord and condition (empty clears it), or `None` to remove the row.
+        replacement: Option<(KeyChord, String)>,
+        /// Keyboard convention used to resolve aliases in the existing file.
+        platform: Platform,
+    },
     /// Appends a new binding entry at the end of the array.
     Add {
         /// Key chord string.
@@ -173,6 +191,22 @@ pub fn mutate_keybindings_jsonc(
     };
 
     match mutation {
+        KeybindingMutation::EditRow {
+            command,
+            chord,
+            source,
+            original_when,
+            replacement,
+            platform,
+        } => edit_row(
+            &array,
+            command,
+            *chord,
+            *source,
+            original_when.trim(),
+            replacement.as_ref(),
+            *platform,
+        )?,
         KeybindingMutation::Add { key, command, when } => {
             array.append(build_entry_input(key, command, when.as_deref()));
         }
@@ -288,6 +322,107 @@ pub fn mutate_keybindings_jsonc(
     }
 
     Ok(root.to_string())
+}
+
+// Mirrors keybindingEditing.ts's updateKeybinding + removeDefaultKeybinding in a
+// single CST. The editor does not carry args or systemWide, so it cannot safely
+// distinguish rows with those fields even when only one candidate remains.
+fn edit_row(
+    array: &CstArray,
+    command: &str,
+    chord: KeyChord,
+    source: KeybindingSource,
+    original_when: &str,
+    replacement: Option<&(KeyChord, String)>,
+    platform: Platform,
+) -> Result<(), KeymapError> {
+    if command.is_empty() || command.starts_with('-') {
+        return Err(KeymapError::UnknownCommand(command.to_owned()));
+    }
+    let rows = array.elements();
+    let ambiguous = || {
+        KeymapError::InvalidJson(format!(
+            "Cannot uniquely identify {command} on {}. Edit keybindings.json directly.",
+            chord.to_jsonc_spec()
+        ))
+    };
+    if source == KeybindingSource::User {
+        let mut candidates = matching_rows(&rows, platform, command, chord, original_when);
+        let obj = candidates.next().ok_or_else(|| {
+            KeymapError::InvalidJson(format!("Binding for {command} no longer exists."))
+        })?;
+        if candidates.next().is_some() || !simple_row(&obj) {
+            return Err(ambiguous());
+        }
+        let Some((key, when)) = replacement else {
+            obj.remove();
+            return Ok(());
+        };
+        let when = when.trim();
+        if (*key != chord || when != original_when)
+            && matching_rows(&rows, platform, command, *key, when)
+                .next()
+                .is_some()
+        {
+            return Err(ambiguous());
+        }
+        if *key != chord {
+            set_string_prop(&obj, "key", &key.to_jsonc_spec());
+        }
+        if when.is_empty() {
+            if let Some(prop) = obj.get("when") {
+                prop.remove();
+            }
+        } else if when != original_when {
+            set_string_prop(&obj, "when", when);
+        }
+    } else {
+        if let Some((key, when)) = replacement
+            && !matching_rows(&rows, platform, command, *key, when.trim())
+                .any(|obj| simple_row(&obj))
+        {
+            array.append(build_entry_input(&key.to_jsonc_spec(), command, Some(when)));
+        }
+        let negative = format!("-{command}");
+        if !matching_rows(&rows, platform, &negative, chord, original_when)
+            .any(|obj| simple_row(&obj))
+        {
+            array.append(build_entry_input(
+                &chord.to_jsonc_spec(),
+                &negative,
+                Some(original_when),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn matching_rows<'a>(
+    rows: &'a [CstNode],
+    platform: Platform,
+    command: &'a str,
+    chord: KeyChord,
+    when: &'a str,
+) -> impl Iterator<Item = CstObject> + 'a {
+    rows.iter()
+        .filter_map(CstNode::as_object)
+        .filter(move |obj| {
+            obj_string(obj, "command").as_deref() == Some(command)
+                && obj_string(obj, "key")
+                    .is_some_and(|k| KeyChord::parse_for_platform(&k, platform) == Ok(chord))
+                && obj_string(obj, "when").unwrap_or_default().trim() == when
+        })
+}
+
+fn simple_row(obj: &CstObject) -> bool {
+    let mut fields = std::collections::HashSet::new();
+    obj.properties()
+        .iter()
+        .all(|prop| match prop.decoded_name() {
+            Some(name) => !matches!(name.as_str(), "args" | "systemWide") && fields.insert(name),
+            None => false,
+        })
+        && (obj.get("when").is_none() || obj_string(obj, "when").is_some())
 }
 
 fn build_entry_input(key: &str, command: &str, when: Option<&str>) -> CstInputValue {

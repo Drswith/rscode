@@ -377,7 +377,6 @@ fn committed_binding() -> (Fixture, Desktop) {
     (ws, h)
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn recorded_chord_appears_in_shortcuts_table() {
     let (_ws, h) = committed_binding();
     let row = h
@@ -388,7 +387,7 @@ fn recorded_chord_appears_in_shortcuts_table() {
         .find(|r| r.command == CLEAR && r.source == rscode_workspace::KeybindingSource::User);
     assert!(
         row.is_some_and(|r| r.chord == expected("cmd+k cmd+j")),
-        "[RK-1043] saved binding missing from the shortcut table"
+        "saved binding missing from the shortcut table"
     );
 }
 fn copy_save(key: &str, when: Option<&str>) -> Option<String> {

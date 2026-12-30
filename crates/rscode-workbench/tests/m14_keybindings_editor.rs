@@ -499,3 +499,133 @@ fn edit_button_paints_active_ink_before_opening_the_recorder() {
     h.settle();
     assert!(h.app.keybindings_editor.recording.is_some());
 }
+
+#[test]
+fn editing_a_shared_chord_updates_only_the_original_condition() {
+    use cpui_test::{Role, Setup};
+    use rscode_workspace::parse_keybindings_jsonc;
+    use std::time::{Duration, Instant};
+
+    let dir = temp_dir("conditional-key");
+    let path = dir.join("keybindings.json");
+    fs::write(
+        &path,
+        r#"[
+        // Same command and chord, two different contexts.
+        {"key":"cmd+alt+j","command":"workbench.action.files.save","when":"editorFocus"},
+        {"key":"alt+cmd+j","command":"workbench.action.files.save","when":"terminalFocus"}
+    ]"#,
+    )
+    .unwrap();
+    let mut app = WorkbenchApp::with_platform_and_settings(
+        vec![],
+        Platform::MacOs,
+        Some(dir.join("settings.json")),
+    );
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.frame();
+    h.app.open_keybindings_editor();
+    h.settle();
+    h.type_text("@source:user");
+    h.settle();
+    let cmd = |key: &str| Shortcut::parse(key).unwrap();
+    let select = |h: &mut Harness<WorkbenchApp>, condition: &str| {
+        let row = h.find(Role::Label, condition).expect("visible condition");
+        h.click_at(row.center());
+        h.settle();
+    };
+    let wait_for = |h: &mut Harness<WorkbenchApp>, condition: &str, count: usize| {
+        let end = Instant::now() + Duration::from_secs(5);
+        while h.app.keybindings_editor.rows.len() != count
+            || !h
+                .app
+                .keybindings_editor
+                .rows
+                .iter()
+                .any(|r| r.raw_when == condition)
+        {
+            assert!(
+                Instant::now() < end,
+                "binding not reloaded: {:?}",
+                h.app.keybindings_editor.status_banner
+            );
+            h.frame();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        h.settle();
+    };
+    select(&mut h, "editorFocus");
+    h.shortcut(cmd("cmd-k"));
+    h.shortcut(cmd("cmd-e"));
+    h.settle();
+    assert_eq!(
+        h.app
+            .keybindings_editor
+            .editing_when
+            .as_ref()
+            .unwrap()
+            .draft,
+        "editorFocus"
+    );
+    h.shortcut(cmd("cmd-a"));
+    h.type_text("editorTextFocus");
+    h.key(Key::Enter);
+    h.settle();
+    assert!(h.app.keybindings_editor.recording.is_none());
+    assert!(h.app.keybindings_editor.editing_when.is_none());
+    wait_for(&mut h, "editorTextFocus", 2);
+    let entries = parse_keybindings_jsonc(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(entries[0].when.as_deref(), Some("editorTextFocus"));
+    assert_eq!(entries[0].key, "cmd+alt+j");
+    assert_eq!(entries[1].when.as_deref(), Some("terminalFocus"));
+    h.advance(Duration::from_millis(600));
+    select(&mut h, "editorTextFocus");
+    h.shortcut(cmd("cmd-backspace"));
+    wait_for(&mut h, "terminalFocus", 1);
+    let updated = fs::read_to_string(&path).unwrap();
+    assert!(updated.contains("// Same command and chord"));
+    assert_eq!(parse_keybindings_jsonc(&updated).unwrap(), entries[1..]);
+    drop(h);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn stale_or_ambiguous_user_binding_does_not_rewrite_the_file() {
+    let dir = temp_dir("stale-binding");
+    let path = dir.join("keybindings.json");
+    let src =
+        r#"[{"key":"cmd+alt+j","command":"workbench.action.files.save","when":"editorFocus"}]"#;
+    fs::write(&path, src).unwrap();
+    let mut app = WorkbenchApp::with_platform_and_settings(
+        vec![],
+        Platform::MacOs,
+        Some(dir.join("settings.json")),
+    );
+    let remove = KeybindingsEditorAction::RemoveBinding {
+        command: CommandId::SAVE,
+        chord: KeyChord::parse_for_platform("cmd+alt+j", Platform::MacOs).unwrap(),
+        source: KeybindingSource::User,
+    };
+    fs::remove_file(&path).unwrap();
+    app.apply_keybindings_editor_action(remove.clone());
+    assert!(!path.exists());
+    for bytes in [
+        vec![0xff, 0xfe],
+        src.replace("editorFocus", "terminalFocus").into_bytes(),
+        src.replace('}', r#","args":{"file":1}}"#).into_bytes(),
+        src.replace('}', r#","systemWide":true}"#).into_bytes(),
+    ] {
+        fs::write(&path, &bytes).unwrap();
+        app.keybindings_editor.status_banner = None;
+        app.apply_keybindings_editor_action(remove.clone());
+        assert!(matches!(
+            app.keybindings_editor.status_banner,
+            Some((true, _))
+        ));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+    drop(app);
+    fs::remove_dir_all(dir).unwrap();
+}

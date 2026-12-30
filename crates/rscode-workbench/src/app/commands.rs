@@ -5,6 +5,7 @@ mod layout;
 pub(super) use layout::register as register_layout;
 
 use crate::group_modal::CloseTarget;
+use crate::editor_groups::{LOCK_GROUP, TOGGLE_LOCK_GROUP, UNLOCK_GROUP};
 use crate::{
     ActivityView, CommandId, EditCommand, EditorGroup, ExplorerInlineEdit, FindWidgetAction,
     InlineEditKind, PanelTab, PathBuf, QuickInputMode, SplitAxis, ViewContainerId, ViewSlot,
@@ -181,20 +182,17 @@ impl WorkbenchApp {
             CommandId::GIT_REFRESH => {
                 self.refresh_git_scm();
             }
-            CommandId::SPLIT_EDITOR => {
-                self.editor_groups.split_active(SplitAxis::Horizontal);
-                if let Some(tab) = self
-                    .editor_groups
-                    .active_group()
-                    .and_then(EditorGroup::active_tab_ref)
-                {
-                    self.tab_views.entry(tab.id).or_default();
-                }
-                self.focus_editor_pending = true;
-                self.sync_active_metadata();
+            LOCK_GROUP | TOGGLE_LOCK_GROUP | UNLOCK_GROUP => {
+                self.editor_groups.apply_lock_command(self.editor_groups.active_group_id, id);
             }
-            CommandId::SPLIT_EDITOR_DOWN => {
-                self.editor_groups.split_active(SplitAxis::Vertical);
+            CommandId::SPLIT_EDITOR | CommandId::SPLIT_EDITOR_DOWN => {
+                let axis = if id == CommandId::SPLIT_EDITOR_DOWN {
+                    SplitAxis::Vertical
+                } else {
+                    SplitAxis::Horizontal
+                };
+                let group_id = self.editor_groups.split_active(axis);
+                self.auto_lock_first_editor(group_id);
                 if let Some(tab) = self
                     .editor_groups
                     .active_group()

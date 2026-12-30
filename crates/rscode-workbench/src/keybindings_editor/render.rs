@@ -64,12 +64,13 @@ pub fn render_keybindings_editor(
     let when_ctx = rscode_workspace::WhenContext::empty();
     let prev_hovered_row = KB_HOVERED_ROW.with(Cell::get);
     let mut next_hovered_row: Option<usize> = None;
+    let editing_binding = state.recording.is_some() || state.editing_when.is_some();
 
     // Handle active centered `Define Keybinding` modal input first so shortcuts are captured
     // before table navigation or inline search recording.
     if let Some(mut rec) = state.recording.take() {
         match rec.poll_ui_input(ui, keymap, registry, keymap.platform()) {
-            RecordKeyOutcome::Canceled => {}
+            RecordKeyOutcome::Canceled => state.edit_target = None,
             RecordKeyOutcome::Commit {
                 command,
                 previous_chord,
@@ -103,6 +104,7 @@ pub fn render_keybindings_editor(
     // Handle inline `Change When Expression` input cancel on Escape.
     if state.editing_when.is_some() && ui.key_pressed(Key::Escape) {
         state.editing_when = None;
+        state.edit_target = None;
     }
 
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
@@ -377,6 +379,7 @@ pub fn render_keybindings_editor(
                         };
                     } else if cancel_when {
                         state.editing_when = None;
+                        state.edit_target = None;
                     }
                 }
             });
@@ -388,7 +391,8 @@ pub fn render_keybindings_editor(
             render_header_row(ui, bg, fg, nls, col_widths);
 
             // Keyboard row navigation + Enter to open centered recorder when unfocused.
-            let row_keys_active = state.row_keys_active();
+            // Enter that finishes a nested input must not immediately reopen the recorder.
+            let row_keys_active = !editing_binding && state.row_keys_active();
             let pending = state.pending_row_key.take();
             if row_keys_active {
                 if let Some(key) = pending && let Some(row) = state.rows.get(state.selected_row) {
@@ -506,10 +510,12 @@ pub fn render_keybindings_editor(
         state.last_record_modal_rect = Some(modal_rect);
         if let Some(q) = filter_query {
             state.recording = None;
+            state.edit_target = None;
             state.query = q;
             state.mark_dirty();
         } else if dismiss {
             state.recording = None;
+            state.edit_target = None;
         }
     } else {
         state.last_record_modal_rect = None;

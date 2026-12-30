@@ -1,5 +1,6 @@
 //! VS Code panelActions.ts and layoutActions.ts expose the same actions in F1 and menus.
 use crate::menus::ChromeContextAction::{self, MoveSideBar, SetPanelAlignment, SetPanelLocation};
+use crate::editor_groups::{LOCK_GROUP, TOGGLE_LOCK_GROUP, UNLOCK_GROUP};
 use crate::{
     PanelAlignment as Align, PanelLocation as Dock, ViewContainerId, ViewSlot, WorkbenchApp,
 };
@@ -63,6 +64,9 @@ pub(in crate::app) fn register(commands: &mut CommandRegistry) {
         .iter()
         .map(|&(id, title, _)| (CommandId(id), title))
         .chain([
+            (LOCK_GROUP, "Lock Editor Group"),
+            (UNLOCK_GROUP, "Unlock Editor Group"),
+            (TOGGLE_LOCK_GROUP, "Toggle Editor Group Lock"),
             (MOVE_VIEW, "Move View"),
             (MOVE_PANEL, "Move Panel Views To Secondary Side Bar"),
             (MOVE_SECONDARY, "Move Secondary Side Bar Views To Panel"),

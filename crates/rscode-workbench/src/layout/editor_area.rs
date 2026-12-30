@@ -533,8 +533,12 @@ impl WorkbenchApp {
         }
         if let Some((group_id, cmd)) = events.more_menu_command {
             self.group_more_menu_open = None;
-            self.editor_groups.focus_group(group_id);
-            self.execute_command(cmd);
+            if cmd == crate::editor_groups::TOGGLE_LOCK_GROUP {
+                self.editor_groups.apply_lock_command(group_id, cmd);
+            } else {
+                self.editor_groups.focus_group(group_id);
+                self.execute_command(cmd);
+            }
         }
         if let Some((group_id, tab_idx, act)) = events.tab_context_action.take() {
             self.apply_tab_context_action(ui, group_id, tab_idx, act);

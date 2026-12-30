@@ -345,7 +345,6 @@ fn title_more_menu_order() {
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_locked_group_opens_a_different_file_in_the_unlocked_group() {
     let (_ws, mut h) = files(2);
     run(&mut h, CommandId::SPLIT_EDITOR);
@@ -354,7 +353,7 @@ fn a_locked_group_opens_a_different_file_in_the_unlocked_group() {
     let actual = grid(&h);
     assert!(
         actual == (vec![vec!["a.txt", "b.txt"], vec!["b.txt"]], 0),
-        "[RK-119] expected a.txt in first group, got {actual:?}"
+        "expected a.txt in first group, got {actual:?}"
     );
 }
 #[test]

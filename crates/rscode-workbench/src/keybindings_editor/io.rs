@@ -8,8 +8,7 @@ use std::thread;
 
 use rscode_core::{BufferId, TextBuffer};
 use rscode_workspace::{
-    KeyChord, KeybindingMutation, Platform, mutate_keybindings_jsonc,
-    parse_keybindings_jsonc, read_vscode_user_keybindings,
+    KeybindingMutation, mutate_keybindings_jsonc, read_vscode_user_keybindings,
 };
 
 const IO_CAP: usize = 16;
@@ -18,9 +17,8 @@ const IO_CAP: usize = 16;
 pub(crate) enum KeybindingsIoRequest {
     Mutate {
         path: Option<PathBuf>,
-        fallback_jsonc: String,
+        fallback_jsonc: Option<String>,
         mutation: KeybindingMutation,
-        platform: Platform,
     },
     ImportVsCode {
         path: Option<PathBuf>,
@@ -66,28 +64,10 @@ impl KeybindingsIoWorker {
                             path,
                             fallback_jsonc,
                             mutation,
-                            platform,
-                        } => {
-                            let src = path
-                                .as_deref()
-                                .and_then(|p| fs::read_to_string(p).ok())
-                                .unwrap_or_else(|| ensure_array_doc(&fallback_jsonc));
-                            match mutate_editor_binding(&src, mutation, platform) {
-                                Ok(updated) => {
-                                    if let Some(p) = path.as_deref()
-                                        && let Err(err) = write_atomic(p, &updated)
-                                    {
-                                        KeybindingsIoEvent::Error(err.to_string())
-                                    } else {
-                                        KeybindingsIoEvent::Updated {
-                                            raw_jsonc: updated,
-                                            status: None,
-                                        }
-                                    }
-                                }
-                                Err(err) => KeybindingsIoEvent::Error(err.to_string()),
-                            }
-                        }
+                        } => match apply_mutation(path.as_deref(), fallback_jsonc.as_deref(), &mutation) {
+                            Ok(raw_jsonc) => KeybindingsIoEvent::Updated { raw_jsonc, status: None },
+                            Err(err) => KeybindingsIoEvent::Error(err),
+                        },
                         KeybindingsIoRequest::ImportVsCode {
                             path,
                             fallback_jsonc,
@@ -151,35 +131,27 @@ impl Drop for KeybindingsIoWorker {
     }
 }
 
-/// Rows use normalized chords, but the lossless writer matches the key as originally spelled.
-/// Resolve against the latest document on the I/O worker, including modifier order and aliases.
-pub(super) fn mutate_editor_binding(
-    src: &str,
-    mut mutation: KeybindingMutation,
-    platform: Platform,
+/// Always edit the current file. A missing document is only a new file when no
+/// document was loaded, never a reason to resurrect a stale in-memory snapshot.
+pub(super) fn apply_mutation(
+    path: Option<&Path>,
+    loaded: Option<&str>,
+    mutation: &KeybindingMutation,
 ) -> Result<String, String> {
-    let target = match &mut mutation {
-        KeybindingMutation::Update { match_key: Some(key), match_command, .. }
-        | KeybindingMutation::UpdateWhen { match_key: key, match_command, .. }
-        | KeybindingMutation::Unbind { key, command: match_command, .. } => {
-            Some((key, match_command))
-        }
-        _ => None,
+    let src = match path {
+        None => ensure_array_doc(loaded.unwrap_or_default()),
+        Some(path) => match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound
+                && loaded.is_none() && !path.is_symlink() => ensure_array_doc(""),
+            Err(err) => return Err(err.to_string()),
+        },
     };
-    if let Some((key, command)) = target {
-        let chord = KeyChord::parse_for_platform(key, platform).map_err(|err| err.to_string())?;
-        let entries = parse_keybindings_jsonc(src).map_err(|err| err.to_string())?;
-        let mut matches = entries.into_iter().filter(|entry| {
-            entry.command == *command && KeyChord::parse_for_platform(&entry.key, platform) == Ok(chord)
-        });
-        if let Some(entry) = matches.next() {
-            if matches.next().is_some() {
-                return Err(format!("Multiple bindings for {command} on {key}. Edit keybindings.json directly."));
-            }
-            *key = entry.key;
-        }
+    let updated = mutate_keybindings_jsonc(&src, mutation).map_err(|err| err.to_string())?;
+    if let Some(path) = path {
+        write_atomic(path, &updated).map_err(|err| err.to_string())?;
     }
-    mutate_keybindings_jsonc(src, &mutation).map_err(|err| err.to_string())
+    Ok(updated)
 }
 
 pub(super) fn ensure_array_doc(raw: &str) -> String {
