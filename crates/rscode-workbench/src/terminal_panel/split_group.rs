@@ -28,10 +28,10 @@ pub const TERMINAL_CANVAS_TAG_END: u32 = TERMINAL_CANVAS_TAG_BASE + MAX_SPLIT_TE
 pub const MIN_SPLIT_PANE_RATIO: f32 = 0.08;
 
 /// Interactive hit thickness for the `1px` vertical sash between side-by-side terminal panes.
-pub const TERMINAL_SPLIT_SASH_HIT_WIDTH: f32 = 6.0;
+pub const TERMINAL_SPLIT_SASH_HIT_WIDTH: f32 = crate::vsc_ui::SASH_SIZE;
 
 /// Hover activation delay matching VS Code `workbench.sash.hoverDelay` (`300ms`).
-pub const TERMINAL_SASH_HOVER_DELAY: Duration = Duration::from_millis(300);
+pub const TERMINAL_SASH_HOVER_DELAY: Duration = crate::sash::SASH_HOVER_DELAY;
 
 /// Horizontal split group storing sibling terminal session IDs rendered physically side-by-side
 /// together with normalized width ratios (`ratios.len() == session_ids.len()`, sum `== 1.0`).

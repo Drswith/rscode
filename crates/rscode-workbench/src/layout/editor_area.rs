@@ -353,7 +353,7 @@ impl WorkbenchApp {
                     state.clamp_scroll(line_h);
                     state.scroll_x = (state.scroll_x + ui.input().scroll_x).max(0.0);
                 }
-                if resp.hovered() && !resp.secondary_clicked()
+                if !resizing && resp.hovered() && !resp.secondary_clicked()
                     && crate::vsc_ui::floating_menu::active_menu_rect().is_none()
                     && let Some((px, py)) = ui.pointer()
                 {

@@ -120,6 +120,7 @@ impl WorkbenchApp {
                 ui,
                 &resp,
                 selected,
+                false,
                 &self.keymap,
                 self.when_context(),
                 self.nls_catalog.as_ref(),

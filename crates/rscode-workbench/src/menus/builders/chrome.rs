@@ -299,6 +299,7 @@ pub fn render_terminal_context_menu(
     ui: &mut Ui<'_>,
     resp: &Response,
     has_selection: bool,
+    container_click: bool,
     keymap: &KeychordMachine,
     ctx: WhenContext,
     nls: &NlsCatalog,
@@ -307,7 +308,7 @@ pub fn render_terminal_context_menu(
     let platform = keymap.platform();
     let env = MenuWhenEnv::from_when_context(ctx).with_view("terminal");
     let mut routes = Vec::new();
-    let chosen = vsc_context_menu(ui, resp, |menu| {
+    let chosen = vsc_context_menu_with_extra_trigger(ui, resp, container_click, |menu| {
         for_each_grouped(menu, MenuId::TerminalInstanceContext, &env, |m, cmd_id, title, _| {
             let (id, act) = match cmd_id {
                 "workbench.action.terminal.copySelection" => (m.item(t(nk::MI_COPY)).shortcut(shortcut_text(platform, 'c')).id(), TerminalContextAction::Copy),

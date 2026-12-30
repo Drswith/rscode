@@ -26,7 +26,29 @@ pub(crate) fn render(
     events: &mut crate::group_view::GroupEvents,
 ) -> DiffHeaderAction {
     let rect = resp.rect();
-    let left = state.left_width(rect.w - DIFF_OVERVIEW_W);
+    let width = rect.w - DIFF_OVERVIEW_W;
+    let left = state.left_width(width);
+    let hovered_left = ui.pointer().filter(|_| resp.hovered() && !resp.secondary_clicked())
+        .and_then(|(x, _)| state.sash_at(x - rect.x, width))
+        .map(|edge| edge == left);
+    let now = ui.elapsed();
+    let dragging = resp.pressed() && state.sash_drag.is_some();
+    // Track the handle rather than its moving x coordinate during a drag.
+    let highlight = ui.local_mut(("diff-sash", resp.id(), state.id), || None, |last| {
+        if !dragging && last.map(|(side, _)| side) != hovered_left {
+            *last = hovered_left.map(|side| (side, now));
+        }
+        *last
+    });
+    if let Some((on_left, since)) = highlight
+        && (resp.pressed() || crate::sash::hover_ready(ui, since))
+    {
+        let accent = to_cpui_color(ctx.theme.colors.widget_surface.sash_hover_border);
+        let span = crate::sash::split_hit_range(if on_left { left } else { left + DIFF_CENTER_STRIP_W });
+        ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL).pointer_events_none().paint(|p| {
+            p.rect(Rect::new(span.start, 0., span.end - span.start, rect.h), accent);
+        });
+    }
     if left <= 0.
         || rect.h <= 0.
         || entry.external_conflict.is_some()
