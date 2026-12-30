@@ -20,6 +20,7 @@ hover/tests.rs::a_right_clicked_target_gets_its_hover_after_the_menu_closes	dire
 hover/tests.rs::a_target_under_a_closing_context_menu_gets_its_hover	direct	a_target_under_a_closing_context_menu_gets_its_hover	The underlying title control must recover after Escape.
 hover/tests.rs::a_hover_shows_after_the_delay_and_hides_when_the_pointer_leaves	direct	a_hover_shows_after_the_delay_and_hides_when_the_pointer_leaves	1500ms onset, warm sibling switch and 200ms leave grace period.
 hover/tests.rs::a_hover_shows_after_the_delay_and_hides_when_the_pointer_leaves	partial	identical_split_labels_keep_the_old_card_only_until_mouseout	Additional mouseout and re-entry coverage for equal text on split editor tabs and breadcrumbs.
+hover/tests.rs::a_hover_shows_after_the_delay_and_hides_when_the_pointer_leaves	partial	a_visible_card_defers_the_control_below_it_until_mouseout	Covered targets in both traversal orders, a repeated label at 500ms, and Escape.
 quick_input_view/tests.rs::the_quick_input_stays_open_while_the_window_is_inactive	probe	the_quick_input_stays_open_while_the_window_is_inactive	Deactivate, reactivate, type, then dismiss on an actual outside click.
 menubar/tests.rs::menus_follow_the_reference_order_and_enablement	partial	menubar_model_matches_vanilla_8_menus_and_submenus	Top-level custom menu order, workspace actions and submenu presence only.
 menubar/tests.rs::alt_arrows_and_mnemonics_drive_the_custom_menu_bar	partial	classic_mode_hover_switch_and_keyboard_navigation	Arrows, Alt+V and Enter. No check of native mnemonics.
