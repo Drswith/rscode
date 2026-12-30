@@ -19,6 +19,65 @@ fn more(h: &Harness<WorkbenchApp>) -> (f32, f32) {
     (r.x + r.w / 2., r.y + r.h / 2.)
 }
 
+#[test]
+fn lock_group_toggles_the_clicked_group_without_stealing_focus() {
+    use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};
+    use rscode_workspace::CommandId;
+
+    let mut h = desktop();
+    let left = h.app.editor_groups.active_group_id;
+    h.app.execute_command(CommandId::SPLIT_EDITOR);
+    h.settle();
+    let right = h.app.editor_groups.active_group_id;
+    assert_ne!(left, right);
+    for locked in [false, true] {
+        let r = h.app.group_more_button_rect_for_test(left).unwrap();
+        h.click_at((r.x + r.w / 2., r.y + r.h / 2.));
+        h.settle();
+        let row = active_menu_entries().into_iter().find_map(|entry| match entry {
+            VscMenuEntry::Item { label, disabled, checked, .. } if label == "Lock Group" => {
+                Some((disabled, checked))
+            }
+            _ => None,
+        });
+        assert_eq!(row, Some((false, locked)));
+        h.click(Role::Label, "Lock Group");
+        h.settle();
+        assert_eq!(h.app.editor_groups.root.find_group(left).unwrap().is_locked, !locked);
+        assert_eq!(h.app.editor_groups.active_group_id, right);
+        assert!(!h.app.editor_groups.active_group().unwrap().is_locked);
+    }
+}
+
+#[test]
+fn a_locked_dirty_editor_stays_open_when_the_last_group_is_locked() {
+    use rscode_workspace::CommandId;
+
+    let mut h = desktop();
+    let id = h.app.open_memory_buffer("draft.rs".into(), "", true);
+    h.settle();
+    h.type_text("draft");
+    h.settle();
+    let original = h.app.editor_groups.active_group_id;
+    h.app.execute_command(CommandId("workbench.action.lockEditorGroup"));
+    assert!(h.app.open_file(Path::new("draft.rs"), true));
+    assert_eq!(h.app.editor_groups.leaf_count(), 1);
+    assert_eq!(h.app.active_buffer_id(), Some(id));
+    h.app.open_memory_buffer("other.rs".into(), "", true);
+    h.settle();
+    assert_eq!(h.app.editor_groups.leaf_count(), 2);
+    assert_ne!(h.app.editor_groups.active_group_id, original);
+    assert_eq!(h.app.editor_groups.active_group().unwrap().tabs.len(), 1);
+    h.app.execute_command(CommandId("workbench.action.lockEditorGroup"));
+    assert!(h.app.open_file(Path::new("draft.rs"), true));
+    h.settle();
+    assert_eq!(h.app.editor_groups.active_group_id, original);
+    assert_eq!(h.app.editor_groups.leaf_count(), 2);
+    let tab = h.app.editor_groups.active_group().unwrap().active_tab_ref().unwrap();
+    assert!(tab.is_dirty && !tab.is_preview);
+    assert_eq!(h.app.buffer_text_and_dirty(id), Some(("draft".into(), true)));
+}
+
 fn tab_label(h: &Harness<WorkbenchApp>, name: &str) -> (f32, f32) {
     let y = more(h).1;
     h.all(Role::Label)

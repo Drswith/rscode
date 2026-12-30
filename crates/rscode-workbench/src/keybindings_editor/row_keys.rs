@@ -1,11 +1,106 @@
 //! Table-only shortcuts from preferences.contribution.ts:1093–1127,1202.
 use cpui::{Key, Ui};
 use rscode_workspace::{
-    KeyChord, KeyMods, KeyStroke, KeyToken, KeychordMachine, Platform, WhenContext,
+    CommandId, KeyChord, KeyMods, KeyStroke, KeyToken, KeybindingMutation, KeybindingSource,
+    KeychordMachine, Platform, WhenContext,
 };
 
 use super::{KeybindingRow, KeybindingsEditorAction as Action, KeybindingsEditorState};
 use crate::{WorkbenchApp, focus_zone, to_cpui_shortcut};
+
+/// Stable identity of the original binding during an edit, independent of the visible row index.
+#[derive(Debug, Eq, Hash, PartialEq)]
+pub(super) struct RowTarget {
+    command: CommandId,
+    chord: KeyChord,
+    source: KeybindingSource,
+    original_when: String,
+}
+
+impl RowTarget {
+    pub(super) fn from_row(row: &KeybindingRow) -> Option<Self> {
+        Some(Self {
+            command: row.command,
+            chord: row.chord?,
+            source: row.source,
+            original_when: row.raw_when.trim().to_owned(),
+        })
+    }
+
+    pub(super) fn edit(
+        self,
+        platform: Platform,
+        replacement: Option<(KeyChord, String)>,
+    ) -> KeybindingMutation {
+        KeybindingMutation::EditRow {
+            command: self.command.0.to_owned(),
+            chord: self.chord,
+            source: self.source,
+            original_when: self.original_when,
+            replacement,
+            platform,
+        }
+    }
+}
+
+impl WorkbenchApp {
+    /// Direct callers without a selected UI row may only target an unambiguous live rule.
+    pub(super) fn binding_target(
+        &mut self,
+        command: CommandId,
+        chord: KeyChord,
+        source: Option<KeybindingSource>,
+        current_when: Option<&str>,
+    ) -> Option<RowTarget> {
+        let matches = |cmd, key, layer, condition: &str| {
+            cmd == command
+                && key == Some(chord)
+                && source.is_none_or(|s| s == layer)
+                && current_when.is_none_or(|w| w.trim() == condition.trim())
+        };
+        let state = &mut self.keybindings_editor;
+        if state.has_selection
+            && let Some(row) = state.rows.get(state.selected_row)
+            && matches(row.command, row.chord, row.source, &row.raw_when)
+        {
+            if !row.ambiguous {
+                return RowTarget::from_row(row);
+            }
+        } else {
+            let mut candidates = self
+                .keymap
+                .rules()
+                .iter()
+                .filter(|r| matches(r.command, Some(r.chord), r.source, &r.raw_when));
+            if let Some(rule) = candidates.next()
+                && candidates.next().is_none()
+            {
+                return Some(RowTarget {
+                    command,
+                    chord,
+                    source: rule.source,
+                    original_when: rule.raw_when.clone(),
+                });
+            }
+        }
+        state.status_banner = Some((
+            true,
+            "Cannot identify a unique binding. Edit keybindings.json directly.".into(),
+        ));
+        None
+    }
+
+    pub(super) fn take_binding_target(
+        &mut self,
+        cmd: CommandId,
+        chord: KeyChord,
+    ) -> Option<RowTarget> {
+        match self.keybindings_editor.edit_target.take() {
+            Some(target) => (target.command == cmd && target.chord == chord).then_some(target),
+            None => self.binding_target(cmd, chord, None, None),
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RowKey {
@@ -177,8 +272,7 @@ fn row_hints_follow_platform_and_user_overrides() {
 }
 
 #[test]
-fn conditional_duplicates_only_allow_adding_with_the_selected_condition() {
-    use rscode_workspace::{CommandId, KeybindingMutation};
+fn different_conditions_on_the_same_chord_are_individually_editable() {
     let src = r#"[
         {"key":"cmd+alt+j","command":"workbench.action.files.save","when":"editorFocus"},
         {"key":"alt+cmd+j","command":"workbench.action.files.save","when":"terminalFocus"}
@@ -198,19 +292,19 @@ fn conditional_duplicates_only_allow_adding_with_the_selected_condition() {
         .unwrap();
     state.has_selection = true;
     let row = &state.rows[state.selected_row];
-    assert!(!RowKey::Remove.enabled(row));
-    assert!(!RowKey::When.enabled(row));
+    assert!(RowKey::Remove.enabled(row));
+    assert!(RowKey::When.enabled(row));
     assert!(RowKey::Add.enabled(row));
-    let mutation = KeybindingMutation::Unbind {
-        key: row.key_spec.clone(),
-        command: row.command.0.to_owned(),
-        when: None,
-        unbind_lower_layer: false,
-    };
-    assert!(super::io::mutate_editor_binding(src, mutation, Platform::MacOs).is_err());
     app.apply_keybindings_editor_action(Action::StartRecord(CommandId::SAVE, None));
     assert_eq!(
         app.keybindings_editor.recording.as_ref().unwrap().raw_when,
         "editorFocus"
     );
+    app.apply_user_keybindings_jsonc(Some(src.replace("terminalFocus", "editorFocus")));
+    app.sync_keybindings_editor_for_render();
+    let state = &app.keybindings_editor;
+    let row = &state.rows[state.selected_row];
+    assert_eq!(row.raw_when, "editorFocus");
+    assert!(!RowKey::Remove.enabled(row));
+    assert!(!RowKey::When.enabled(row));
 }

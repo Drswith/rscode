@@ -261,10 +261,7 @@ impl WorkbenchApp {
                 format!("{left_title} ↔ {right_title}"),
             ],
         };
-        self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_grid_group_mut() {
-            group.open_or_focus(tab, preview);
-        }
+        self.open_grid_tab(tab, preview, None)?;
         self.prune_unreferenced_diff_tabs();
         self.terminal_focused = false;
         self.editor_focused = false;
@@ -330,10 +327,7 @@ impl WorkbenchApp {
                 pair,
             ],
         };
-        self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_grid_group_mut() {
-            group.open_or_focus(tab, true);
-        }
+        self.open_grid_tab(tab, true, None);
         self.prune_unreferenced_diff_tabs();
         self.terminal_focused = false;
         self.editor_focused = false;

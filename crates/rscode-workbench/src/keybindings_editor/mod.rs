@@ -218,6 +218,7 @@ pub struct KeybindingsEditorState {
     /// Prefix-jump `TypeNavigation` buffer (`800ms` reset) when search bar is unfocused.
     pub type_nav: crate::explorer::filter::TypeNavState,
     pending_row_key: Option<row_keys::RowKey>,
+    edit_target: Option<row_keys::RowTarget>,
     row_context: rscode_workspace::WhenContext,
     synced_query: String,
     synced_keymap_revision: u64,
@@ -257,6 +258,7 @@ impl KeybindingsEditorState {
             dirty: true,
             type_nav: crate::explorer::filter::TypeNavState::new(),
             pending_row_key: None,
+            edit_target: None,
             row_context: rscode_workspace::WhenContext::empty(),
             synced_query: String::new(),
             synced_keymap_revision: 0,
@@ -283,6 +285,8 @@ impl KeybindingsEditorState {
         {
             return;
         }
+        // A shortcut from the previous table must never act on a different row after reload.
+        self.pending_row_key = None;
         self.parsed_filter = ParsedKeybindingFilter::parse(&self.query);
         self.rows = build_filtered_rows(
             keymap,
@@ -349,6 +353,12 @@ fn unbound_row(keymap: &KeychordMachine, command: CommandId, title: String) -> K
     }
 }
 
+fn count_binding(bindings: &mut HashMap<row_keys::RowTarget, usize>, row: &KeybindingRow) {
+    if let Some(target) = row_keys::RowTarget::from_row(row) {
+        *bindings.entry(target).or_default() += 1;
+    }
+}
+
 fn build_filtered_rows(
     keymap: &KeychordMachine,
     registry: &CommandRegistry,
@@ -359,12 +369,11 @@ fn build_filtered_rows(
     let catalog = catalog::keybinding_catalog();
     let mut rows = Vec::new();
     let mut seen_cmds: HashSet<&str> = HashSet::new();
-    // Count before filtering: a search may hide a different condition on the same key.
+    // A chord shared across different conditions or layers remains individually editable.
     let mut bindings = HashMap::new();
 
     for rule in keymap.rules().iter().rev() {
         seen_cmds.insert(rule.command.0);
-        *bindings.entry((rule.command, rule.chord)).or_insert(0usize) += 1;
         let row = bound_row(
             rule.command,
             command_title(rule.command, registry),
@@ -373,6 +382,7 @@ fn build_filtered_rows(
             rule.source,
             platform,
         );
+        count_binding(&mut bindings, &row);
         if row_matches_filter(&row, filter) {
             rows.push(row);
         }
@@ -387,33 +397,10 @@ fn build_filtered_rows(
         let command = CommandId(id_str);
         let title = entry.label.clone();
         let mut emitted = false;
-        let live: Vec<_> = entry
-            .rules
-            .iter()
-            .filter(|rule| rule.live_dom && rule.key_for_platform(platform).is_some())
-            .collect();
-        let rules: Vec<_> = if live.is_empty() {
-            entry.rules.iter().collect()
-        } else {
-            live
-        };
-        for rule in rules {
-            let Some(spec) = rule.key_for_platform(platform) else {
-                continue;
-            };
-            let Ok(chord) = KeyChord::parse_for_platform(spec, platform) else {
-                continue;
-            };
+        for (chord, raw_when, source) in entry.bindings(keymap) {
             emitted = true;
-            *bindings.entry((command, chord)).or_default() += 1;
-            let row = bound_row(
-                command,
-                title.clone(),
-                chord,
-                rule.when.clone(),
-                KeybindingSource::System,
-                platform,
-            );
+            let row = bound_row(command, title.clone(), chord, raw_when.to_owned(), source, platform);
+            count_binding(&mut bindings, &row);
             if row_matches_filter(&row, filter) {
                 rows.push(row);
             }
@@ -437,8 +424,8 @@ fn build_filtered_rows(
     }
 
     for row in &mut rows {
-        if let Some(chord) = row.chord {
-            row.ambiguous = bindings[&(row.command, chord)] > 1;
+        if let Some(target) = row_keys::RowTarget::from_row(row) {
+            row.ambiguous = bindings[&target] > 1;
         }
     }
     if sort_by_precedence {

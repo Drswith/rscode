@@ -1,8 +1,10 @@
 //! Stateful 3-layer VS Code keymap (`System -> Extension -> User`) and two-key chord dispatcher.
 
+use std::collections::HashMap;
+
 use crate::commands::{CommandId, CommandRegistry};
 
-use super::jsonc::parse_keybindings_jsonc;
+use super::jsonc::{KeybindingOverride, parse_keybindings_jsonc};
 use super::types::{
     ChordOutcome, ExtensionKeybindingSpec, KeyChord, KeyStroke, KeyToken, KeybindingRule,
     KeybindingSource, KeymapError, Platform,
@@ -15,6 +17,7 @@ pub struct KeychordMachine {
     platform: Platform,
     rules: Vec<KeybindingRule>,
     removed_defaults: Vec<CommandId>,
+    catalog_overrides: HashMap<CommandId, Vec<(KeyChord, KeybindingOverride)>>,
     pending_prefix: Option<KeyStroke>,
 }
 
@@ -26,6 +29,7 @@ impl KeychordMachine {
             platform,
             rules: Vec::new(),
             removed_defaults: Vec::new(),
+            catalog_overrides: HashMap::new(),
             pending_prefix: None,
         };
         let defaults: &[(&str, CommandId, &str)] = &[
@@ -185,6 +189,18 @@ impl KeychordMachine {
         user_jsonc: Option<&str>,
         registry: &CommandRegistry,
     ) -> (Self, Option<String>) {
+        Self::rebuild_with_catalog(platform, ext_keybindings, user_jsonc, registry, |_| None)
+    }
+
+    /// Keep recognized, unregistered commands editable without dispatching their shortcuts.
+    #[must_use]
+    pub fn rebuild_with_catalog(
+        platform: Platform,
+        ext_keybindings: &[ExtensionKeybindingSpec],
+        user_jsonc: Option<&str>,
+        registry: &CommandRegistry,
+        catalog_id: impl Fn(&str) -> Option<CommandId>,
+    ) -> (Self, Option<String>) {
         let mut machine = Self::vscode_defaults(platform);
         let mut warnings = Vec::new();
 
@@ -196,9 +212,7 @@ impl KeychordMachine {
             };
             if let Some(removed_raw) = spec.command.strip_prefix('-') {
                 if let Some(target_cmd) = registry.resolve_id(removed_raw) {
-                    machine
-                        .rules
-                        .retain(|r| !(r.chord == chord && r.command == target_cmd));
+                    machine.unbind(target_cmd, chord, spec.when.as_deref().unwrap_or(""));
                 }
                 continue;
             }
@@ -234,18 +248,20 @@ impl KeychordMachine {
                                 continue;
                             }
                         };
-                        if let Some(removed_raw) = entry.command.strip_prefix('-') {
-                            let Some(target_cmd) = registry.resolve_id(removed_raw) else {
-                                warnings.push(format!("unknown command: {removed_raw}"));
-                                continue;
-                            };
-                            machine.unbind(target_cmd, chord);
+                        let removed = entry.command.strip_prefix('-');
+                        let id = removed.unwrap_or(&entry.command);
+                        let Some(cmd) = registry.resolve_id(id) else {
+                            if let Some(command) = catalog_id(id) {
+                                machine.catalog_overrides.entry(command).or_default().push((chord, entry));
+                            } else {
+                                warnings.push(format!("unknown command: {id}"));
+                            }
+                            continue;
+                        };
+                        let raw_when = entry.when.as_deref().unwrap_or("").trim();
+                        if removed.is_some() {
+                            machine.unbind(cmd, chord, raw_when);
                         } else {
-                            let Some(cmd) = registry.resolve_id(&entry.command) else {
-                                warnings.push(format!("unknown command: {}", entry.command));
-                                continue;
-                            };
-                            let raw_when = entry.when.as_deref().unwrap_or("").trim();
                             let when = match WhenExpr::parse(raw_when) {
                                 Ok(w) => w,
                                 Err(err) => {
@@ -272,11 +288,20 @@ impl KeychordMachine {
         (machine, warning)
     }
 
-    fn unbind(&mut self, command: CommandId, chord: KeyChord) {
+    /// User rows and removals for a command present only in the shortcuts catalog.
+    #[must_use]
+    pub fn catalog_overrides(&self, command: CommandId) -> &[(KeyChord, KeybindingOverride)] {
+        self.catalog_overrides.get(&command).map_or(&[], Vec::as_slice)
+    }
+
+    fn unbind(&mut self, command: CommandId, chord: KeyChord, when: &str) {
         let mut suppressed = false;
         self.rules.retain(|rule| {
-            let remove = rule.command == command && rule.chord == chord;
-            suppressed |= remove && rule.source != KeybindingSource::User;
+            let remove = rule.source != KeybindingSource::User
+                && rule.command == command
+                && rule.chord == chord
+                && WhenExpr::removal_matches(&rule.raw_when, when);
+            suppressed |= remove;
             !remove
         });
         if suppressed && !self.removed_defaults.contains(&command) {
@@ -288,6 +313,7 @@ impl KeychordMachine {
     #[must_use]
     pub fn has_removed_default(&self, command: CommandId) -> bool {
         self.removed_defaults.contains(&command)
+            || self.catalog_overrides(command).iter().any(|(_, r)| r.command.starts_with('-'))
     }
 
     /// Returns the target platform convention of this keymap.
@@ -398,8 +424,7 @@ impl KeychordMachine {
 
     /// Applies user overrides from a VS Code-compatible `keybindings.json` (JSONC) document.
     ///
-    /// Entries whose `"command"` starts with `'-'` remove matching prior bindings, matching
-    /// VS Code's exact unbinding semantics; new bindings append at the end and take precedence.
+    /// Negative commands remove only matching default rules. User rules keep their precedence.
     pub fn apply_keybindings_jsonc(
         &mut self,
         jsonc: &str,
@@ -412,7 +437,7 @@ impl KeychordMachine {
                 let target_cmd = registry
                     .resolve_id(removed_raw)
                     .ok_or_else(|| KeymapError::UnknownCommand(removed_raw.to_owned()))?;
-                self.unbind(target_cmd, chord);
+                self.unbind(target_cmd, chord, entry.when.as_deref().unwrap_or(""));
             } else {
                 let cmd = registry
                     .resolve_id(&entry.command)
@@ -465,5 +490,61 @@ impl KeychordMachine {
         }
 
         ChordOutcome::Unmatched
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conditional_removal_filters_matching_defaults_only_in_both_loading_paths() {
+        let registry = CommandRegistry::with_vscode_defaults();
+        let binding = |when: &str| ExtensionKeybindingSpec {
+            extension_id: "example.test".into(),
+            command: CommandId::TOGGLE_PANEL.0.into(),
+            key: "cmd+j".into(),
+            mac: None, linux: None, win: None,
+            when: Some(when.into()),
+        };
+        let extensions = [binding("editorTextFocus && !inQuickOpen"), binding("inQuickOpen")];
+        let user = r#"[
+            {"key":"cmd+j","command":"workbench.action.togglePanel","when":"editorTextFocus"},
+            {"key":"cmd+j","command":"-workbench.action.togglePanel","when":"editorTextFocus"}
+        ]"#;
+        for direct in [true, false] {
+            let (mut map, warning) = KeychordMachine::rebuild_layered(
+                Platform::MacOs, &extensions, (!direct).then_some(user), &registry,
+            );
+            assert!(warning.is_none());
+            if direct {
+                map.apply_keybindings_jsonc(user, &registry).unwrap();
+            }
+            let remaining: Vec<_> = map.rules().iter()
+                .filter(|r| r.command == CommandId::TOGGLE_PANEL)
+                .map(|r| (r.source, r.raw_when.as_str())).collect();
+            assert_eq!(remaining, [
+                (KeybindingSource::System, ""),
+                (KeybindingSource::Extension, "inQuickOpen"),
+                (KeybindingSource::User, "editorTextFocus"),
+            ]);
+            assert!(map.has_removed_default(CommandId::TOGGLE_PANEL));
+        }
+    }
+
+    #[test]
+    fn negative_rule_without_a_condition_keeps_user_bindings_and_unknowns_do_not_widen() {
+        let registry = CommandRegistry::with_vscode_defaults();
+        let mut map = KeychordMachine::vscode_defaults(Platform::MacOs);
+        map.apply_keybindings_jsonc(r#"[
+            {"key":"cmd+j","command":"workbench.action.togglePanel","when":"editorTextFocus"},
+            {"key":"cmd+j","command":"-workbench.action.togglePanel"}
+        ]"#, &registry).unwrap();
+        let key = KeyStroke::parse_for_platform("cmd+j", Platform::MacOs).unwrap();
+        assert_eq!(map.dispatch(key, WhenContext::empty()), ChordOutcome::Unmatched);
+        assert_eq!(map.dispatch(key, WhenContext::EDITOR_FOCUS), ChordOutcome::Matched(CommandId::TOGGLE_PANEL));
+        assert!(!WhenExpr::removal_matches("", "unsupported.condition"));
+        assert!(!WhenExpr::removal_matches("foo == 2", "foo == 1"));
+        assert!(WhenExpr::removal_matches("foo == 1", "foo == 1"));
     }
 }

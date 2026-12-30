@@ -167,6 +167,8 @@ impl WorkbenchApp {
         self.editor_groups = EditorGroups {
             root: restored,
             active_group_id: target_active,
+            group_mru: leaves.iter().map(|(id, _, _)| *id)
+                .filter(|&id| id != target_active).chain(std::iter::once(target_active)).collect(),
             modal: None,
             next_group_id,
             next_tab_id,
@@ -215,7 +217,7 @@ impl WorkbenchApp {
         leaves: &mut Vec<(u64, Vec<SessionTab>, usize)>,
     ) -> EditorGroupNode {
         match node {
-            SessionGroupNode::Leaf { tabs, active_tab } => {
+            SessionGroupNode::Leaf { tabs, active_tab, locked } => {
                 let gid = *next_group_id;
                 *next_group_id += 1;
                 let mut built_tabs = Vec::new();
@@ -263,6 +265,7 @@ impl WorkbenchApp {
                 leaves.push((gid, tabs.clone(), active_idx));
                 EditorGroupNode::Leaf(EditorGroup {
                     id: gid,
+                    is_locked: *locked,
                     tabs: built_tabs,
                     active_tab: active_idx,
                 })

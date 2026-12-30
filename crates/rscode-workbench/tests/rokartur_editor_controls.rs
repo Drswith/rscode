@@ -216,7 +216,6 @@ fn group_menu(h: &mut Desktop, id: u64) {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn auto_lock_only_split_group() {
     let f = files("a", "b");
     let mut h = window(
@@ -246,7 +245,7 @@ fn auto_lock_only_split_group() {
     }
     assert!(
         locks == [false, true],
-        "[RK-9801] With autoLockGroups enabled for default editors only the split group should show a lock in its menu, saw {locks:?}"
+        "With autoLockGroups enabled for default editors only the split group should show a lock in its menu, saw {locks:?}"
     );
 }
 

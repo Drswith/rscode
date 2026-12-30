@@ -164,6 +164,20 @@ impl WhenExpr {
         }
     }
 
+    /// keybindingResolver.ts:91. A removal covers a default if its condition is implied
+    /// by that default. Preserve unrelated contexts when an expression is unsupported.
+    #[must_use]
+    pub fn removal_matches(default: &str, removal: &str) -> bool {
+        let (default, removal) = (default.trim(), removal.trim());
+        if matches!(removal, "" | "true") || removal == default {
+            return true;
+        }
+        let (Ok(rule), Ok(removed)) = (Self::parse(default), Self::parse(removal)) else {
+            return false;
+        };
+        !rule.may_overlap(&Self::Not(Box::new(removed)))
+    }
+
     /// Returns `true` if `self` and `other` can simultaneously evaluate to `true` for at least
     /// one combination of context flags (exact SAT check for up to 12 variables; conservative
     /// `true` beyond that).

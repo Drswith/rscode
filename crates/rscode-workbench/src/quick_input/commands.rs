@@ -125,6 +125,8 @@ impl WorkbenchApp {
                 "command-palette",
                 &self.quick_input_query,
                 self.menu_when_env(),
+                self.editor_groups.active_group().is_some_and(|g| g.is_locked),
+                self.editor_groups.modal.is_some(),
                 self.remote_session().is_active(),
                 self.commands.all().len(),
                 self.extensions.menu_command_revision,
@@ -149,12 +151,14 @@ impl WorkbenchApp {
         let platform = self.keymap.platform();
         let hidden = hidden_commands();
         let env = self.menu_when_env();
+        let enabled = |id| self.editor_groups.lock_command_enabled(id)
+            .unwrap_or_else(|| env.command_enabled(id));
         let available = |entry: &'static RefCommandEntry| {
             !hidden.contains(&entry.id)
                 // terminalNativeContribution.ts registers NewLocal only for remote windows.
                 && (entry.id != "workbench.action.terminal.newLocal" || self.remote_session().is_active())
                 && (entry.when.as_deref() != Some("focusedView != ''") || env.view.is_some())
-                && env.command_enabled(CommandId(&entry.id))
+                && enabled(CommandId(&entry.id))
                 && self.commands.get(CommandId(&entry.id)).is_none_or(|desc| {
                     desc.category != "Extension" || self.command_enabled(desc.id)
                 })
@@ -183,7 +187,7 @@ impl WorkbenchApp {
             .search_localized(&cmd_query, self.nls())
             .into_iter()
             .filter(|desc| !crate::menus::is_filtered_internal_command(desc.id.0))
-            .filter(|desc| env.command_enabled(desc.id) && !hidden.contains(desc.id.0))
+            .filter(|desc| enabled(desc.id) && !hidden.contains(desc.id.0))
             .filter(|desc| desc.category != "Extension" || self.command_enabled(desc.id))
             .filter_map(|desc| {
                 let mut label = self.commands.localized_palette_label(desc, self.nls());

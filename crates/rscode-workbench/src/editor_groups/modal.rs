@@ -12,6 +12,7 @@ impl EditorGroups {
         }
         self.modal = Some(EditorGroup {
             id: self.next_group_id,
+            is_locked: false,
             tabs: vec![tab],
             active_tab: 0,
         });

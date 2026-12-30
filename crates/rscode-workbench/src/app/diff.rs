@@ -99,10 +99,7 @@ impl WorkbenchApp {
             line_ending: LineEnding::Lf,
             breadcrumbs: vec![file_name, "Memory ↔ Disk".to_owned()],
         };
-        self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_grid_group_mut() {
-            group.open_or_focus(tab, true);
-        }
+        self.open_grid_tab(tab, true, None)?;
         self.prune_unreferenced_diff_tabs();
         self.diff_focused = true;
         self.focus_diff_pending = true;
@@ -494,10 +491,7 @@ impl WorkbenchApp {
             line_ending: LineEnding::Lf,
             breadcrumbs: vec![title.to_owned(), "HEAD ↔ Index".to_owned()],
         };
-        self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_grid_group_mut() {
-            group.open_or_focus(tab, false);
-        }
+        self.open_grid_tab(tab, false, None);
         self.diff_focused = true;
         self.focus_diff_pending = true;
         diff_id

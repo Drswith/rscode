@@ -62,8 +62,7 @@ RK-112	new_group_right_activates_empty_group	expected new group at 1, got ([["a.
 RK-113	new_group_left_activates_empty_group	expected new group at 0, got ([["a.txt"]], 0)
 RK-114	new_group_below_activates_empty_group	expected new group at 1, got ([["a.txt"]], 0)
 RK-115	new_group_above_activates_empty_group	expected new group at 0, got ([["a.txt"]], 0)
-RK-118	title_more_menu_order	title menu was ["Show Opened Editors >", "---", "Close All", "Close Saved", "---", "Enable Preview Editors", "---", "(Lock Group)", "---", "Configure Editors"]
-RK-119	a_locked_group_opens_a_different_file_in_the_unlocked_group	expected a.txt in first group, got ([["a.txt", "b.txt"], ["b.txt", "a.txt"]], 1)
+RK-118	title_more_menu_order	title menu was ["Show Opened Editors >", "---", "Close All", "Close Saved", "---", "Enable Preview Editors", "---", "Lock Group", "---", "Configure Editors"]
 RK-120	previous_recent_editor_crosses_group_boundaries	expected previous b.txt, got Some("c.txt")
 RK-122	tab_drag_to_editor_edge_splits_to_the_right	expected right edge split, got ([["a.txt", "b.txt"]], 0)
 RK-124	group_local_limit_preserves_each_groups_most_recent_file	expected most recent editor in each group, got ([["a.txt", "b.txt"], ["a.txt", "b.txt"]], 0)
@@ -187,7 +186,6 @@ RK-1037	next_theme_is_abyss_at_two_hundred_ms	active theme at 200ms was light-20
 RK-1038	accepting_quiet_light_writes_only_its_setting	accepting quiet left theme and picker ("light-modern", true)
 RK-1039	accepting_default_theme_removes_the_override	default theme wrote {"workbench.colorTheme":"dark-2026"}
 RK-1040	translated_settings_filter_is_checked	first localized filter was Some(("Modified", false))
-RK-1043	recorded_chord_appears_in_shortcuts_table	saved binding missing from the shortcut table
 RK-1046	layout_settings_without_named_layout_explain_the_requirement	named layout prerequisite []
 RK-1200	output_draws_its_sgr_styles_with_the_themes_ansi_colors	Debug Console does not strip the bold red SGR codes from the rendered output
 RK-1201	the_filter_keeps_include_matches_drops_exclude_matches_and_always_shows_evaluations	Debug Console inclusion, exclusion and escaped filters should preserve evaluations, got [[true, false, false, false], [false, false, false, false], [false, false, false, false], [false, false, false, false]]
@@ -965,7 +963,6 @@ RK-9707	closing_a_draft_onto_a_dirty_open_file_preserves_the_draft	a dirty desti
 RK-9708	trailing_separator_variants_open_the_same_project_path	opening project, project/ and project/. should expose the same normalized folder in Copy Path
 RK-9709	saving_an_associated_draft_must_ask_before_overwriting_a_read_only_file	saving an associated draft over a read-only file should first ask for confirmation in the custom dialog
 RK-9800	close_only_inactive_groups	Close Editors in Other Groups should retain one a.txt tab after two splits, saw 3
-RK-9801	auto_lock_only_split_group	With autoLockGroups enabled for default editors only the split group should show a lock in its menu, saw [false, false]
 RK-9802	swap_comparison_titles	Swap Sides should put b.txt on the left and a.txt on the right, the displayed title and modified filename did not swap
 RK-9803	diff_highlights_follow_last_edit	After prepending zero and typing again the two existing tinted rows should move to 3 and 5 until the 200ms delay expires, saw [1, 3, 5] then [1, 3, 5]
 RK-9804	diff_reload_collapsed_gaps	The comparison should show four collapsed unchanged regions before reload and three after reload, saw 0 and 0

@@ -1,13 +1,12 @@
 //! `WorkbenchApp` hot-reload wiring, action dispatch, tab management, and live `WhenContext`
 //! evaluation for the Keyboard Shortcuts Editor (`DRS-321`).
 
-use std::fs;
 use std::path::PathBuf;
 
 use rscode_core::LineEnding;
 use rscode_syntax::LanguageId;
 use rscode_workspace::{
-    CommandId, ExtensionKeybindingSpec, KeyChord, KeybindingMutation, KeybindingSource,
+    CommandId, ExtensionKeybindingSpec, KeybindingMutation,
     KeybindingsWatchEvent, KeychordMachine, WhenContext,
 };
 
@@ -17,7 +16,7 @@ use crate::{DiffSource, WorkbenchApp, to_cpui_shortcut};
 
 use super::io::{
     KeybindingsIoEvent, KeybindingsIoRequest, KeybindingsIoWorker, handle_import_vscode,
-    mutate_editor_binding, write_atomic,
+    apply_mutation, write_atomic,
 };
 use super::record::RecordKeysState;
 use super::{
@@ -36,11 +35,12 @@ impl WorkbenchApp {
     pub fn rebuild_keymap(&mut self) {
         let ext_specs = self.collect_extension_keybindings();
         let platform = self.keymap.platform();
-        let (machine, warn) = KeychordMachine::rebuild_layered(
+        let (machine, warn) = KeychordMachine::rebuild_with_catalog(
             platform,
             &ext_specs,
             self.user_keybindings_jsonc.as_deref(),
             &self.commands,
+            super::catalog::catalog_command_id,
         );
         self.candidates = machine
             .candidate_strokes()
@@ -188,9 +188,16 @@ impl WorkbenchApp {
         !dirty
     }
 
+    fn binding_label(&self, command: CommandId) -> String {
+        self.commands.get(command).map_or_else(
+            || crate::quick_input::ref_command_catalog().get(command.0)
+                .map_or_else(|| command.0.to_owned(), |e| e.palette_label.clone()),
+            |d| d.palette_label(),
+        )
+    }
+
     /// Dispatches a mutation against `keybindings.json` off the UI thread.
     pub fn apply_keybindings_editor_action(&mut self, action: KeybindingsEditorAction) {
-        // A single rebind may dispatch both an unbind and an update.
         if matches!(action,
             KeybindingsEditorAction::CommitBinding { .. }
             | KeybindingsEditorAction::RemoveBinding { .. }
@@ -202,17 +209,13 @@ impl WorkbenchApp {
         match action {
             KeybindingsEditorAction::None => {}
             KeybindingsEditorAction::StartRecord(cmd, prev_chord) => {
-                let label = self
-                    .commands
-                    .get(cmd)
-                    .map_or_else(
-                        || {
-                            crate::quick_input::ref_command_catalog()
-                                .get(cmd.0)
-                                .map_or_else(|| cmd.0.to_owned(), |e| e.palette_label.clone())
-                        },
-                        |d| d.palette_label(),
-                    );
+                self.keybindings_editor.edit_target = if let Some(chord) = prev_chord {
+                    let Some(target) = self.binding_target(cmd, chord, None, None) else { return };
+                    Some(target)
+                } else {
+                    None
+                };
+                let label = self.binding_label(cmd);
                 let state = &self.keybindings_editor;
                 let raw_when = state.rows.get(state.selected_row)
                     .filter(|row| state.has_selection && row.command == cmd
@@ -239,35 +242,22 @@ impl WorkbenchApp {
                 when,
             } => {
                 let mutation = if let Some(old) = previous_chord {
-                    KeybindingMutation::Update {
-                        match_key: Some(old.to_jsonc_spec()),
-                        match_command: command.0.to_owned(),
-                        new_key: new_chord.to_jsonc_spec(),
-                        new_when: when.clone(),
-                        clear_when: false,
-                    }
+                    let Some(target) = self.take_binding_target(command, old) else { return };
+                    target.edit(self.keymap.platform(), Some((new_chord, when.unwrap_or_default())))
                 } else {
                     // An update with no key would overwrite another shortcut for the command.
                     KeybindingMutation::Add {
                         key: new_chord.to_jsonc_spec(),
                         command: command.0.to_owned(),
-                        when: when.clone(),
+                        when,
                     }
                 };
-                self.commit_kb_mutation(mutation, previous_chord, command, when);
-            }
-            KeybindingsEditorAction::RemoveBinding {
-                command,
-                chord,
-                source,
-            } => {
-                let mutation = KeybindingMutation::Unbind {
-                    key: chord.to_jsonc_spec(),
-                    command: command.0.to_owned(),
-                    when: None,
-                    unbind_lower_layer: source != KeybindingSource::User,
-                };
                 self.dispatch_kb_mutation(mutation);
+            }
+            KeybindingsEditorAction::RemoveBinding { command, chord, source } => {
+                if let Some(target) = self.binding_target(command, chord, Some(source), None) {
+                    self.dispatch_kb_mutation(target.edit(self.keymap.platform(), None));
+                }
             }
             KeybindingsEditorAction::ResetBinding { command } => {
                 self.dispatch_kb_mutation(KeybindingMutation::ResetCommand {
@@ -279,17 +269,9 @@ impl WorkbenchApp {
                 chord,
                 current_when,
             } => {
-                let command_label = self
-                    .commands
-                    .get(command)
-                    .map_or_else(
-                        || {
-                            crate::quick_input::ref_command_catalog()
-                                .get(command.0)
-                                .map_or_else(|| command.0.to_owned(), |e| e.palette_label.clone())
-                        },
-                        |d| d.palette_label(),
-                    );
+                let Some(target) = self.binding_target(command, chord, None, Some(&current_when)) else { return };
+                self.keybindings_editor.edit_target = Some(target);
+                let command_label = self.binding_label(command);
                 self.keybindings_editor.recording = None;
                 self.keybindings_editor.editing_when = Some(EditWhenState {
                     command,
@@ -303,13 +285,11 @@ impl WorkbenchApp {
                 key_chord,
                 new_when,
             } => {
-                let trimmed = new_when.trim();
-                let when_opt = (!trimmed.is_empty()).then(|| trimmed.to_owned());
-                self.dispatch_kb_mutation(KeybindingMutation::UpdateWhen {
-                    match_key: key_chord.to_jsonc_spec(),
-                    match_command: command.0.to_owned(),
-                    new_when: when_opt,
-                });
+                if let Some(target) = self.take_binding_target(command, key_chord) {
+                    self.dispatch_kb_mutation(target.edit(
+                        self.keymap.platform(), Some((key_chord, new_when.trim().to_owned())),
+                    ));
+                }
             }
             KeybindingsEditorAction::CopyCommandId(cmd) => {
                 self.clipboard_mirror = Some(cmd.0.to_owned());
@@ -325,59 +305,20 @@ impl WorkbenchApp {
         }
     }
 
-    fn commit_kb_mutation(
-        &mut self,
-        mutation: KeybindingMutation,
-        previous_chord: Option<KeyChord>,
-        command: CommandId,
-        when: Option<String>,
-    ) {
-        if let Some(prev) = previous_chord
-            && self
-                .keymap
-                .rules()
-                .iter()
-                .any(|r| r.command == command && r.chord == prev && r.source != KeybindingSource::User)
-        {
-            self.dispatch_kb_mutation(KeybindingMutation::Unbind {
-                key: prev.to_jsonc_spec(),
-                command: command.0.to_owned(),
-                when: when.clone(),
-                unbind_lower_layer: true,
-            });
-        }
-        self.dispatch_kb_mutation(mutation);
-    }
-
     fn dispatch_kb_mutation(&mut self, mutation: KeybindingMutation) {
-        let platform = self.keymap.platform();
         if self.in_ui_frame {
             let path = self.keybindings_path.clone();
-            let fallback_jsonc = self
-                .user_keybindings_jsonc
-                .clone()
-                .unwrap_or_else(|| "[\n]\n".to_owned());
+            let fallback_jsonc = self.user_keybindings_jsonc.clone();
             self.ensure_kb_io_worker().send(KeybindingsIoRequest::Mutate {
                 path,
                 fallback_jsonc,
                 mutation,
-                platform,
             });
         } else {
-            let src = self
-                .keybindings_path
-                .as_deref()
-                .and_then(|p| fs::read_to_string(p).ok())
-                .or_else(|| self.user_keybindings_jsonc.clone())
-                .unwrap_or_else(|| "[\n]\n".to_owned());
-            match mutate_editor_binding(&src, mutation, platform) {
+            match apply_mutation(
+                self.keybindings_path.as_deref(), self.user_keybindings_jsonc.as_deref(), &mutation,
+            ) {
                 Ok(updated) => {
-                    if let Some(p) = self.keybindings_path.as_deref()
-                        && let Err(err) = write_atomic(p, &updated)
-                    {
-                        self.keybindings_editor.status_banner = Some((true, err.to_string()));
-                        return;
-                    }
                     self.keybindings_editor.status_banner = None;
                     self.apply_user_keybindings_jsonc(Some(updated));
                 }

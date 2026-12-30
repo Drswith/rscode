@@ -293,6 +293,7 @@ pub(super) fn render_group_actions(
         let mut routes = Vec::new();
         let mut tabs = Vec::new();
         let mut diff_view = None;
+        let mut lock = None;
         let choice = crate::vsc_ui::vsc_dropdown_menu(ui, &more_r, |menu| {
             for (i, (id, label, ..)) in buttons.iter().copied().enumerate() {
                 if !id.is_empty() && (!show_primary || !toolbar.visible(i)) {
@@ -314,7 +315,7 @@ pub(super) fn render_group_actions(
                 });
                 menu.separator();
             }
-            group_menu(menu, group, ctx, &mut routes, &mut tabs);
+            lock = group_menu(menu, group, ctx, &mut routes, &mut tabs);
         });
         if let Some(choice) = choice {
             if let Some((_, i)) = hidden.into_iter().find(|(id, _)| *id == choice) {
@@ -325,6 +326,8 @@ pub(super) fn render_group_actions(
                 events.tab_context_action = Some((group_id, group.active_tab, act));
             } else if diff_view == Some(choice) {
                 events.more_menu_command = Some((group_id, CommandId::DIFF_TOGGLE_INLINE));
+            } else if lock == Some(choice) {
+                events.more_menu_command = Some((group_id, crate::editor_groups::TOGGLE_LOCK_GROUP));
             }
         }
         if let Some(i) = primary {
@@ -352,10 +355,11 @@ fn group_menu(
     ctx: &GroupRenderCtx<'_>,
     routes: &mut Vec<(usize, TabContextAction)>,
     tabs: &mut Vec<(usize, usize)>,
-) {
+) -> Option<usize> {
     use crate::menus::{MenuId, MenuWhenEnv, global_menu_registry};
     let mut env = MenuWhenEnv::from_when_context(ctx.when_ctx);
     env.multiple_editor_groups = ctx.leaf_count > 1;
+    let mut lock = None;
     for items in global_menu_registry().eval_menu_grouped_with_env(MenuId::EditorTitle, &env) {
         for entry in items {
             let title = entry.title_key.as_str();
@@ -386,8 +390,11 @@ fn group_menu(
                     menu.item(title),
                     TabContextAction::ConfigureEditors { tabs: false },
                 ),
-                "workbench.action.toggleMaximizeEditorGroup"
-                | "workbench.action.toggleEditorGroupLock" => {
+                "workbench.action.toggleEditorGroupLock" => {
+                    lock = Some(menu.item(title).checked(group.is_locked).id());
+                    continue;
+                }
+                "workbench.action.toggleMaximizeEditorGroup" => {
                     menu.item(title).disabled(true);
                     continue;
                 }
@@ -397,4 +404,5 @@ fn group_menu(
         }
         menu.separator();
     }
+    lock
 }

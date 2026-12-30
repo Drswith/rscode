@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
-use rscode_workspace::Platform;
+use rscode_workspace::{CommandId, KeyChord, KeybindingSource, KeychordMachine, Platform, WhenExpr};
 use serde_json::Value;
 
 const LABELS_TXT: &str = include_str!("vscode_command_labels.txt");
@@ -46,6 +46,41 @@ pub(super) struct CatalogCommand {
     pub id: String,
     pub label: String,
     pub rules: Vec<CatalogRule>,
+}
+
+impl CatalogCommand {
+    /// User edits affect the shortcut table even before a command can be dispatched.
+    pub(super) fn bindings<'a>(
+        &'static self,
+        keymap: &'a KeychordMachine,
+    ) -> impl Iterator<Item = (KeyChord, &'a str, KeybindingSource)> {
+        let platform = keymap.platform();
+        let edits = keymap.catalog_overrides(CommandId(&self.id));
+        let user = edits.iter().rev().filter_map(|(chord, entry)| {
+            (!entry.command.starts_with('-')).then_some((
+                *chord, entry.when.as_deref().unwrap_or("").trim(), KeybindingSource::User,
+            ))
+        });
+        let live = self.rules.iter().any(|r| r.live_dom && r.key_for_platform(platform).is_some());
+        let defaults = self.rules.iter().filter_map(move |rule| {
+            if live && !rule.live_dom {
+                return None;
+            }
+            let chord = KeyChord::parse_for_platform(rule.key_for_platform(platform)?, platform).ok()?;
+            let removed = edits.iter().any(|(key, entry)| {
+                *key == chord && entry.command.starts_with('-')
+                    && WhenExpr::removal_matches(&rule.when, entry.when.as_deref().unwrap_or(""))
+            });
+            (!removed).then_some((chord, rule.when.as_str(), KeybindingSource::System))
+        });
+        user.chain(defaults)
+    }
+}
+
+pub(super) fn catalog_command_id(id: &str) -> Option<CommandId> {
+    let catalog = keybinding_catalog();
+    let idx = *catalog.by_id.get(id)?;
+    Some(CommandId(&catalog.commands[idx].id))
 }
 
 /// Lazily parsed dump + label table.
@@ -218,6 +253,50 @@ fn json_str(val: Option<&Value>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_chord_catalog_edits_survive_reload_without_adding_dispatch_rules() {
+        use rscode_workspace::{CommandRegistry, KeybindingMutation, mutate_keybindings_jsonc};
+        let platform = Platform::MacOs;
+        let registry = CommandRegistry::with_vscode_defaults();
+        let load = |json: &str| {
+            let (map, warning) = KeychordMachine::rebuild_with_catalog(
+                platform, &[], Some(json), &registry, catalog_command_id,
+            );
+            assert_eq!(warning, None);
+            map
+        };
+        let catalog = keybinding_catalog();
+        let defaults = load("[]");
+        for id in ["editor.action.inlineSuggest.commit", "editor.action.inlineSuggest.commitAlternativeAction"] {
+            let command = catalog_command_id(id).unwrap();
+            let entry = &catalog.commands[catalog.by_id[id]];
+            let original: Vec<_> = entry.bindings(&defaults).collect();
+            assert_eq!(original.len(), 2);
+            for (i, &(chord, condition, source)) in original.iter().enumerate() {
+                for replacement in [None, Some((chord, "editorTextFocus".to_owned()))] {
+                    let edit = KeybindingMutation::EditRow {
+                        command: id.into(), chord, source, original_when: condition.into(),
+                        replacement: replacement.clone(), platform,
+                    };
+                    let json = mutate_keybindings_jsonc("[]", &edit).unwrap();
+                    let map = load(&json);
+                    assert!(map.has_removed_default(command));
+                    assert!(!map.rules().iter().any(|r| r.command == command));
+                    let rows: Vec<_> = entry.bindings(&map).collect();
+                    assert_eq!(rows.len(), 1 + usize::from(replacement.is_some()));
+                    assert!(rows.contains(&original[1 - i]));
+                    assert!(!rows.contains(&original[i]));
+                    if replacement.is_some() {
+                        assert!(rows.contains(&(chord, "editorTextFocus", KeybindingSource::User)));
+                    }
+                    let reset = KeybindingMutation::ResetCommand { command: id.into() };
+                    let restored = load(&mutate_keybindings_jsonc(&json, &reset).unwrap());
+                    assert_eq!(entry.bindings(&restored).collect::<Vec<_>>(), original);
+                }
+            }
+        }
+    }
 
     #[test]
     fn labels_follow_source_titles_and_keyboard_shortcuts_categories() {

@@ -1,3 +1,5 @@
+mod placement;
+
 use crate::model::build_breadcrumbs_for_path;
 use crate::{
     Arc, AutoSaveMode, Bitmap, BufferEntry, BufferId, DiffSource, EDITOR_TAB_WIDTH, EditorGroup,
@@ -219,10 +221,7 @@ impl WorkbenchApp {
             line_ending,
             breadcrumbs: crumbs,
         };
-        self.tab_views.insert(tab_id, TabViewState::default());
-        if let Some(group) = self.editor_groups.active_grid_group_mut() {
-            group.open_or_focus(tab, preview);
-        }
+        self.open_grid_tab(tab, preview, None);
         self.find_widget.mark_dirty();
         self.focus_editor_pending = true;
         self.sync_active_metadata();
@@ -300,7 +299,7 @@ impl WorkbenchApp {
         Some(id)
     }
 
-    /// Opens a workspace file in the active editor group (`preview = true` for single-click).
+    /// Opens a workspace file, respecting group locks (`preview = true` for single-click).
     pub fn open_file(&mut self, rel_path: &Path, preview: bool) -> bool {
         if rel_path
             .extension()
@@ -344,8 +343,7 @@ impl WorkbenchApp {
         preview: bool,
         record_nav: bool,
     ) -> bool {
-        let group_id = self.editor_groups.active_group_id;
-        self.show_loaded_document_in_group(rel_path, buf_id, preview, record_nav, group_id)
+        self.show_loaded_document_at(rel_path, buf_id, preview, record_nav, None)
     }
 
     pub(crate) fn show_loaded_document_in_group(
@@ -355,6 +353,17 @@ impl WorkbenchApp {
         preview: bool,
         record_nav: bool,
         group_id: u64,
+    ) -> bool {
+        self.show_loaded_document_at(rel_path, buf_id, preview, record_nav, Some(group_id))
+    }
+
+    fn show_loaded_document_at(
+        &mut self,
+        rel_path: &Path,
+        buf_id: BufferId,
+        preview: bool,
+        record_nav: bool,
+        target: Option<u64>,
     ) -> bool {
         if record_nav
             && let Some(prev) = self.current_nav_location()
@@ -392,10 +401,9 @@ impl WorkbenchApp {
             line_ending,
             breadcrumbs: crumbs,
         };
-        self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.find_group_mut(group_id) {
-            group.open_or_focus(tab, preview);
-        }
+        let Some(group_id) = self.open_grid_tab(tab, preview, target) else {
+            return false;
+        };
         if group_id != self.editor_groups.active_group_id {
             return true;
         }
