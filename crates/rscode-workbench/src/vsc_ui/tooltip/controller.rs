@@ -157,7 +157,7 @@ impl Phase {
 #[derive(Clone, Copy)]
 struct Label {
     target: Target,
-    key: u64,
+    key: Option<u64>,
     card: Rect,
     anchor: Rect,
 }
@@ -171,6 +171,7 @@ struct Controller {
     pointer: Option<(f32, f32)>,
     anchor_pointer: Option<(f32, f32)>,
     over_anchor: bool,
+    over_card: bool,
     menu_open: bool,
     pointer_dismissed: bool,
     dismissed_focus: Option<Id>,
@@ -212,7 +213,17 @@ pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
     // Check the last layout before painting so a later sibling can take over
     // without drawing the old card underneath it for one frame.
     let mut anchors = ui.local_mut("hover-anchors", Vec::<Rect>::new, std::mem::take);
-    state.over_anchor = state
+    // hoverWidget.ts CompositeMouseTracker: only the arrow is pointer-transparent.
+    // The card blocks anchors underneath it, without extending its mouseout timer.
+    state.over_card = state.label.is_some_and(|label| {
+        state.pointer.is_some_and(|(x, y)| label.card.contains(x, y))
+            && match state.phase {
+                Phase::Visible(..) => true,
+                Phase::Leaving(_, left) => ui.elapsed().saturating_sub(left) < MOUSE_OUT_DELAY,
+                _ => false,
+            }
+    });
+    state.over_anchor = !state.over_card && state
         .pointer
         .is_some_and(|(x, y)| anchors.iter().any(|r| r.contains(x, y)));
     if let Some((_, bounds, _)) = state.suppressed {
@@ -238,12 +249,12 @@ fn label_id(text: &str) -> u64 {
 }
 
 impl VscHoverTooltip {
-    pub(in crate::vsc_ui) fn remember_label(text: &str, card: Rect, anchor: Rect) {
+    pub(in crate::vsc_ui) fn remember_card(text: Option<&str>, card: Rect, anchor: Rect) {
         let mut state = STATE.get();
         if let Phase::Visible(target, _) = state.phase {
             state.label = Some(Label {
                 target,
-                key: label_id(text),
+                key: text.map(label_id),
                 card,
                 anchor,
             });
@@ -272,14 +283,19 @@ pub(crate) fn end_frame(ui: &mut Ui<'_>) {
     if !state.seen && state.phase.target().is_some() {
         state.phase = Phase::Idle;
     }
-    if !matches!(state.phase, Phase::Visible(..) | Phase::Leaving(..))
-        || state
-            .label
-            .is_some_and(|label| Some(label.target) != state.phase.target())
-    {
-        state.label = None;
+    // cpui hit-tests the previous layout. Retain the identity through the frame
+    // that removes the card, until the newly exposed anchor can be visited.
+    if let Some(label) = state.label {
+        let exposed = matches!(state.phase, Phase::Warm(..))
+            && state.pointer.is_some_and(|(x, y)| label.card.contains(x, y));
+        if !exposed && !matches!(state.phase, Phase::Visible(t, _) | Phase::Leaving(t, _) if t == label.target) {
+            state.label = None;
+        }
     }
     STATE.set(state);
+    if state.over_card && state.label.is_some() {
+        ui.set_cursor(cpui::CursorIcon::Default);
+    }
     ui.local_mut("workbench-hover", Controller::default, |c| *c = state);
     ui.local_mut("hover-anchors", Vec::new, |a| *a = ANCHORS.take());
 }
@@ -296,6 +312,9 @@ impl Controller {
     fn input(&mut self, ui: &Ui<'_>) {
         let menu_open = floating_menu::active_menu_rect().is_some();
         if self.pointer != ui.pointer() || (self.menu_open && !menu_open) {
+            if matches!(self.phase, Phase::Warm(..)) {
+                self.label = None;
+            }
             self.pointer = ui.pointer();
             self.pointer_dismissed = false;
             self.dismissed_focus = self.focus;
@@ -349,7 +368,8 @@ impl Controller {
             self.suppressed = None;
         }
         let Some(old) = self.label else { return false };
-        if old.target == target || self.pointer.is_none_or(|(x, y)| old.card.contains(x, y)) {
+        let Some(key) = old.key else { return false };
+        if old.target == target || self.pointer.is_none() {
             return false;
         }
         let now = ui.elapsed();
@@ -359,10 +379,17 @@ impl Controller {
             _ => return false,
         };
         let remaining = MOUSE_OUT_DELAY.saturating_sub(now.saturating_sub(left));
-        if delay >= remaining || !matches(old.key) {
+        // Revealing the same content under a departing card continues its dwell.
+        if self.pointer.is_some_and(|(x, y)| old.card.contains(x, y)) {
+            if matches(key) {
+                self.phase = Phase::Pending(target, left);
+            }
             return false;
         }
-        self.suppressed = Some((target.id, rect, old.key));
+        if delay >= remaining || !matches(key) {
+            return false;
+        }
+        self.suppressed = Some((target.id, rect, key));
         self.over_anchor = false;
         if matches!(self.phase, Phase::Warm(..)) {
             // The old anchor was visited first. Paint the matching text in its original place.
@@ -519,7 +546,7 @@ impl VscHoverTooltip {
         let hovered = match state.focus.filter(|_| state.dismissed_focus.is_none()) {
             Some(focus) => focus == id,
             None => {
-                !state.pointer_dismissed
+                !state.pointer_dismissed && !state.over_card
                     && bounds.map_or_else(
                         || anchor.hovered(),
                         |r| ui.pointer().is_some_and(|(x, y)| r.contains(x, y)),

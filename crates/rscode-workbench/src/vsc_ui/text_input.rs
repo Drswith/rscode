@@ -155,7 +155,10 @@ impl<'a> VscInputOptionToggle<'a> {
         if resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
-        super::action::bind(ui, &resp, "", opt.aria_label);
+        // toggle.ts uses the default (above) hover, keeping the next input row clear.
+        if !opt.aria_label.is_empty() {
+            super::VscHoverTooltip::show_attached(ui, &resp, opt.aria_label, None::<&str>, cpui::Side::Top);
+        }
         resp.clicked()
     }
 }

@@ -353,9 +353,7 @@ pub(crate) fn resource_hover(
     let card_rect = super::VscHoverTooltip::leaving_label()
         .map_or(cpui::Rect::new(left, top, width.round(), height), |(card, _)| card);
     let bounds = card_rect.inset(STROKE_THICKNESS, STROKE_THICKNESS);
-    if complete {
-        super::VscHoverTooltip::remember_label(text.as_str(), card_rect, r);
-    }
+    super::VscHoverTooltip::remember_card(complete.then_some(text.as_str()), card_rect, r);
     let glass = if pal.modern_ui { backdrop(ui, bounds) } else { None };
     let card = card.bg(if glass.is_some() { border } else if pal.modern_ui { bg.alpha(1.0) } else { bg });
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))

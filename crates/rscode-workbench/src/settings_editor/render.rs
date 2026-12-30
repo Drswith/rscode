@@ -550,7 +550,7 @@ fn category_title(ui: &mut Ui<'_>, title: &str, active: bool, fg: cpui::Color) -
         let label = setting_text(ui, title).truncate().text_color(if active { fg } else { fg.alpha(0.9) });
         if active { label.font_bold(); }
     });
-    crate::vsc_ui::action::bind(ui, &response, "", title);
+    crate::vsc_ui::VscHoverTooltip::show_element_label(ui, &response, title);
     response
 }
 
