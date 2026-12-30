@@ -327,7 +327,7 @@ fn quick_reveal_definition_aside_activates_second_group() {
 
 const TS: &str = "function main() {\n  return 1;\n}\nconst other = 2;\n";
 
-fn check_positions(contents: &str, cases: &[(&str, usize, usize)], id: &str) {
+fn check_positions(contents: &str, cases: &[(&str, usize, usize)]) {
     let tmp = project(&[("a.txt", contents)]);
     let mut h = open(&tmp, "a.txt");
     h.app
@@ -354,12 +354,11 @@ fn check_positions(contents: &str, cases: &[(&str, usize, usize)], id: &str) {
     }
     assert!(
         errors.is_empty(),
-        "[{id}] Go to Line mismatches (query, observed position): {errors:?}"
+        "Go to Line mismatches (query, observed position): {errors:?}"
     );
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn quick_unicode_offsets_and_clamped_lines() {
     check_positions(
         "a\tb\nhello\n😀x",
@@ -372,7 +371,6 @@ fn quick_unicode_offsets_and_clamped_lines() {
             (":5", 2, 1),
             (":-1", 3, 3),
         ],
-        "RK-1407",
     );
 }
 

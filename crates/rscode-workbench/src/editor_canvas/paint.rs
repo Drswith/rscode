@@ -180,7 +180,7 @@ pub fn paint_editor_viewport_with_options(
         };
 
         let mut num_buf = [0_u8; 16];
-        let preview = crate::group_view::symbol_preview(snap.group_id, snap.tab_id);
+        let preview = snap.preview;
         for &(display_row, line) in visible_lines.iter() {
             let row_y = rect.y + layout.pad_top + display_row as f32 * layout.line_h - snap.scroll_y;
             if row_y + layout.line_h < rect.y || row_y > rect.y + rect.h {
@@ -497,7 +497,7 @@ fn paint_wrapped_rows(
     let line_count = buf.line_count().max(1);
     let mut segs: Vec<WrapSegment> = Vec::new();
     let mut num_buf = [0_u8; 16];
-    let preview = crate::group_view::symbol_preview(snap.group_id, snap.tab_id);
+    let preview = snap.preview;
     let mut vis_row = 0_u32;
     let end_vis_row = first_display_row.saturating_add(visible_row_cap as u32);
     let selections = buf.selections().as_slice();

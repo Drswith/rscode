@@ -1,6 +1,6 @@
 use super::{
     menu_click,
-    support::{center, desktop, label, shortcut, workspace},
+    support::{Desktop, center, desktop, editor, label, selection, shortcut, workspace},
 };
 use cpui::{Key, Shortcut};
 use rscode_workbench::WorkbenchApp;
@@ -361,10 +361,31 @@ fn a_multi_chord_keybinding_is_dispatched() {
     run_binding("a_multi_chord_keybinding_is_dispatched");
 }
 
+fn goto_line(query: &str) -> Desktop {
+    let contents: String = (1..=200).map(|line| format!("line {line}\n")).collect();
+    let mut h = editor(&contents);
+    shortcut(&mut h, "ctrl-g");
+    h.type_text(query);
+    h.settle();
+    assert_eq!(h.app.quick_input_query, format!(":{query}"));
+    assert_eq!(selection(&h), (0, 0));
+    h
+}
+
+#[test]
+fn go_to_line_previews_the_line_before_enter() {
+    let h = goto_line("150");
+    let view = h.app.active_tab_view().unwrap();
+    assert!(view.scroll_y > 0.);
+    assert_eq!(view.preview_line, Some(150));
+    let y = 149.5 * h.app.active_editor_settings().render.line_height - view.scroll_y;
+    assert!((y - view.last_rect.h * 0.5).abs() < 1.);
+}
+
 #[test]
 fn go_to_line_commits_the_requested_column_and_escape_restores_the_view() {
     for (key, position) in [(Key::Enter, (150, 3)), (Key::Escape, (1, 1))] {
-        let mut h = super::support::goto_line("150:3");
+        let mut h = goto_line("150:3");
         h.key(key);
         h.settle();
         let tab = h
@@ -375,6 +396,7 @@ fn go_to_line_commits_the_requested_column_and_escape_restores_the_view() {
             .active_tab_ref()
             .unwrap();
         assert_eq!((tab.cursor_line, tab.cursor_col), position);
+        assert_eq!(h.app.active_tab_view().unwrap().preview_line, None);
         assert!(!h.app.quick_input_open);
         assert_eq!(
             h.app.active_tab_view().unwrap().scroll_y > 0.,

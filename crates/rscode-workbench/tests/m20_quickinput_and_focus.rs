@@ -554,3 +554,82 @@ fn explorer_workspace_header_hover_reveals_and_hides_four_actions() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn goto_line_only_commits_a_valid_editor_target() {
+    let (setup, kinds) = make_setup(1024, 768);
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    while app.active_buffer_entry().is_some() {
+        app.editor_groups.close_active_tab_or_group();
+    }
+    let mut h = Harness::with(setup, app);
+    let prompt = |app: &WorkbenchApp| app.quick_input_items().remove(0).label;
+    h.app.open_quick_input(QuickInputMode::GotoLine, ":2".into());
+    h.settle();
+    assert_eq!(prompt(&h.app), "Open a text editor first to go to a line or an offset.");
+    h.key(Key::Enter);
+    h.settle();
+    assert!(h.app.quick_input_open);
+    h.key(Key::Escape);
+    h.settle();
+
+    h.app.open_memory_buffer("go.txt".into(), "a\n\t文x\n😀z", false);
+    h.app.goto_line_in_active_tab(3, Some(2));
+    h.app.open_quick_input(QuickInputMode::GotoLine, ":".into());
+    h.settle();
+    for input in ["", "bad"] {
+        h.type_text(input);
+        h.settle();
+        assert_eq!(prompt(&h.app), "Type a line number to go to (from 1 to 3).");
+        h.key(Key::Enter);
+        h.settle();
+        assert!(h.app.quick_input_open);
+        assert!(h.app.quick_input_peek.is_none());
+        assert_eq!(h.app.active_buffer_entry().unwrap().buffer.selections().primary().head, 7);
+    }
+    h.key(Key::Escape);
+    h.settle();
+    h.app.open_quick_input(QuickInputMode::GotoLine, ":2:".into());
+    h.settle();
+    assert!(prompt(&h.app).ends_with("(from 1 to 8)."));
+    h.type_text("7");
+    h.settle();
+    assert_eq!(prompt(&h.app), "Press 'Enter' to go to line 2 at column 7.");
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(h.app.active_buffer_entry().unwrap().buffer.selections().primary().head, 4);
+    h.app.open_quick_input(QuickInputMode::GotoLine, "::9".into());
+    h.settle();
+    assert_eq!(prompt(&h.app), "Press 'Enter' to go to line 3 at column 3.");
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(h.app.active_buffer_entry().unwrap().buffer.selections().primary().head, 7);
+}
+
+#[test]
+fn goto_line_centers_the_wrapped_row_without_consuming_the_origin() {
+    let (setup, kinds) = make_setup(1024, 768);
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    app.apply_settings_jsonc(
+        Some(r#"{"editor.wordWrap":"wordWrapColumn","editor.wordWrapColumn":20}"#), None,
+    ).unwrap();
+    app.open_memory_buffer("wrap.txt".into(), &format!("{}\nnext", "x".repeat(2000)), false);
+    let mut h = Harness::with(setup, app);
+    h.settle();
+    let origin = h.app.active_tab_view().unwrap().scroll_y;
+    h.app.open_quick_input(QuickInputMode::GotoLine, ":2".into());
+    h.settle();
+    let view = h.app.active_tab_view().unwrap();
+    assert!(view.scroll_y > view.last_rect.h);
+    let preview = view.scroll_y;
+    h.key(Key::Escape);
+    h.settle();
+    assert_eq!(h.app.active_tab_view().unwrap().scroll_y, origin);
+    h.app.open_quick_input(QuickInputMode::GotoLine, ":2".into());
+    h.settle();
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(h.app.active_tab_view().unwrap().scroll_y, preview);
+}

@@ -36,6 +36,7 @@ impl WorkbenchApp {
                 .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
             let snap = EditorPaintSnapshot {
                 buffer_id: buf_id,
+                preview: group_view::symbol_preview(group_id, tab_id, self.tab_views.get(&tab_id)),
                 tab_id,
                 group_id,
                 is_group_active: active,

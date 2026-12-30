@@ -120,10 +120,8 @@ impl WorkbenchApp {
         {
             let target = id.clone();
             self.preview_theme(&target);
-        } else if self.quick_input_mode == QuickInputMode::CategorizedSymbols
-            && let QuickInputAction::GotoLine { line, .. } = item.action
-        {
-            self.peek_scroll_to_line(line);
+        } else if self.quick_input_mode == QuickInputMode::CategorizedSymbols {
+            self.preview_line_item(items);
         }
     }
 }

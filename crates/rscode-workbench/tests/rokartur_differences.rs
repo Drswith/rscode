@@ -349,16 +349,6 @@ fn keybindings_are_not_dispatched_while_an_ime_composition_is_in_progress() {
 
 #[test]
 #[ignore = "explicit difference suite"]
-fn go_to_line_previews_the_line_before_enter() {
-    let h = support::goto_line("150");
-    assert!(
-        h.app.active_tab_view().unwrap().scroll_y > 0.,
-        "[RK-028] Ctrl+G did not reveal line 150 while typing"
-    );
-}
-
-#[test]
-#[ignore = "explicit difference suite"]
 fn a_duplicate_name_keeps_the_new_file_editor_open() {
     let (ws, mut h) = support::workspace();
     h.app

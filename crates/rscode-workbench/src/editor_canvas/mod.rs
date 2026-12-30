@@ -233,6 +233,8 @@ pub struct EditorPaintSnapshot {
     pub scroll_x: f32,
     /// Vertical scroll offset in logical pixels.
     pub scroll_y: f32,
+    /// One-based inclusive preview range for the current tab.
+    pub preview: Option<(u32, u32)>,
     /// Active IME preedit text (empty when not composing).
     pub preedit: String,
     /// Active IME cursor byte range within `preedit`.

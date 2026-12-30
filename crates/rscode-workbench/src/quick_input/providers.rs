@@ -6,7 +6,7 @@ use crate::WorkbenchApp;
 use crate::editor_groups::EditorGroup;
 use crate::quick_input::{
     QuickInputAction, QuickInputItem, QuickInputMode, SYMBOL_CATEGORY_ORDER,
-    parse_goto_line, strip_mode_prefix, symbol_category,
+    strip_mode_prefix, symbol_category,
 };
 use crate::view_containers::{ViewContainerId as View, ViewSlot};
 
@@ -62,6 +62,12 @@ impl WorkbenchApp {
             }
             QuickInputMode::EditorPicker => {
                 let key = ("editor-picker", &self.explorer_panes.ux.editor_picker, &self.quick_input_query);
+                ui.local(key, || Rc::new(self.quick_input_items()))
+            }
+            QuickInputMode::GotoLine => {
+                let model = self.active_buffer_entry().map(|e| (e.buffer.id(), e.buffer.version()));
+                let key = ("goto-line", model, &self.quick_input_query,
+                    crate::status_bar::active_buffer_indentation(self).1);
                 ui.local(key, || Rc::new(self.quick_input_items()))
             }
             QuickInputMode::CustomizeLayout => super::customize_layout::cached_items(self, ui),
@@ -138,28 +144,7 @@ impl WorkbenchApp {
             QuickInputMode::CategorizedSymbols => {
                 self.quick_input_symbol_items(&needle_lower, true)
             }
-            QuickInputMode::GotoLine => {
-                if let Some((line, col)) = parse_goto_line(&self.quick_input_query) {
-                    let hint = col.map_or_else(
-                        || format!("Line {line}"),
-                        |c| format!("Line {line}, Column {c}"),
-                    );
-                    vec![QuickInputItem::new(
-                        format!("Go to {hint}"),
-                        "Move cursor in active editor",
-                        "Enter",
-                        QuickInputAction::GotoLine { line, col },
-                    )]
-                } else {
-                    vec![QuickInputItem::new(
-                        "Type a line number (e.g. 15 or 15:8)",
-                        "Go to Line/Column",
-                        ":",
-                        QuickInputAction::GotoLine { line: 1, col: None },
-                    )
-                    .with_plain_hint()]
-                }
-            }
+            QuickInputMode::GotoLine => vec![self.goto_line_item()],
             QuickInputMode::Help => quick_input_help_items(&needle_lower, self.nls()),
             QuickInputMode::Views => self.quick_input_view_items(&needle_lower),
             QuickInputMode::MoveView | QuickInputMode::MoveViewDestination => {

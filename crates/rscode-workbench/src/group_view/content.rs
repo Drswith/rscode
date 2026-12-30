@@ -348,7 +348,7 @@ pub(super) fn render_group_body(
             last_rect.h,
         );
         let mut rev = rev;
-        let preview = breadcrumb_picker::symbol_preview(group.id, tab.id);
+        let preview = breadcrumb_picker::symbol_preview(group.id, tab.id, view);
         let modal = settings_editor.modal_open || keybindings_editor.modal_open;
         let covered = modal
             || ctx.when_ctx.contains(rscode_workspace::WhenContext::QUICK_INPUT_OPEN)

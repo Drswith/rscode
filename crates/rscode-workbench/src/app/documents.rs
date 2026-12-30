@@ -479,15 +479,13 @@ impl WorkbenchApp {
             eff.render.line_numbers,
         );
         let hidden = editor_canvas::hidden_ranges_from_folds(&entry.syntax.folds, &view.folded_lines);
-        let caret = editor_canvas::compute_ime_caret_local_rect_with_tab(
-            &entry.buffer,
-            &layout,
-            &hidden,
-            view.scroll_x,
-            view.scroll_y,
-            "",
-            None,
-            eff.render.tab_width,
+        let (_, row, col) = layout.navigation_position(
+            &entry.buffer, entry.buffer.selections().primary().head, &hidden, rect.w, &eff.render,
+        );
+        let caret = Rect::new(
+            layout.code_origin_x + col as f32 * layout.cell_w - view.scroll_x,
+            layout.pad_top + row as f32 * layout.line_h - view.scroll_y,
+            2.0, layout.line_h,
         );
         let margin_y = layout.line_h;
         if caret.y < margin_y {
