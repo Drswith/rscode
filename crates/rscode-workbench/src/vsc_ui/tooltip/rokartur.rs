@@ -468,3 +468,53 @@ fn live_status_left_edge_is_the_remote_indicator() {
             .any(|e| e.name() == Some("Open a Remote Window"))
     );
 }
+
+#[test]
+fn identical_split_labels_keep_the_old_card_only_until_mouseout() {
+    let mut h = focus("workbench.view.explorer");
+    h.app
+        .apply_settings_jsonc(Some(r#"{"workbench.hover.delay":150}"#), None)
+        .unwrap();
+    h.app.open_memory_buffer("src/app.ts".into(), "interface Greeting {}", false);
+    h.app
+        .execute_command(CommandId("workbench.action.splitEditor"));
+    h.settle();
+    let points = |name: &str, tab: bool| {
+        let mut points: Vec<_> = h
+            .all(Role::Label)
+            .into_iter()
+            .filter(|e| e.name() == Some(name) && (e.center().1 < 68.) == tab)
+            .map(|e| e.center())
+            .collect();
+        points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(points.len(), 2, "{name} {tab:?}");
+        [points[0], points[1]]
+    };
+    let [symbol, other_symbol] = points("Greeting", false);
+    let [left, right] = points("src", false);
+    let [_, file] = points("app.ts", false);
+    let [other, tab] = points("app.ts", true);
+    let mut hover = |pt, ms| {
+        h.move_to(pt);
+        h.frame();
+        h.advance(Duration::from_millis(ms));
+        h.frame();
+        active_tooltip_id()
+    };
+    let old = hover(left, 280).expect("first folder");
+    assert_eq!(hover((left.0 + 1., left.1), 280), Some(old));
+    assert_eq!(hover(right, 30), Some(old));
+    assert_eq!(hover(right, 280), None);
+    assert_eq!(hover((right.0 + 1., right.1), 280), None);
+    assert_eq!(hover((700., 500.), 280), None);
+    let new = hover(right, 280).expect("re-entered folder");
+    assert_ne!(new, old);
+    let title = hover(tab, 280).expect("different text");
+    let crumb = hover(file, 280).expect("the tab card covers this breadcrumb");
+    assert_ne!(title, crumb);
+    assert_eq!(hover(other, 30), Some(crumb));
+    assert_eq!(hover(other, 280), None);
+    let sym = hover(other_symbol, 280).expect("symbol");
+    assert_eq!(hover(symbol, 30), Some(sym));
+    assert_eq!(hover(symbol, 280), None);
+}

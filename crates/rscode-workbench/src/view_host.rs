@@ -423,14 +423,26 @@ impl WorkbenchApp {
             SearchViewAction::ToggleFile { rel_path } => self.search_view.results.toggle_file_collapsed(&rel_path),
             SearchViewAction::DismissFile { rel_path } => self.search_view.results.dismiss_file(&rel_path),
             SearchViewAction::DismissMatch { rel_path, match_id } => self.search_view.results.dismiss_match(&rel_path, match_id),
-            SearchViewAction::OpenMatch { rel_path, line, byte_col, .. } => {
-                if self.open_file(&rel_path, false) {
-                    let col_1 = self.active_buffer_entry().map_or(byte_col as u32 + 1, |e| {
-                        let line_str = e.buffer.line_cow_without_newline(line);
-                        let safe = byte_col.min(line_str.len());
-                        line_str.get(..safe).unwrap_or_else(|| line_str.as_ref()).chars().count() as u32 + 1
+            SearchViewAction::OpenMatch { rel_path, line, byte_col, matched } => {
+                if self.open_file(&rel_path, false)
+                    && let Some(id) = self.path_to_buffer.get(&rel_path)
+                    && self.active_buffer_id() == Some(*id)
+                    && let Some(entry) = self.buffers.get(id)
+                {
+                    // Search reports UTF-8 bytes, not display columns or character offsets.
+                    let offset = |byte: usize| entry.buffer.point_to_char(rscode_core::TextPoint {
+                        line,
+                        col_utf8: u32::try_from(byte).unwrap_or(u32::MAX),
                     });
-                    self.goto_line_in_active_tab(line + 1, Some(col_1));
+                    let start = offset(byte_col);
+                    let end_byte = byte_col.saturating_add(matched.len());
+                    // Navigation is still useful if the user edited the hit after the search.
+                    let end = if entry.buffer.line_cow_without_newline(line).get(byte_col..end_byte) == Some(&matched) {
+                        offset(end_byte)
+                    } else {
+                        start
+                    };
+                    self.jump_to_find_match(start..end);
                 }
             }
         }
