@@ -103,6 +103,20 @@ pub(super) fn hidden_commands() -> &'static HashSet<String> {
     })
 }
 
+// commandsQuickAccess.ts matches the label or alias, never a mix of fragments from both.
+fn matches_qualified(label: &str, query: &str) -> bool {
+    let mut words = label.split_whitespace();
+    query.split_whitespace().all(|part| {
+        words.any(|word| {
+            if part.is_ascii() {
+                word.get(..part.len()).is_some_and(|s| s.eq_ignore_ascii_case(part))
+            } else {
+                word.to_lowercase().starts_with(&part.to_lowercase())
+            }
+        })
+    })
+}
+
 impl WorkbenchApp {
     // Keep one immutable result per active query. cpui drops it when the picker closes.
     pub(super) fn palette_picks(&self, ui: &mut cpui::Ui<'_>) -> Rc<Vec<QuickInputItem>> {
@@ -111,6 +125,7 @@ impl WorkbenchApp {
                 "command-palette",
                 &self.quick_input_query,
                 self.menu_when_env(),
+                self.remote_session().is_active(),
                 self.commands.all().len(),
                 self.extensions.menu_command_revision,
                 self.keymap_revision,
@@ -126,11 +141,19 @@ impl WorkbenchApp {
         // VS Code displays commands as `Category: Title`, so accept `>` queries containing
         // colons (e.g. `>View:` or `>View: Close All`) by treating `:` as a token separator.
         let cmd_query = needle_lower.replace(':', " ");
+        let qualified_name = needle_lower
+            .split_once(':')
+            .filter(|(_, title)| !title.trim().is_empty())
+            .map(|(category, title)| (category.trim(), title.split_whitespace().collect::<String>()));
+        let qualified = qualified_name.is_some();
         let platform = self.keymap.platform();
         let hidden = hidden_commands();
         let env = self.menu_when_env();
         let available = |entry: &'static RefCommandEntry| {
             !hidden.contains(&entry.id)
+                // terminalNativeContribution.ts registers NewLocal only for remote windows.
+                && (entry.id != "workbench.action.terminal.newLocal" || self.remote_session().is_active())
+                && (entry.when.as_deref() != Some("focusedView != ''") || env.view.is_some())
                 && env.command_enabled(CommandId(&entry.id))
                 && self.commands.get(CommandId(&entry.id)).is_none_or(|desc| {
                     desc.category != "Extension" || self.command_enabled(desc.id)
@@ -138,7 +161,7 @@ impl WorkbenchApp {
                 && !entry.id.contains(".chat.")
                 && entry.category.as_deref() != Some("Chat")
         };
-        let ref_pick = |entry: &'static RefCommandEntry| {
+        let ref_pick = |entry: &'static RefCommandEntry, label: &str| {
             let hint = entry
                 .key_for_platform(platform)
                 .and_then(|spec| {
@@ -147,7 +170,7 @@ impl WorkbenchApp {
                 .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
                 .unwrap_or_default();
             QuickInputItem::new(
-                entry.palette_label.clone(),
+                label,
                 "",
                 hint,
                 QuickInputAction::RunCommand(CommandId(&entry.id)),
@@ -162,8 +185,7 @@ impl WorkbenchApp {
             .filter(|desc| !crate::menus::is_filtered_internal_command(desc.id.0))
             .filter(|desc| env.command_enabled(desc.id) && !hidden.contains(desc.id.0))
             .filter(|desc| desc.category != "Extension" || self.command_enabled(desc.id))
-            .map(|desc| {
-                seen.insert(desc.id.0);
+            .filter_map(|desc| {
                 let mut label = self.commands.localized_palette_label(desc, self.nls());
                 // The tab action and the Command Palette have distinct English titles.
                 if desc.id == CommandId::CLOSE_EDITOR_GROUP
@@ -172,6 +194,16 @@ impl WorkbenchApp {
                 {
                     label = entry.palette_label.clone();
                 }
+                if let Some((category, name)) = &qualified_name
+                    && !matches_qualified(&label, needle_lower)
+                    && !matches_qualified(&desc.palette_label(), needle_lower)
+                    // Some titles abbreviate the action, e.g. Close Editor / closeActiveEditor.
+                    && !(desc.category.eq_ignore_ascii_case(category)
+                        && desc.id.0.rsplit('.').next().is_some_and(|id| id.eq_ignore_ascii_case(name)))
+                {
+                    return None;
+                }
+                seen.insert(desc.id.0);
                 seen_labels.insert(label.to_ascii_lowercase());
                 let hint = self
                     .keymap
@@ -179,22 +211,35 @@ impl WorkbenchApp {
                     .or_else(|| self.keymap.rule_for(desc.id).map(|r| r.chord))
                     .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
                     .unwrap_or_default();
-                QuickInputItem::new(label, "", hint, QuickInputAction::RunCommand(desc.id))
+                Some(QuickInputItem::new(label, "", hint, QuickInputAction::RunCommand(desc.id)))
             })
             .collect();
 
         // Prefer localized workbench descriptors over duplicate catalog entries.
-        for entry in ref_command_catalog().search(&cmd_query) {
+        for entry in ref_command_catalog().entries() {
             let id_str: &'static str = entry.id.as_str();
-            if seen.contains(id_str) || !available(entry) {
+            if seen.contains(id_str)
+                || (!qualified && !entry.matches_query(&cmd_query))
+                || !available(entry)
+            {
                 continue;
             }
-            let label_key = entry.palette_label.to_ascii_lowercase();
+            // The bundle dump can contain a menu title without the F1 category.
+            let mut label = entry.palette_label.as_str();
+            if qualified && !matches_qualified(label, needle_lower) {
+                let Some(alias) = crate::keybindings_editor::command_label(id_str)
+                    .filter(|alias| matches_qualified(alias, needle_lower))
+                else {
+                    continue;
+                };
+                label = alias;
+            }
+            let label_key = label.to_ascii_lowercase();
             if !seen_labels.insert(label_key) {
                 continue;
             }
             seen.insert(id_str);
-            items.push(ref_pick(entry));
+            items.push(ref_pick(entry, label));
         }
         // filters.ts matchesWords treats a trailing separator as a word boundary.
         if let Some(word) = needle_lower.strip_suffix(':').filter(|w| !w.is_empty()) {
@@ -207,7 +252,6 @@ impl WorkbenchApp {
                     // ViewTitle conditions constrain the toolbar, not the command's F1 entry.
                     match entry.when.as_deref() {
                         Some("multipleEditorGroups") if !env.multiple_editor_groups => return false,
-                        Some("focusedView != ''") if env.view.is_none() => return false,
                         Some(when)
                             if !label.starts_with(needle_lower)
                                 && !when.starts_with("view == ")
@@ -250,7 +294,7 @@ impl WorkbenchApp {
                         continue;
                     }
                     if entry.title.to_ascii_lowercase().contains(title_q) {
-                        items.push(ref_pick(entry).with_inline_group("similar commands"));
+                        items.push(ref_pick(entry, &entry.palette_label).with_inline_group("similar commands"));
                         break;
                     }
                 }
@@ -275,10 +319,48 @@ fn catalog_only_entries_are_searchable_but_do_not_enter_history() {
 }
 
 #[test]
+fn category_and_complete_command_name_still_find_a_shorter_title() {
+    let app = WorkbenchApp::default();
+    let picks = app.command_items("view: close active editor");
+    let close = QuickInputAction::RunCommand(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert_eq!(picks.first().map(|p| &p.action), Some(&close));
+    assert!(!app.command_items("view: active close editor").iter().any(|p| p.action == close));
+}
+
+#[test]
+fn task_palette_accepts_the_fourth_word_match() {
+    use cpui_test::{Harness, Setup};
+    let mut app = WorkbenchApp::with_platform(Vec::new(), rscode_workspace::Platform::MacOs);
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    h.shortcut(cpui::Shortcut::parse("cmd-shift-p").unwrap());
+    h.settle();
+    h.type_text("Tasks: Run Task");
+    h.settle();
+    let picks = h.app.quick_input_items();
+    assert_eq!(
+        picks.iter().take(4).map(|p| p.label.as_str()).collect::<Vec<_>>(),
+        ["Tasks: Rerun All Running Tasks", "Tasks: Restart Running Task",
+         "Tasks: Run Build Task", "Tasks: Run Task"]
+    );
+    for _ in 0..3 {
+        h.key(cpui::Key::Down);
+    }
+    h.key(cpui::Key::Enter);
+    h.settle();
+    assert_eq!(h.app.quick_input_mode, super::QuickInputMode::TaskPicker);
+    forget(CommandId::RUN_TASK);
+}
+
+#[test]
 fn qualified_query_prefers_the_requested_category() {
     let app = WorkbenchApp::new(Vec::new());
     let picks = app.command_items("terminal: create new terminal");
     assert_eq!(picks[0].action, QuickInputAction::RunCommand(CommandId::TERMINAL_NEW));
+    assert!(!matches_qualified("View: Move Activity Bar to Top", "view: move view"));
+    assert!(matches_qualified("View: Move Panel Views", "view: move view"));
 }
 
 #[test]

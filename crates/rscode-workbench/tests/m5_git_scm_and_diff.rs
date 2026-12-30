@@ -674,3 +674,78 @@ fn m5_working_tree_diff_edit_save_undo_multi_hunk_stage_and_revert() {
 
     let _ = fs::remove_dir_all(&repo);
 }
+
+#[test]
+fn diff_context_targets_follow_aligned_lines_and_keep_snapshots_read_only() {
+    use cpui_test::Role;
+    use rscode_workbench::vsc_ui::floating_menu::active_menu_rect;
+
+    let repo = init_temp_git_repo("context");
+    let path = Path::new("app.rs");
+    let original = fs::read_to_string(repo.join(path)).unwrap();
+    let modified = format!("// added\n{original}");
+    fs::write(repo.join(path), &modified).unwrap();
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(vec![repo.clone()]);
+    app.set_font_kinds(kinds);
+    app.apply_settings_jsonc(Some(r#"{"editor.lineHeight":28}"#), None).unwrap();
+    poll_until(&mut app, Duration::from_secs(5), |a| a.workspace_index.is_some());
+    app.open_diff_tab(path, false, false).unwrap();
+    let mut h = Harness::with(setup.motion(false), app);
+    h.settle();
+    let r = h.app.active_diff_tab().unwrap().last_rect;
+    let line = h.app.active_editor_settings().render.line_height;
+    let y = r.y + line * 2.5;
+    let center = r.x + r.w * 0.5;
+    let right = center + rscode_workbench::DIFF_CENTER_STRIP_W * 0.5;
+    let open = |h: &mut Harness<WorkbenchApp>, x, y| {
+        h.secondary_click_at((x, y));
+        h.settle();
+    };
+    let choose = |h: &mut Harness<WorkbenchApp>, name| {
+        let point = h.find(Role::Label, name).expect("menu action").center();
+        h.move_to(point);
+        h.click_at(point);
+        h.settle();
+    };
+    open(&mut h, center, y);
+    assert!(active_menu_rect().is_none(), "connector");
+    open(&mut h, r.x + 6., r.y + line * 0.5);
+    assert!(active_menu_rect().is_none(), "original side spacer");
+    open(&mut h, r.x + 6., y);
+    choose(&mut h, "Add Breakpoint");
+    assert!(h.app.debug_state().breakpoints_for_path(path).unwrap().contains(&3));
+    open(&mut h, right + 6., y);
+    choose(&mut h, "Remove Breakpoint");
+    assert!(h.app.debug_state().breakpoints_for_path(path).is_none());
+    open(&mut h, r.x + 6., r.bottom() - 6.);
+    choose(&mut h, "Add Breakpoint");
+    let eof = h.app.active_buffer_entry().unwrap().buffer.line_count();
+    assert!(h.app.debug_state().breakpoints_for_path(path).unwrap().contains(&eof));
+
+    open(&mut h, r.x + 110., y);
+    assert!(h.find(Role::Label, "Cut").is_none());
+    assert!(h.find(Role::Label, "Paste").is_none());
+    choose(&mut h, "Copy");
+    assert_eq!(h.app.active_buffer_entry().unwrap().buffer.text(), modified);
+    open(&mut h, right + 110., y);
+    choose(&mut h, "Cut");
+    assert_eq!(h.app.active_buffer_entry().unwrap().buffer.text(), modified.replace("    let version = 1;\n", ""));
+
+    choose(&mut h, "Inline");
+    let diff = h.app.active_diff_tab().unwrap();
+    assert!(diff.inline_mode);
+    let removed = diff.inline_rows.iter().position(|row| {
+        row.left_line == Some(1) && row.right_line.is_none()
+    }).expect("cut line in original");
+    let removed_y = diff.last_rect.y + (removed as f32 + 0.5) * line - diff.scroll_y;
+    open(&mut h, center, removed_y);
+    assert!(h.find(Role::Label, "Cut").is_none());
+    choose(&mut h, "Copy");
+    open(&mut h, center, r.y + line * 0.5);
+    assert!(h.find(Role::Label, "Cut").is_some());
+    h.key(Key::Escape);
+    h.settle();
+    drop(h);
+    fs::remove_dir_all(repo).unwrap();
+}

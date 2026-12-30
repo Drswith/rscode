@@ -11,6 +11,8 @@ use crate::{
     WorkbenchApp, settings_editor,
 };
 
+const COMPARE_ACTIVE_FILE: CommandId = CommandId("workbench.files.action.compareFileWith");
+
 impl WorkbenchApp {
     /// Executes a resolved `CommandId` against workbench state.
     pub fn execute_command(&mut self, id: CommandId) {
@@ -26,6 +28,7 @@ impl WorkbenchApp {
             CommandId::QUICK_OPEN => {
                 self.open_quick_input(QuickInputMode::Files, String::new());
             }
+            COMPARE_ACTIVE_FILE => self.pick_file_to_compare(),
             CommandId::GOTO_LINE => {
                 self.open_quick_input(QuickInputMode::GotoLine, ":".to_owned());
             }

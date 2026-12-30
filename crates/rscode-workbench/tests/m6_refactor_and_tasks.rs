@@ -23,6 +23,10 @@ use rscode_workspace::{
     CommandId, Platform, ProblemMatcherKind, TaskDefinition, TaskGroup, TaskSource, WhenContext,
 };
 
+#[allow(dead_code)]
+#[path = "rokartur/support.rs"]
+mod support;
+
 fn tmp_dir(label: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "rscode-m6-wb-{label}-{}-{}",
@@ -311,6 +315,91 @@ fn m6_ac3_fifty_thousand_symbols_search_and_inlay_hints_render_fast() {
 }
 
 #[test]
+fn m6_task_picker_runs_only_the_selected_task_and_invalidates_old_rows() {
+    let tmp = support::fixture();
+    let ws = tmp.0.join("folder");
+    let profile = tmp.0.join("User/tasks.json");
+    let workspace = ws.join(".vscode/tasks.json");
+    fs::create_dir_all(ws.join(".vscode")).unwrap();
+    fs::create_dir(tmp.0.join("User")).unwrap();
+    fs::write(&workspace, r#"{"tasks":[{"label":"lint","command":"echo folder"}]}"#).unwrap();
+    fs::write(&profile, r#"{"tasks":[{"label":"lint","command":"echo profile"}]}"#).unwrap();
+    let mut h = support::desktop(WorkbenchApp::with_settings_path(vec![ws], tmp.0.join("User/settings.json")));
+    let open = |h: &mut support::Desktop| {
+        h.app.execute_command(CommandId::RUN_TASK);
+        assert!(h.app.quick_input_items().is_empty());
+        let revision = h.app.tasks_ui().revision;
+        support::wait_for(h, |a| a.tasks_ui().revision != revision);
+        h.app.quick_input_items()
+    };
+    // Publish a completed scan between frames, with Enter already queued for the first paint.
+    h.app.open_task_picker();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while h.app.tasks_ui().tasks.is_empty() {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+        h.app.poll_background_updates();
+    }
+    h.key(cpui::Key::Enter);
+    assert!(h.app.quick_input_open && h.app.tasks_ui().active_label.is_none());
+    let items = h.app.quick_input_items();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].label, items[1].label);
+    assert_eq!(items[1].detail, "User");
+    h.key(cpui::Key::Down);
+    assert!(h.app.tasks_ui().active_label.is_none());
+    h.key(cpui::Key::Enter);
+    support::wait_for(&mut h, |a| a.tasks_ui().exit_summary.is_some());
+    assert!(h.app.tasks_ui().output_lines.iter().any(|line| line.text == "profile"));
+
+    fs::write(profile, "{").unwrap();
+    let refreshed = open(&mut h);
+    assert_eq!(refreshed.len(), 1);
+    assert_ne!(refreshed[0].action, items[0].action);
+    fs::remove_file(workspace).unwrap();
+    assert!(open(&mut h).is_empty());
+}
+
+#[test]
+fn m6_task_presentation_preserves_user_panels_and_reveals_only_silent_failures() {
+    let tmp = support::fixture();
+    let mut h = support::desktop(WorkbenchApp::with_platform(vec![tmp.0.clone()], Platform::MacOs));
+    let tasks = rscode_workspace::parse_tasks_jsonc(r#"{"tasks":[
+        {"label":"quiet","command":"echo ok","presentation":{"reveal":"silent"}},
+        {"label":"hidden","command":"exit 3","presentation":{"reveal":"never"}},
+        {"label":"close","command":"echo closing","presentation":{"close":true}},
+        {"label":"fail","command":"exit 3","presentation":{"reveal":"silent"}}
+    ]}"#).unwrap();
+    let finish = |h: &mut support::Desktop| support::wait_for(h, |app| app.tasks_ui().exit_summary.is_some());
+    h.app.panel_visible = false;
+    h.app.panel_tab = PanelTab::Problems;
+    for task in &tasks[..2] {
+        h.app.run_task_definition(task, &tmp.0);
+        assert!(!h.app.panel_visible);
+        finish(&mut h);
+        assert!(!h.app.panel_visible);
+    }
+    h.app.run_task_definition(&tasks[2], &tmp.0);
+    assert!(h.app.panel_visible && h.app.panel_tab == PanelTab::Output);
+    finish(&mut h);
+    assert!(!h.app.panel_visible && h.app.panel_tab == PanelTab::Problems);
+
+    h.app.run_task_definition(&tasks[2], &tmp.0);
+    h.app.panel_tab = PanelTab::Problems;
+    finish(&mut h);
+    assert!(h.app.panel_visible && h.app.panel_tab == PanelTab::Problems);
+
+    h.app.panel_visible = false;
+    h.app.run_task_definition(&tasks[3], &tmp.0);
+    assert!(!h.app.panel_visible);
+    finish(&mut h);
+    assert!(h.app.panel_visible && h.app.panel_tab == PanelTab::Output);
+    h.app.run_task_definition(&tasks[2], &tmp.0);
+    finish(&mut h);
+    assert!(h.app.panel_visible && h.app.panel_tab == PanelTab::Output);
+}
+
+#[test]
 fn m6_ac4_task_runner_streams_output_and_populates_problems_panel() {
     let ws = tmp_dir("taskwb");
     fs::write(ws.join("main.rs"), "fn main() { let a = 1; }\n").unwrap();
@@ -335,6 +424,7 @@ fn m6_ac4_task_runner_streams_output_and_populates_problems_panel() {
         group: TaskGroup::Build { is_default: true },
         problem_matcher: ProblemMatcherKind::Rustc,
         source: TaskSource::TasksJson,
+        presentation: Default::default(),
     };
 
     app.run_task_definition(&task, &ws);
@@ -487,6 +577,7 @@ fn m6_task_clean_rebuild_clears_stale_diagnostics_from_problems() {
             group: TaskGroup::Build { is_default: true },
             problem_matcher: ProblemMatcherKind::Rustc,
             source: TaskSource::TasksJson,
+            presentation: Default::default(),
         };
         app.run_task_definition(&task, &ws);
         let deadline = Instant::now() + Duration::from_secs(5);

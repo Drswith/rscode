@@ -118,7 +118,7 @@ impl WorkbenchApp {
             Some(desc) if desc.category == "Extension" => {
                 self.ext_ui.has_supervisor() && self.extensions.menu_command_owners.contains_key(id.0)
             }
-            None if id.0 != "workbench.action.toggleMaximizedPanel" => false,
+            None if !matches!(id, super::COMPARE_ACTIVE_FILE | CommandId("workbench.action.toggleMaximizedPanel")) => false,
             _ => self.menu_when_env().command_enabled(id),
         }
     }
@@ -134,6 +134,9 @@ impl MenuWhenEnv {
     #[must_use]
     pub fn command_enabled(&self, id: CommandId) -> bool {
         match id {
+            super::COMPARE_ACTIVE_FILE => {
+                self.editor_buffer && !self.side_by_side_active && self.workspace_folder_count > 0
+            }
             CommandId("editor.action.clipboardCopyAction") => self.can_copy_editor_text(),
             CommandId("editor.action.clipboardCutAction") => self.editor_writable && self.can_copy_editor_text(),
             CommandId("editor.action.clipboardPasteAction")

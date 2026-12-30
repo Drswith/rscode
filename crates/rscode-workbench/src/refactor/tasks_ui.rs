@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use crate::panels_shell::surfaces;
 use crate::vsc_ui::action;
@@ -9,12 +10,13 @@ use cpui::{CursorIcon, Style, Ui};
 use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{
-    TaskDefinition, TaskDiagnostic, TaskDiagnosticSeverity, TaskEvent, TaskHandle, TaskStream, detect_workspace_tasks,
+    TaskDefinition, TaskDiagnostic, TaskDiagnosticSeverity, TaskEvent, TaskHandle, TaskStream,
+    WorkspaceIndex, detect_workspace_tasks, parse_tasks_jsonc,
 };
 
 use crate::problems_panel::DiagnosticsStore;
 use crate::vsc_ui::{VscTextInput, vsc_dropdown_menu};
-use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
+use crate::{QuickInputMode, WorkbenchApp, WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 const MAX_OUTPUT_LINES: usize = 2000;
 
@@ -33,10 +35,17 @@ pub struct TaskOutputEntry {
 /// State managing detected tasks, active background task handle, and `OUTPUT` panel lines.
 #[derive(Default)]
 pub struct TasksUiState {
-    /// Discovered tasks from `.vscode/tasks.json`, `Cargo.toml`, `package.json`, and `Makefile`.
+    /// Workspace tasks followed by tasks from the configured user profile.
     pub tasks: Vec<TaskDefinition>,
+    pub(crate) picker_root: Option<PathBuf>,
+    pending_tasks: Option<Receiver<(Vec<TaskDefinition>, usize)>>,
+    pub(super) user_start: Option<usize>,
+    pub(crate) task_generation: u64,
     /// Currently running (or most recently finished) background task handle.
     active_handle: Option<TaskHandle>,
+    pub(super) reveal_on_failure: bool,
+    pub(super) restore_hidden_tab: Option<crate::PanelTab>,
+    pub(super) finished_success: Option<bool>,
     /// Label of the last executed task.
     pub active_label: Option<String>,
     /// Whether the active task is currently running.
@@ -85,12 +94,25 @@ impl TasksUiState {
 
     /// Re-scans `workspace_root` for `.vscode/tasks.json`, `Cargo.toml`, `package.json`, and `Makefile`.
     pub fn refresh_tasks(&mut self, workspace_root: &Path) {
+        self.reset_tasks(Some(workspace_root.to_owned()));
         self.tasks = detect_workspace_tasks(workspace_root);
+    }
+
+    fn reset_tasks(&mut self, root: Option<PathBuf>) {
+        // A new receiver per request prevents late scans from replacing a newer list.
+        self.pending_tasks = None;
+        self.tasks.clear();
+        self.user_start = None;
+        self.picker_root = root;
+        self.task_generation = self.task_generation.wrapping_add(1);
         self.revision = self.revision.wrapping_add(1);
     }
 
     /// Attaches a newly spawned task handle, clearing previous task output and diagnostics.
     pub fn attach_handle(&mut self, handle: TaskHandle) {
+        self.reveal_on_failure = false;
+        self.restore_hidden_tab = None;
+        self.finished_success = None;
         self.active_label = Some(handle.label().to_owned());
         self.running = handle.is_running();
         self.exit_summary = None;
@@ -168,6 +190,7 @@ impl TasksUiState {
                     error,
                 } => {
                     self.running = false;
+                    self.finished_success = Some(success);
                     let summary = if let Some(err) = error {
                         format!("Failed: {err}")
                     } else if success {
@@ -209,6 +232,66 @@ impl TasksUiState {
             self.output_lines.remove(0);
         }
         self.output_lines.push(TaskOutputEntry { stream, text });
+    }
+}
+
+impl WorkbenchApp {
+    pub(crate) fn task_root(&self) -> Option<&Path> {
+        self.workspace_index
+            .as_ref()
+            .map(WorkspaceIndex::root)
+            .or_else(|| self.workspace_paths.first().map(PathBuf::as_path))
+    }
+
+    /// Opens an empty picker and publishes both task sources as one ordered list.
+    pub fn open_task_picker(&mut self) {
+        self.open_quick_input(QuickInputMode::TaskPicker, String::new());
+        let root = self.task_root().map(Path::to_owned);
+        self.tasks_ui.reset_tasks(root.clone());
+        let Some(root) = root else { return };
+        let user_file = self.settings_path.as_ref().map(|p| p.with_file_name("tasks.json"));
+        let wake = self.make_wake_cb();
+        let (tx, rx) = mpsc::sync_channel(1);
+        let scan = move || {
+            let mut tasks = detect_workspace_tasks(&root);
+            let user_start = tasks.len();
+            if let Some(file) = user_file
+                && file != root.join(".vscode/tasks.json")
+                && let Ok(text) = std::fs::read_to_string(file)
+                && let Ok(user) = parse_tasks_jsonc(&text)
+            {
+                tasks.extend(user);
+            }
+            if tx.send((tasks, user_start)).is_ok() {
+                wake();
+            }
+        };
+        match std::thread::Builder::new().name("rscode-task-picker".into()).spawn(scan) {
+            Ok(_) => self.tasks_ui.pending_tasks = Some(rx),
+            Err(err) => self.lsp_status_message = Some(format!("Cannot load tasks: {err}")),
+        }
+    }
+
+    pub(crate) fn poll_task_picker(&mut self) {
+        if self.tasks_ui.picker_root.is_some() && self.tasks_ui.picker_root.as_deref() != self.task_root() {
+            self.tasks_ui.reset_tasks(None);
+            return;
+        }
+        let Some(rx) = &self.tasks_ui.pending_tasks else { return };
+        if self.quick_input_open
+            && matches!(self.quick_input_mode, QuickInputMode::TaskPicker | QuickInputMode::Tasks)
+        {
+            match rx.try_recv() {
+                Ok((tasks, user_start)) => {
+                    self.tasks_ui.tasks = tasks;
+                    self.tasks_ui.user_start = Some(user_start);
+                    self.tasks_ui.revision = self.tasks_ui.revision.wrapping_add(1);
+                }
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => {}
+            }
+        }
+        self.tasks_ui.pending_tasks = None;
     }
 }
 

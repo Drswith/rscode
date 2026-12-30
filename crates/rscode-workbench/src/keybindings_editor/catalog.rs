@@ -72,7 +72,7 @@ pub(super) fn keybinding_catalog() -> &'static KeybindingCatalog {
     CATALOG.get_or_init(parse_catalog)
 }
 
-pub(super) fn command_label(id: &str) -> Option<&'static str> {
+pub(crate) fn command_label(id: &str) -> Option<&'static str> {
     keybinding_catalog().label(id)
 }
 

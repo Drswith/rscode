@@ -74,7 +74,8 @@ pub use settings::{
 };
 pub use tasks::{
     ProblemMatcherKind, ProblemMatcherState, TaskDefinition, TaskDiagnostic,
-    TaskDiagnosticSeverity, TaskEvent, TaskGroup, TaskHandle, TaskRunner, TaskSource, TaskStream,
+    TaskDiagnosticSeverity, TaskEvent, TaskGroup, TaskHandle, TaskPresentation, TaskReveal,
+    TaskRunner, TaskSource, TaskStream,
     default_build_task, detect_workspace_tasks, match_problem_line, parse_tasks_jsonc,
     strip_windows_verbatim_prefix,
 };

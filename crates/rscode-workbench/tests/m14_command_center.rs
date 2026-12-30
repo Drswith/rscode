@@ -169,6 +169,7 @@ fn quick_access_help_views_terms_tasks_and_extensions() {
         group: TaskGroup::None,
         problem_matcher: Default::default(),
         source: TaskSource::TasksJson,
+        presentation: Default::default(),
     });
     // Seed a declarative installed extension metadata entry for `ext ` routing.
     app.extensions.installed.push(ExtensionRecord {

@@ -41,7 +41,7 @@ pub struct PathInstallResult {
 use crate::WorkbenchApp;
 use crate::quick_input::{QuickInputAction, QuickInputItem, QuickInputMode};
 use rscode_lsp::{LspEvent, PositionEncoding};
-use rscode_workspace::{WorkspaceIndex, default_build_task, TaskRunner};
+use rscode_workspace::{TaskReveal, TaskRunner, WorkspaceIndex, default_build_task};
 
 /// M6 V1.3 WorkbenchApp wiring (kept out of `lib.rs` to ratchet the monolith downward).
 impl WorkbenchApp {
@@ -376,12 +376,7 @@ impl WorkbenchApp {
     /// Runs the default build task (`Cmd/Ctrl+Shift+B`), streaming output to `OUTPUT`
     /// and forwarding Problem Matcher diagnostics straight into `PROBLEMS`.
     pub fn run_default_build_task(&mut self) -> bool {
-        let Some(root) = self
-            .workspace_index
-            .as_ref()
-            .map(|i| i.root().to_path_buf())
-            .or_else(|| self.workspace_paths.first().cloned())
-        else {
+        let Some(root) = self.task_root().map(Path::to_owned) else {
             return false;
         };
         self.tasks_ui.refresh_tasks(&root);
@@ -393,27 +388,48 @@ impl WorkbenchApp {
         true
     }
 
-    /// Opens Quick Input in Task Picker mode showing all detected workspace tasks.
-    pub fn open_task_picker(&mut self) {
-        if let Some(root) = self
-            .workspace_index
-            .as_ref()
-            .map(|i| i.root().to_path_buf())
-            .or_else(|| self.workspace_paths.first().cloned())
-        {
-            self.tasks_ui.refresh_tasks(&root);
-        }
-        self.open_quick_input(QuickInputMode::TaskPicker, String::new());
-    }
-
-    /// Spawns `task` in `root`, reveals the `OUTPUT` bottom panel, and attaches its handle.
+    /// Spawns `task` in `root` and applies its output presentation policy.
     pub fn run_task_definition(&mut self, task: &rscode_workspace::TaskDefinition, root: &Path) {
         let wake = self.make_wake_cb();
         let handle = TaskRunner::spawn(task, root, wake);
         self.tasks_ui.attach_handle(handle);
+        match task.presentation.reveal {
+            TaskReveal::Always => {
+                if task.presentation.close && !self.panel_visible {
+                    self.tasks_ui.restore_hidden_tab = Some(self.panel_tab);
+                }
+                self.reveal_task_output();
+            }
+            TaskReveal::Silent => self.tasks_ui.reveal_on_failure = true,
+            TaskReveal::Never => {}
+        }
+    }
+
+    fn reveal_task_output(&mut self) {
         self.panel_visible = true;
         self.panel_tab = crate::PanelTab::Output;
+        self.view_containers.set_active(&crate::ViewContainerId::Output);
         self.terminal_focused = false;
+    }
+
+    pub(crate) fn poll_task_presentation(&mut self) {
+        // Switching away transfers ownership, even if the user returns before completion.
+        if self.tasks_ui.restore_hidden_tab.is_some()
+            && (!self.panel_visible
+                || self.panel_tab != crate::PanelTab::Output
+                || self.view_containers.active_panel != crate::ViewContainerId::Output
+                || self.tasks_ui.selected_channel() != tasks_ui::DEFAULT_OUTPUT_CHANNELS[0])
+        {
+            self.tasks_ui.restore_hidden_tab = None;
+        }
+        let Some(success) = self.tasks_ui.finished_success.take() else { return };
+        if !success && self.tasks_ui.reveal_on_failure {
+            self.reveal_task_output();
+        } else if let Some(previous) = self.tasks_ui.restore_hidden_tab.take() {
+            self.panel_visible = false;
+            self.panel_tab = previous;
+            self.view_containers.set_active(&crate::ViewContainerId::from_panel_tab(previous));
+        }
     }
 
     /// Installs the `rscode` shell command symlink into `/usr/local/bin/rscode` (macOS/Unix).
@@ -572,15 +588,18 @@ impl WorkbenchApp {
                             || t.command.to_ascii_lowercase().contains(&needle_lower)
                     })
                     .map(|(idx, t)| {
+                        let user = self.tasks_ui.user_start.is_some_and(|start| idx >= start);
                         QuickInputItem::new(
                             t.label.clone(),
-                            if t.args.is_empty() {
+                            if user {
+                                "User".to_owned()
+                            } else if t.args.is_empty() {
                                 t.command.clone()
                             } else {
                                 format!("{} {}", t.command, t.args.join(" "))
                             },
-                            format!("{:?}", t.source),
-                            QuickInputAction::RunTask(idx),
+                            if user { String::new() } else { format!("{:?}", t.source) },
+                            QuickInputAction::RunTask(idx, self.tasks_ui.task_generation),
                         )
                     })
                     .collect()

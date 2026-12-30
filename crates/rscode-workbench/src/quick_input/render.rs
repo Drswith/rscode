@@ -92,7 +92,7 @@ impl WorkbenchApp {
         let is_customize_layout = controller == QuickInputMode::CustomizeLayout;
 
         let pointer = ui.pointer();
-        let event = ui.local_mut("quick-input-key", super::keys::PickerKey::default, std::mem::take);
+        let mut event = ui.local_mut("quick-input-key", super::keys::PickerKey::default, std::mem::take);
         let keyboard = event.key.is_some() || !ui.input().keys.is_empty() || !ui.input().text.is_empty();
         let (prev, enabled) = ui.local("quick-input-pointer", || (pointer, false));
         let hover_enabled = !keyboard && ui.window_focused() && (enabled || crate::focus_zone::pointer_action(ui, prev));
@@ -107,6 +107,13 @@ impl WorkbenchApp {
         };
         if self.quick_input_selected >= items.len() {
             self.quick_input_selected = 0;
+        }
+        // Input queued before the scan completed must not execute an unseen task.
+        let new_tasks = matches!(items.first().map(|i| &i.action),
+            Some(QuickInputAction::RunTask(_, generation))
+                if ui.local_mut("shown-tasks", || None, |last| last.replace(*generation) != Some(*generation)));
+        if new_tasks && event.key == Some(cpui::Key::Enter) {
+            event.key = None;
         }
 
         let nls = std::sync::Arc::clone(&self.nls_catalog);
@@ -594,7 +601,7 @@ impl WorkbenchApp {
         if let Some(q) = ws_symbol_query {
             self.request_workspace_symbols_live(&q);
         }
-        if let Some(action) = clicked_action {
+        if !new_tasks && let Some(action) = clicked_action {
             self.apply_quick_input_action(action);
         }
         // quickInputController.ts:742–787 clears the previous controller's rows.

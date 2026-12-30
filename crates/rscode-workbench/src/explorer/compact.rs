@@ -24,8 +24,10 @@ pub struct ExplorerUxState {
     pub(crate) editor_picker: Option<crate::quick_input::EditorPicker>,
     /// Resource, directory flag and tab that was active on invocation.
     pub(crate) timeline_target: Option<(PathBuf, bool, Option<u64>)>,
-    /// Absolute source and cut flag. Cut is deferred until Paste is confirmed.
+    /// The file picker must not replace Explorer's independent Select for Compare source.
+    pub(crate) compare_picker: Option<(PathBuf, PathBuf)>,
     pub(crate) comparison_source: Option<PathBuf>,
+    /// Absolute source and cut flag. Cut is deferred until Paste is confirmed.
     pub(crate) file_clipboard: Option<(PathBuf, bool)>,
     pub(crate) pending_reveal: Option<PathBuf>,
     pub(super) selection_cleared: bool,
@@ -74,6 +76,7 @@ impl ExplorerUxState {
             editor_picker: None,
             timeline_target: None,
             comparison_source: None,
+            compare_picker: None,
             file_clipboard: None,
             pending_reveal: None,
             selection_cleared: false,

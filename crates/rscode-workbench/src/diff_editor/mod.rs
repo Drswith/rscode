@@ -1,7 +1,10 @@
 //! Pure-CPU dual-pane & inline Diff editor (`Frame::cell_*` + `cpui_render::Path::cubic_to`
 //! / `Frame::fill_path` Bezier connector ribbons via `zeno`) (`M5-AC4`).
 
+mod hit;
 pub mod paint;
+
+pub(crate) use hit::DiffTarget;
 
 use std::ops::Range;
 use std::path::PathBuf;
@@ -13,7 +16,6 @@ use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::editor_canvas::{
     CursorStyleMode, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_PAD_TOP, EDITOR_TAB_WIDTH,
-    char_cell_width,
 };
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
@@ -430,33 +432,13 @@ impl DiffTabState {
         if self.inline_mode {
             return None;
         }
-        let cell_w = self.last_cell_width.max(4.0);
-        let left_w = ((self.last_rect.w - DIFF_CENTER_STRIP_W) * 0.5).max(80.0);
-        let right_origin_x = left_w + DIFF_CENTER_STRIP_W;
-        if local_x < right_origin_x {
+        let origin = hit::left_width(self.last_rect.w) + DIFF_CENTER_STRIP_W;
+        if local_x < origin {
             return None;
         }
-        let gutter_w = diff_gutter_width(right_buf.line_count(), cell_w);
-        let row_idx = ((local_y - DIFF_PAD_TOP + self.scroll_y) / line_h.max(8.0))
-            .floor()
-            .max(0.0) as usize;
-        let row = self.aligned.rows.get(row_idx)?;
-        let line_idx = row.right_line?;
-        let line_str = right_buf.line_cow_without_newline(line_idx);
-        let rel_x = (local_x - right_origin_x - gutter_w - 6.0 + self.scroll_x).max(0.0);
-        let target_col = (rel_x / cell_w).round() as u32;
-        let mut col = 0_u32;
-        let mut char_offset = 0_usize;
-        for ch in line_str.chars() {
-            let cw = char_cell_width(ch, col, tab_width);
-            if col + cw > target_col {
-                break;
-            }
-            col += cw;
-            char_offset += 1;
-        }
-        let line_start = right_buf.rope().line_to_char(line_idx as usize);
-        Some(line_start + char_offset)
+        let row = self.aligned.rows.get(self.row_at(local_y, line_h))?;
+        let gutter = diff_gutter_width(right_buf.line_count(), self.last_cell_width.max(4.0));
+        self.char_at(right_buf, row.right_line?, local_x - origin - gutter, tab_width)
     }
 }
 

@@ -231,6 +231,7 @@ fn task_runner_streams_output_and_emits_diagnostics() {
         group: TaskGroup::Build { is_default: true },
         problem_matcher: ProblemMatcherKind::Rustc,
         source: TaskSource::TasksJson,
+        presentation: Default::default(),
     };
 
     let handle = TaskRunner::spawn(

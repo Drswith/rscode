@@ -89,7 +89,6 @@ fn the_product_icon_theme_picker_writes_the_accepted_theme() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn the_command_palette_takes_focus_from_the_view_so_move_focused_view_is_not_listed() {
     let (_ws, mut h) = workspace();
     h.click_at(outline(&h));
