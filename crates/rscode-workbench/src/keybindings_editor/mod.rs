@@ -9,7 +9,7 @@ pub mod render;
 mod row_keys;
 mod wiring;
 
-pub(crate) use catalog::command_label;
+pub(crate) use catalog::{command_label, menu_shortcut};
 pub(crate) use io::KeybindingsIoWorker;
 
 use std::collections::{HashMap, HashSet};

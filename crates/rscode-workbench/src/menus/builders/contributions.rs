@@ -68,7 +68,7 @@ pub(crate) fn append_history_commands<T>(
     );
 }
 
-pub(super) fn append_entries<T>(
+pub(crate) fn append_entries<T>(
     menu: &mut VscMenuBuilder,
     menu_id: MenuId,
     env: &MenuWhenEnv,
@@ -125,17 +125,23 @@ impl<'reg, T> CommandMenu<'_, 'reg, T> {
                       entry: &MenuItemEntry,
                       (action, enabled): (T, bool),
                       routes: &mut Vec<(usize, T)>| {
-            let id = if let Some(keys) = keymap {
+            let id = if let (Some(keys), Some(cmd)) = (keymap, super::cmd_id_opt(&entry.command_id)) {
                 crate::menus::vsc_menu_item_for_cmd(
                     builder,
                     &entry.title_key,
-                    super::cmd_id_opt(&entry.command_id),
+                    Some(cmd),
                     keys,
                     env.base,
                     enabled,
                 )
             } else {
-                builder.item(&entry.title_key).disabled(!enabled).id()
+                let mut item = builder.item(&entry.title_key).disabled(!enabled);
+                if let Some(keys) = keymap
+                    && let Some(label) = crate::keybindings_editor::menu_shortcut(&entry.command_id, keys, env)
+                {
+                    item = item.shortcut(label);
+                }
+                item.id()
             };
             if enabled {
                 routes.push((id, action));

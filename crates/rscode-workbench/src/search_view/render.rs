@@ -27,6 +27,18 @@ impl SearchViewState {
         icon_bitmaps: &HashMap<u32, cpui::Bitmap>,
         font_kinds: WorkbenchFontKinds,
     ) -> SearchViewAction {
+        self.render_with_keymap(ui, theme, icons, icon_bitmaps, font_kinds, None)
+    }
+
+    pub(crate) fn render_with_keymap(
+        &mut self,
+        ui: &mut Ui<'_>,
+        theme: &ThemePackage,
+        icons: &VsCodeIconTheme,
+        icon_bitmaps: &HashMap<u32, cpui::Bitmap>,
+        font_kinds: WorkbenchFontKinds,
+        keymap: Option<&rscode_workspace::KeychordMachine>,
+    ) -> SearchViewAction {
         let colors = &theme.colors;
         let modern = crate::vsc_ui::VscPalette::current().modern_ui;
         let fg = to_cpui_color(colors.side_bar_fg);
@@ -314,6 +326,7 @@ impl SearchViewState {
                 icons,
                 icon_bitmaps,
                 font_kinds,
+                keymap,
                 fg,
                 muted,
                 hover_bg,

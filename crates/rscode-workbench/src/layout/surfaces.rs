@@ -2,7 +2,7 @@
 //! The same routing applies with or without a running task / debug session.
 
 use crate::debug::DebugOutputLine;
-use crate::menus::{MenuId, MenuWhenEnv, builders::append_commands};
+use crate::menus::{MenuId, MenuWhenEnv, builders::contributions::append_entries};
 use crate::refactor::TasksUiState;
 use crate::vsc_ui::vsc_context_menu;
 use cpui::{CursorIcon, Response, Ui};
@@ -31,6 +31,7 @@ fn copy_lines<'a>(ui: &mut Ui<'_>, lines: impl Iterator<Item = &'a str>) {
 fn output_menu(
     m: &mut crate::vsc_ui::VscMenuBuilder,
     tasks: &TasksUiState,
+    keymap: Option<&rscode_workspace::KeychordMachine>,
     routes: &mut Vec<(usize, &'static str)>,
 ) {
     // Output owns a read-only editor independently of the selected document.
@@ -40,10 +41,12 @@ fn output_menu(
     env.editor_writable = false;
     env.empty_selection_clipboard = true;
     let tasks_channel = tasks.selected_channel() == "Tasks";
-    append_commands(
+    append_entries(
         m,
         MenuId::EditorContext,
         &env,
+        &[],
+        keymap,
         |cmd| {
             let enabled = match cmd {
                 // clipboard.ts:78 and output.contribution.ts:317 have no content precondition.
@@ -72,13 +75,18 @@ fn copy_output(ui: &mut Ui<'_>, tasks: &TasksUiState) {
 }
 
 /// Returns whether the command palette should open.
-pub(crate) fn output(ui: &mut Ui<'_>, body: &Response, tasks: &mut TasksUiState) -> bool {
+pub(crate) fn output(
+    ui: &mut Ui<'_>,
+    body: &Response,
+    tasks: &mut TasksUiState,
+    keymap: Option<&rscode_workspace::KeychordMachine>,
+) -> bool {
     if body.hovered() {
         ui.set_cursor(CursorIcon::Text);
     }
     let mut routes = Vec::new();
     let picked = vsc_context_menu(ui, body, |m| {
-        output_menu(m, tasks, &mut routes);
+        output_menu(m, tasks, keymap, &mut routes);
     });
     match routes
         .into_iter()
@@ -158,7 +166,7 @@ fn output_owns_its_clipboard_target_and_ungrouped_clear_action() {
     let commands = |tasks: &TasksUiState| {
         let mut routes = vec![];
         let mut menu = crate::vsc_ui::VscMenuBuilder::new();
-        output_menu(&mut menu, tasks, &mut routes);
+        output_menu(&mut menu, tasks, None, &mut routes);
         routes.into_iter().map(|(_, id)| id).collect::<Vec<_>>()
     };
     let expected = [

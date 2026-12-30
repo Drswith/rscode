@@ -27,6 +27,7 @@ pub(super) fn render_search_results(
     icons: &VsCodeIconTheme,
     icon_bitmaps: &HashMap<u32, cpui::Bitmap>,
     font_kinds: WorkbenchFontKinds,
+    keymap: Option<&rscode_workspace::KeychordMachine>,
     fg: Color,
     muted: Color,
     hover_bg: Color,
@@ -214,7 +215,7 @@ pub(super) fn render_search_results(
                     crate::focus_zone::lock_context_menu_target(crate::focus_zone::FocusZone::Search,
                         crate::focus_zone::ContextMenuTarget::SearchRow(file_row_key));
                 }
-                if let Some(cmd) = super::context::menu(ui, &file_resp, state, group, None) {
+                if let Some(cmd) = super::context::menu(ui, &file_resp, state, group, None, keymap) {
                     action = cmd;
                 }
                 if file_resp.clicked() && action == SearchViewAction::None {
@@ -384,7 +385,7 @@ pub(super) fn render_search_results(
                             crate::focus_zone::lock_context_menu_target(crate::focus_zone::FocusZone::Search,
                                 crate::focus_zone::ContextMenuTarget::SearchRow(match_row_key));
                         }
-                        if let Some(cmd) = super::context::menu(ui, &m_resp, state, group, Some(m)) {
+                        if let Some(cmd) = super::context::menu(ui, &m_resp, state, group, Some(m), keymap) {
                             action = cmd;
                         }
                         if m_resp.clicked() && action == SearchViewAction::None {

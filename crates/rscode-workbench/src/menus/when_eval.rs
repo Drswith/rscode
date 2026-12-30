@@ -211,6 +211,7 @@ impl MenuWhenEnv {
     /// Scope Search contributions to the row under the pointer.
     #[must_use]
     pub fn for_search_row(mut self, is_match: bool, replace: bool) -> Self {
+        self.base.insert(WhenContext::SEARCH_VIEWLET_VISIBLE);
         self.search_match = Some(is_match);
         self.search_replace = replace;
         self
@@ -312,10 +313,13 @@ impl MenuWhenEnv {
             "inOutput" => self.view == Some("workbench.panel.output"),
             "watchExpressionsExist" => self.view == Some("workbench.debug.watchesView"),
             "breakpointsExist" => self.view == Some("workbench.debug.breakPointsView"),
-            "sn.ReplaceActiveKey" => self.search_replace,
-            "sn.MatchFocusKey" => self.search_match == Some(true),
-            "sn.FileFocusKey" | "sn.FileMatchOrFolderMatchWithResourceFocusKey" => self.search_match == Some(false),
-            "sn.HasSearchResults" | "sn.FileMatchOrMatchFocusKey" | "sn.IsEditableItemKey" => self.search_match.is_some(),
+            // Menu declarations use the symbolic names, keybinding rules use the live keys.
+            "sn.ReplaceActiveKey" | "replaceActive" => self.search_replace,
+            "sn.MatchFocusKey" | "matchFocus" => self.search_match == Some(true),
+            "sn.FileFocusKey" | "sn.FileMatchOrFolderMatchWithResourceFocusKey"
+            | "fileMatchFocus" | "fileMatchOrFolderMatchWithResourceFocus" => self.search_match == Some(false),
+            "sn.HasSearchResults" | "sn.FileMatchOrMatchFocusKey" | "sn.IsEditableItemKey"
+            | "fileMatchOrMatchFocus" | "isEditableItem" => self.search_match.is_some(),
             "isMac" => self.is_macos,
             "isWeb" => false,
             "isLinux" => cfg!(target_os = "linux"),

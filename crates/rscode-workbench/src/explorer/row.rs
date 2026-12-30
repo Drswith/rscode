@@ -1,7 +1,7 @@
 //! Shared workbench list hit routing. cpui's children_with_response() captures
 //! clicks even on purely decorative slots. VS Code listView.ts delegates those
 //! to the list row, while actionbar.ts consumes events on its own buttons.
-use crate::menus::{MenuId, MenuWhenEnv, builders::append_commands};
+use crate::menus::{MenuId, MenuWhenEnv, builders::contributions::append_entries};
 use crate::vsc_ui::floating_menu::{is_context_menu_open, vsc_context_menu};
 use cpui::{Response, Ui};
 
@@ -177,6 +177,7 @@ pub(crate) fn row_menu(
         r,
         menu,
         MenuWhenEnv::for_context_menu().with_view(view),
+        None,
         applicable,
     )
 }
@@ -186,14 +187,17 @@ pub(crate) fn row_menu_with_env(
     r: &Response,
     menu: MenuId,
     env: MenuWhenEnv,
+    keymap: Option<&rscode_workspace::KeychordMachine>,
     applicable: impl Fn(&str) -> bool,
 ) -> Option<&'static str> {
     let mut routes = Vec::new();
     let selected = vsc_context_menu(ui, r, |builder| {
-        append_commands(
+        append_entries(
             builder,
             menu,
             &env,
+            &[],
+            keymap,
             |id| applicable(id).then_some((id, true)),
             &mut routes,
         );
