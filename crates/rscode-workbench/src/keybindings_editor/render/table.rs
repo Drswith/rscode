@@ -19,6 +19,7 @@ pub(super) fn ensure_selected_visible(state: &mut KeybindingsEditorState) {
 
 pub(super) const TABLE_INSET: f32 = 27. + ROW_BORDER;
 const ACTION_COLUMN: f32 = 40.;
+const COMMAND_PADDING: f32 = 10.;
 // Row content already starts inside the 1px selection border.
 const ROW_BORDER: f32 = 1.;
 const ACTION_INSET: f32 = 20.;
@@ -63,7 +64,7 @@ pub(super) fn render_header_row(
             .children(|ui| {
                 // Fixed 40px actions column (`minimumWidth: 40, maximumWidth: 40`).
                 ui.container(Style::row().w(ACTION_COLUMN).h(1)).children(|_| {});
-                ui.container(Style::row().w(col_cmd).pl(10)).children(|ui| {
+                ui.container(Style::row().w(col_cmd).pl(COMMAND_PADDING)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_COMMAND))
                         .text_size(13)
                         .font_semibold()
@@ -206,8 +207,7 @@ pub(super) fn render_row(
                 pencil_clicked = clicked;
             });
 
-            // Clean human-readable command title only — zero raw `CommandId` string leak.
-            ui.container(Style::row().w(col_cmd + ROW_BORDER).pl(10. + ROW_BORDER).items_center().overflow_hidden())
+            ui.container(Style::row().w(col_cmd + ROW_BORDER).pl(COMMAND_PADDING + ROW_BORDER).items_center().overflow_hidden())
                 .children(|ui| {
                     ui.text(&row.title).text_size(13).text_color(fg).truncate();
                 });
@@ -229,6 +229,23 @@ pub(super) fn render_row(
                 });
         }));
 
+    // CommandColumnRenderer uses the label's 1.4em line box. Clicks stay on the row.
+    if !recording && resp.hovered() && let Some((x, y)) = ui.pointer() {
+        let font = crate::vsc_ui::system_font::system_font();
+        let height = font.size * 1.4;
+        let rect = resp.rect();
+        let label = cpui::Rect::new(
+            rect.x + ACTION_COLUMN + ROW_BORDER + COMMAND_PADDING,
+            rect.y + (rect.h - height) * 0.5,
+            ui.font_system().measure(font, &row.title).ceil().min(col_cmd - COMMAND_PADDING),
+            height,
+        );
+        if label.contains(x, y) {
+            crate::vsc_ui::VscHoverTooltip::show_mouse_label_at(
+                ui, &resp, label, format_args!("{} ({})", row.title, row.command.0),
+            );
+        }
+    }
     let mut select = false;
     if resp.secondary_clicked() {
         // keybindingsEditor.ts:720–728 selects the row before resolving menu keybindings.
