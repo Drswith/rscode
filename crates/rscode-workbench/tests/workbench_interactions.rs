@@ -102,6 +102,36 @@ fn picker_text_menu_ignores_disabled_clicks_and_releases_keys_on_outside_click()
 }
 
 #[test]
+fn only_input_boxes_offer_the_placeholder_as_a_hover() {
+    use rscode_workspace::CommandId;
+    for (command, expected) in [
+        (CommandId::VIEW_SEARCH, true),
+        (CommandId::OPEN_GLOBAL_KEYBINDINGS, true),
+        (CommandId::VIEW_EXTENSIONS, false),
+        (CommandId::OPEN_SETTINGS, false),
+        (CommandId::VIEW_SCM, false),
+    ] {
+        let mut h = desktop();
+        if command == CommandId::VIEW_SCM {
+            h.app.scm_view_mut().set_snapshot(rscode_workspace::GitScmSnapshot {
+                branch: Some("main".into()),
+                ..Default::default()
+            });
+        }
+        h.app.execute_command(command);
+        h.settle();
+        let at = h.all(Role::TextInput)
+            .into_iter()
+            .max_by_key(|e| e.rect().w as i32)
+            .expect("input")
+            .center();
+        h.move_to(at);
+        h.advance(Duration::from_millis(1600));
+        assert_eq!(active_tooltip_id().is_some(), expected, "{}", command.0);
+    }
+}
+
+#[test]
 fn overlaid_action_owns_the_input_hover_even_when_disabled() {
     let mut h = desktop();
     h.app.execute_command(rscode_workspace::CommandId::OPEN_SETTINGS);

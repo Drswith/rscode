@@ -260,7 +260,7 @@ pub(super) fn render_single_repo(
                                 ui,
                                 "scm.commit_message",
                                 &mut state.commit_message,
-                                placeholder,
+                                crate::vsc_ui::text_input::InputHint::EditorPlaceholder(placeholder),
                                 26.0,
                                 134.0,
                                 false,
