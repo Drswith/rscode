@@ -3,6 +3,34 @@ use super::{Outcome, Path, PathBuf, WorkbenchApp};
 use crate::{BufferId, DiffSource, DiffTabState, Rope, TextBuffer};
 
 impl WorkbenchApp {
+    pub(crate) fn pick_file_to_compare(&mut self) {
+        let Some(tab) = self.editor_groups.active_group().and_then(|g| g.active_tab_ref()) else {
+            return;
+        };
+        let Some(index) = &self.workspace_index else { return };
+        let source = (index.root().to_owned(), tab.rel_path.clone());
+        self.open_quick_input(crate::QuickInputMode::Files, String::new());
+        self.explorer_panes.ux.compare_picker = Some(source);
+        // GlobalCompareResourcesAction requests ItemActivation.SECOND, skipping the current file.
+        self.quick_input_selected = usize::from(self.quick_input_items().len() > 1);
+    }
+
+    pub(crate) fn accept_compare_pick(&mut self, action: &crate::QuickInputAction) -> bool {
+        use crate::QuickInputAction::{OpenFile, OpenFileSide, OpenLocation, OpenLocationSide};
+        let Some((root, source)) = self.explorer_panes.ux.compare_picker.take() else {
+            return false;
+        };
+        let (OpenFile(path) | OpenFileSide(path) | OpenLocation { path, .. }
+            | OpenLocationSide { path, .. }) = action else {
+            return false;
+        };
+        self.close_quick_input(false);
+        if self.workspace_index.as_ref().is_some_and(|i| i.root() == root) {
+            self.compare_pair(source, path.clone(), false);
+        }
+        true
+    }
+
     pub(crate) fn comparison_path(&self) -> Option<&Path> {
         let source = self.explorer_panes.ux.comparison_source.as_deref()?;
         source
@@ -82,6 +110,47 @@ fn comparison_preserves_unsaved_input_and_rejects_paths_outside_the_workspace() 
         "unsaved"
     );
     assert!(content(Path::new("."), Path::new("../a.rs"), snapshot).is_err());
+}
+
+#[test]
+fn compare_picker_preserves_the_source_and_does_not_capture_the_next_quick_open() {
+    use crate::{CommandId, QuickInputAction, QuickInputMode};
+    let root = std::env::temp_dir().join(format!("rscode-pick-compare-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("a.txt"), "original").unwrap();
+    std::fs::write(root.join("b.txt"), "second").unwrap();
+    let mut app = WorkbenchApp::new(vec![root.clone()]);
+    let command = CommandId("workbench.files.action.compareFileWith");
+    assert!(!app.command_enabled(command));
+    assert!(app.open_file(Path::new("a.txt"), false));
+    assert!(app.apply_editor_command(crate::EditCommand::InsertText("edited ".into())));
+    app.compare_resource("b.txt".into(), false);
+    app.open_quick_input(QuickInputMode::Commands, ">compare active file with...".into());
+    let pick = app.quick_input_items().remove(0);
+    assert_eq!(pick.action, QuickInputAction::RunCommand(command));
+    app.apply_quick_input_action(pick.action);
+    assert!(app.quick_input_open);
+    assert_eq!(app.quick_input_mode, QuickInputMode::Files);
+    assert_eq!(app.quick_input_items().len(), 1);
+    assert_eq!(app.quick_input_selected, 0);
+    app.close_quick_input(true);
+    app.execute_command(CommandId::QUICK_OPEN);
+    app.apply_quick_input_action(QuickInputAction::OpenFile("b.txt".into()));
+    assert!(app.multi_root.explorer_job.is_none());
+    app.execute_command(command);
+    assert_eq!(app.quick_input_selected, 1);
+    app.apply_quick_input_action(QuickInputAction::OpenFile("a.txt".into()));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.multi_root.explorer_job.is_some() && std::time::Instant::now() < deadline {
+        app.poll_explorer_job();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let diff = app.active_diff_tab().unwrap();
+    assert_eq!(diff.left_rope, "second");
+    assert_eq!(diff.right_rope_override.as_ref().unwrap(), "edited original");
+    assert_eq!(app.comparison_path(), Some(Path::new("b.txt")));
+    assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "original");
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

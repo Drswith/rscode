@@ -73,6 +73,30 @@ impl ProblemMatcherKind {
     }
 }
 
+/// When a task should reveal its output.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TaskReveal {
+    /// Reveal output only when the task fails.
+    Silent,
+    /// Leave the user's panel selection alone.
+    Never,
+    /// Reveal output on launch.
+    #[default]
+    #[serde(other)]
+    Always,
+}
+
+/// Panel behavior configured in a task's `presentation` object.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct TaskPresentation {
+    /// When the task may open its output panel.
+    pub reveal: TaskReveal,
+    /// Close the panel opened by this task when it finishes.
+    pub close: bool,
+}
+
 /// Executable workspace task specification.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskDefinition {
@@ -92,6 +116,8 @@ pub struct TaskDefinition {
     pub problem_matcher: ProblemMatcherKind,
     /// Source where this task originated.
     pub source: TaskSource,
+    /// Output panel presentation.
+    pub presentation: TaskPresentation,
 }
 
 /// Normalized severity level emitted by a problem matcher.
@@ -240,6 +266,7 @@ struct RawTaskEntry {
     group: Option<RawGroup>,
     #[serde(rename = "problemMatcher", default)]
     problem_matcher: Option<RawProblemMatcher>,
+    presentation: Option<TaskPresentation>,
 }
 
 /// Parses a VS Code `.vscode/tasks.json` (JSONC) document into [`TaskDefinition`] entries.
@@ -286,6 +313,7 @@ pub fn parse_tasks_jsonc(jsonc: &str) -> Result<Vec<TaskDefinition>, String> {
             group,
             problem_matcher,
             source: TaskSource::TasksJson,
+            presentation: entry.presentation.unwrap_or_default(),
         });
     }
     Ok(out)
@@ -312,6 +340,7 @@ pub fn detect_workspace_tasks(root: &Path) -> Vec<TaskDefinition> {
             group: TaskGroup::Build { is_default: false },
             problem_matcher: ProblemMatcherKind::Rustc,
             source: TaskSource::Cargo,
+            presentation: Default::default(),
         });
         tasks.push(TaskDefinition {
             label: "cargo: build".to_owned(),
@@ -322,6 +351,7 @@ pub fn detect_workspace_tasks(root: &Path) -> Vec<TaskDefinition> {
             group: TaskGroup::Build { is_default: true },
             problem_matcher: ProblemMatcherKind::Rustc,
             source: TaskSource::Cargo,
+            presentation: Default::default(),
         });
         tasks.push(TaskDefinition {
             label: "cargo: test".to_owned(),
@@ -332,6 +362,7 @@ pub fn detect_workspace_tasks(root: &Path) -> Vec<TaskDefinition> {
             group: TaskGroup::Test { is_default: true },
             problem_matcher: ProblemMatcherKind::Rustc,
             source: TaskSource::Cargo,
+            presentation: Default::default(),
         });
     }
 
@@ -358,6 +389,7 @@ pub fn detect_workspace_tasks(root: &Path) -> Vec<TaskDefinition> {
                 group,
                 problem_matcher: ProblemMatcherKind::Tsc,
                 source: TaskSource::Npm,
+                presentation: Default::default(),
             });
         }
     }
@@ -380,6 +412,7 @@ pub fn detect_workspace_tasks(root: &Path) -> Vec<TaskDefinition> {
                 group,
                 problem_matcher: ProblemMatcherKind::Gcc,
                 source: TaskSource::Make,
+                presentation: Default::default(),
             });
         }
     }

@@ -139,8 +139,8 @@ pub enum QuickInputAction {
     SetQuery(String),
     /// Dispatch a registered workbench command ID.
     RunCommand(CommandId),
-    /// Run the detected task at `index` inside `TasksUiState::tasks`.
-    RunTask(usize),
+    /// Task index and generation of the list shown when this row was selected.
+    RunTask(usize, u64),
     /// Jump to a 1-based line (and optional 1-based column) in the active tab.
     GotoLine {
         /// Target 1-based line number.
@@ -340,6 +340,7 @@ pub struct SymbolPeekState {
 impl WorkbenchApp {
     /// Opens Quick Input in the specified mode with initial query text.
     pub fn open_quick_input(&mut self, mode: QuickInputMode, query: String) {
+        self.explorer_panes.ux.compare_picker = None;
         if mode != QuickInputMode::EditorPicker {
             self.explorer_panes.ux.editor_picker = None;
         }
@@ -374,6 +375,7 @@ impl WorkbenchApp {
 
     /// Closes Quick Input, reverting uncommitted Theme Picker previews or `@:` Peek Scroll.
     pub fn close_quick_input(&mut self, revert_preview: bool) {
+        self.explorer_panes.ux.compare_picker = None;
         if revert_preview {
             if self.quick_input_mode == QuickInputMode::ThemePicker {
                 self.revert_theme_preview();
@@ -463,6 +465,9 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn apply_quick_input_action(&mut self, action: QuickInputAction) {
+        if self.accept_compare_pick(&action) {
+            return;
+        }
         if let QuickInputAction::CustomizeLayout(layout_act) = action {
             customize_layout::apply_customize_layout_action(self, layout_act);
             return;
@@ -541,15 +546,13 @@ impl WorkbenchApp {
                     self.request_workspace_symbols_live(&needle);
                 }
             }
-            QuickInputAction::RunTask(idx) => {
-                self.close_quick_input(false);
-                if let Some(task) = self.tasks_ui.tasks.get(idx).cloned()
-                    && let Some(root) = self
-                        .workspace_index
-                        .as_ref()
-                        .map(|i| i.root().to_path_buf())
-                        .or_else(|| self.workspace_paths.first().cloned())
+            QuickInputAction::RunTask(idx, generation) => {
+                if self.tasks_ui.task_generation == generation
+                    && let Some(task) = self.tasks_ui.tasks.get(idx).cloned()
+                    && let Some(root) = self.task_root().map(Path::to_owned)
+                    && self.tasks_ui.picker_root.as_ref() == Some(&root)
                 {
+                    self.close_quick_input(false);
                     self.run_task_definition(&task, &root);
                 }
             }

@@ -23,13 +23,13 @@ fn quick_task_template_picker_for_empty_profile() {
 fn task_picker(tmp: &Fixture) -> Desktop {
     let mut h = desktop(app(tmp));
     h.app.open_task_picker();
-    h.settle();
+    let revision = h.app.tasks_ui().revision;
+    wait_for(&mut h, |a| a.tasks_ui().revision != revision);
     assert_eq!(h.app.quick_input_mode, QuickInputMode::TaskPicker);
     h
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn quick_user_and_folder_tasks_listed_together() {
     let tmp = project(&[(
         ".vscode/tasks.json",

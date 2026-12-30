@@ -363,6 +363,8 @@ fn run(root: &Path, dir: &Path) -> Result<()> {
             }
             h.advance(Duration::from_millis(step.wait));
         }
+        // Harness::frame only calls ui. Publish completed workspace jobs before observing the frame.
+        cpui::doctest::update(|ctx| cpui::App::update(&mut h.app, ctx));
         let previous_caret_count = rscode_workbench::vsc_ui::hover_caret_render_count();
         let frame = h.frame();
         if track_windows && matches!(step.op.as_str(), "key" | "up" | "wait") {

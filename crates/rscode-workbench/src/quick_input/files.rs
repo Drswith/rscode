@@ -12,9 +12,9 @@ impl WorkbenchApp {
         let mut items = Vec::new();
 
         // The command center adds the quick access mode guide before file history.
-        let is_cc_empty =
-            self.quick_input_from_command_center && self.quick_input_query.trim().is_empty();
-        if is_cc_empty {
+        let history_only = self.quick_input_query.trim().is_empty()
+            && (self.quick_input_from_command_center || self.explorer_panes.ux.compare_picker.is_some());
+        if history_only && self.quick_input_from_command_center {
             let platform = self.keymap.platform();
             let key_for = |cmd: rscode_workspace::CommandId| -> String {
                 self.keymap
@@ -92,7 +92,7 @@ impl WorkbenchApp {
         if path_lower.is_empty() {
             let mut mru_candidates: Vec<PathBuf> = self.nav_history.recent_files().to_vec();
             if mru_candidates.is_empty()
-                && is_cc_empty
+                && history_only
                 && let Some(group) = self.editor_groups.active_group()
             {
                 if let Some(active) = group.active_tab_ref() {
@@ -108,7 +108,7 @@ impl WorkbenchApp {
                 if let Some((label, lang_name)) = self.describe_known_file(rel) {
                     let lang = rscode_syntax::LanguageId::from_path(rel);
                     seen_mru.insert(rel.clone());
-                    let detail = if is_cc_empty {
+                    let detail = if history_only {
                         rel.parent()
                             .map(|p| p.to_string_lossy().into_owned())
                             .unwrap_or_default()
@@ -118,7 +118,7 @@ impl WorkbenchApp {
                     let item = QuickInputItem::new(
                         label,
                         detail,
-                        if is_cc_empty {
+                        if history_only {
                             String::new()
                         } else {
                             lang_name
@@ -128,7 +128,7 @@ impl WorkbenchApp {
                     .with_file_icon(rel.clone(), lang)
                     .with_plain_hint()
                     .allow_open_to_side();
-                    let item = if is_cc_empty {
+                    let item = if history_only {
                         if mru_idx == 0 {
                             item.with_inline_group("recently opened")
                         } else {
@@ -143,7 +143,7 @@ impl WorkbenchApp {
         }
 
         // anythingQuickAccess.ts only appends workspace matches for a non-empty file query.
-        if is_cc_empty {
+        if history_only {
             return items;
         }
         let location_hint = parsed.line_1.map(|line| {

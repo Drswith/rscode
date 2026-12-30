@@ -12,7 +12,8 @@ fn visible(h: &Desktop, text: &str) -> bool {
 
 fn select(h: &mut Desktop) {
     h.app.execute_command(CommandId::RUN_TASK);
-    h.settle();
+    let revision = h.app.tasks_ui().revision;
+    super::wait_for(h, |a| a.tasks_ui().revision != revision);
     assert!(h.app.quick_input_open);
     h.type_text("gulp: hello");
     h.settle();

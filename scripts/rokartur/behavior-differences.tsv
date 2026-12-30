@@ -28,7 +28,6 @@ RK-201	switching_the_color_theme_moves_nothing	Outline moved by -2px horizontall
 RK-202	the_picker_focuses_the_current_theme_before_preview	expected dark-2026 on opening theme picker, got light-modern
 RK-203	the_file_icon_theme_picker_previews_writes_and_restores	workbench.action.selectIconTheme did not open a picker
 RK-204	the_product_icon_theme_picker_writes_the_accepted_theme	workbench.action.selectProductIconTheme did not open a picker
-RK-205	the_command_palette_takes_focus_from_the_view_so_move_focused_view_is_not_listed	Move Focused View remained in the command palette
 RK-206	a_header_held_over_an_activity_item_opens_it_after_800ms	expected SourceControl at 800ms, got Explorer
 RK-207	outline_header_dragged_onto_the_source_control_item_gets_a_new_container_before_it	expected Outline before SourceControl, got Some(Search)
 RK-208	a_drop_takes_the_side_the_insert_line_shows	unexpected order after midpoint drag: [Explorer, Search, SourceControl]
@@ -237,7 +236,6 @@ RK-1413	quick_open_view_initially_selects_explorer	Quick Open View did not selec
 RK-1414	quick_file_reference_filters	Quick Open row mismatches (query, actual labels): [("", ["guide.md", "README.md", "notes.txt", "main.ts", "util.ts", "package.json"]), ("md", ["README.md", "guide.md"]), ("zzz", []), ("notes txt", []), ("\"main\"", []), ("docs guide", []), ("ut ts", []), ("./src/main.ts", [])]
 RK-1419	quick_document_symbol_accept_moves_to_name	symbol other expected (4, 7), got (4, 1)
 RK-1420	quick_task_template_picker_for_empty_profile	missing Select a Task Template for empty user tasks
-RK-1421	quick_user_and_folder_tasks_listed_together	expected folder lint and profile hello, got ["lint"]
 RK-1422	quick_task_picker_pin_and_gear_buttons	task picker rows do not expose pin and gear glyphs
 RK-1423	quick_debug_picker_launch_filter	Debug Select and Start did not show the launch picker
 RK-1424	quick_goto_symbol_command_opens_picker	Go to Symbol in Editor command did not open a picker

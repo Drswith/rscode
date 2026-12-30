@@ -8,6 +8,7 @@ pub mod record;
 pub mod render;
 mod wiring;
 
+pub(crate) use catalog::command_label;
 pub(crate) use io::KeybindingsIoWorker;
 
 use std::collections::HashSet;

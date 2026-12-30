@@ -6,7 +6,7 @@ use rscode_workspace::CommandId;
 
 use super::types::WorkbenchRects;
 use crate::completion_popup::{self, CompletionPopupAction};
-use crate::diff_editor::{DIFF_LINE_HEIGHT, DiffSource};
+use crate::diff_editor::DiffSource;
 use crate::editor_groups::EditorGroup;
 use crate::find_widget::FindWidgetAction;
 use crate::hover_card::{self, ReferencesPopupAction, RenamePopupAction};
@@ -309,22 +309,13 @@ impl WorkbenchApp {
         }
 
         self.diff_focused = false;
-        let mut pending_diff_ctx: Option<(u64, u64, menus::DiffContextAction)> = None;
         for (group_id, _tab_id, diff_id, resp) in diff_canvas_responses.drain(..) {
-            if let Some(rel_path) = self.diff_tabs.get(&diff_id).map(|s| s.rel_path.clone()) {
-                let d_act = menus::builders::render_diff_context_menu(
-                    ui,
-                    &resp,
-                    &rel_path,
-                    &self.keymap,
-                    self.when_context(),
-                    Some(&self.extensions),
-                    self.nls_catalog.as_ref(),
-                );
-                if d_act != menus::DiffContextAction::None {
-                    pending_diff_ctx = Some((group_id, diff_id, d_act));
-                }
-            }
+            let settings = self.diff_tabs.get(&diff_id)
+                .and_then(|s| self.path_to_buffer.get(&s.rel_path))
+                .and_then(|id| self.buffers.get(id))
+                .map_or(&self.default_editor_settings, |e| self.editor_settings_for_lang(e.language));
+            let line_h = settings.render.line_height.max(8.0);
+            let tab_width = settings.render.tab_width;
             let rect = resp.rect();
             let focused = resp.focused();
             if focused {
@@ -334,13 +325,12 @@ impl WorkbenchApp {
                 state.last_rect = rect;
                 state.focused = focused;
                 if resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {
-                    let max_scroll_y = ((state.total_rows() as f32 * DIFF_LINE_HEIGHT)
-                        - rect.h * 0.5)
-                        .max(0.0);
-                    state.scroll_y = (state.scroll_y + ui.input().scroll).clamp(0.0, max_scroll_y);
+                    state.scroll_y += ui.input().scroll;
+                    state.clamp_scroll(line_h);
                     state.scroll_x = (state.scroll_x + ui.input().scroll_x).max(0.0);
                 }
             }
+            self.diff_canvas_menu(ui, &resp, group_id, diff_id, line_h, tab_width);
             if resp.clicked() {
                 self.editor_groups.focus_group(group_id);
                 self.terminal_focused = false;
@@ -353,7 +343,9 @@ impl WorkbenchApp {
                     && let Some(&buf_id) = self.path_to_buffer.get(&state.rel_path)
                     && let Some(entry) = self.buffers.get(&buf_id)
                     && let Some(char_idx) =
-                        state.hit_test_right_pane(px - rect.x, py - rect.y, &entry.buffer)
+                        state.hit_test_right_pane_with_metrics(
+                            px - rect.x, py - rect.y, &entry.buffer, line_h, tab_width,
+                        )
                     && let Some(entry) = self.buffers.get_mut(&buf_id)
                 {
                     entry
@@ -361,26 +353,18 @@ impl WorkbenchApp {
                         .set_selections(SelectionSet::single(Selection::caret(char_idx)));
                 }
             }
-            if focused {
-                let target_rel = self
-                    .diff_tabs
-                    .get(&diff_id)
-                    .filter(|s| s.source == DiffSource::WorkingTree)
-                    .map(|s| s.rel_path.clone());
-                if let Some(rel) = target_rel
-                    && let Some(&buf_id) = self.path_to_buffer.get(&rel)
-                {
-                    self.handle_diff_right_pane_typing(ui, buf_id);
-                }
+            if focused && crate::vsc_ui::floating_menu::active_menu_rect().is_none()
+                && let Some(state) = self.diff_tabs.get(&diff_id)
+                && state.source == DiffSource::WorkingTree
+                && let Some(&buf_id) = self.path_to_buffer.get(&state.rel_path)
+            {
+                self.handle_diff_right_pane_typing(ui, buf_id);
             }
             let tag = DIFF_CANVAS_TAG_BASE + group_id as u32;
             self.diff_paint_snapshots
                 .insert(tag, DiffPaintSnapshot { diff_id });
         }
         self.diff_canvas_responses = diff_canvas_responses;
-        if let Some((gid, did, act)) = pending_diff_ctx {
-            self.apply_diff_context_action(gid, did, act);
-        }
 
         // Dynamic viewport bounds derived from actual frame layout (zero hardcoded 36.0 / 26.0).
         let overlay_bounds = layout.overlay_bounds();

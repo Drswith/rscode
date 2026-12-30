@@ -24,6 +24,7 @@ use crate::nls::keys as nk;
 use crate::vsc_ui::{VscMenuBuilder, vsc_context_menu};
 
 mod chrome;
+mod diff;
 mod manage;
 pub use manage::{ManageGearAction, render_manage_gear_menu};
 pub(crate) use manage::snapshot_manage_mode;

@@ -164,7 +164,7 @@ fn paint_side_by_side_diff(
         .or_else(|| live_right.map(TextBuffer::rope))
         .unwrap_or(&empty_rope);
 
-    let left_pane_w = ((rect.w - DIFF_CENTER_STRIP_W) * 0.5).max(40.0);
+    let left_pane_w = super::hit::left_width(rect.w);
     let center_x = rect.x + left_pane_w;
     let right_x = center_x + DIFF_CENTER_STRIP_W;
     let right_pane_w = (rect.w - left_pane_w - DIFF_CENTER_STRIP_W).max(40.0);
@@ -391,9 +391,7 @@ fn paint_inline_diff(
         .as_ref()
         .or_else(|| live_right.map(TextBuffer::rope))
         .unwrap_or(&empty_rope);
-    let max_lines = state.left_rope.len_lines().max(right_rope.len_lines()) as u32;
-    let num_w = diff_gutter_width(max_lines, cell_w);
-    let gutter_w = num_w * 2.0 + cell_w * 2.0;
+    let (num_w, gutter_w) = super::hit::inline_gutters(state, right_rope, cell_w);
     let code_clip = Rect::new(rect.x + gutter_w, rect.y, (rect.w - gutter_w).max(0.0), rect.h);
 
     let first_row = ((state.scroll_y - DIFF_PAD_TOP).max(0.0) / line_h).floor() as usize;

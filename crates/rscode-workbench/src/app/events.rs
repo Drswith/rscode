@@ -264,8 +264,10 @@ impl WorkbenchApp {
         for sess in &mut self.terminals {
             let _ = sess.drain_pty_output();
         }
+        self.poll_task_picker();
         let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         let _ = self.tasks_ui.poll_events(root, &mut self.diagnostics);
+        self.poll_task_presentation();
         self.drain_task_and_lsp_events();
         self.poll_preview_updates();
         self.drain_dap_events();

@@ -5,12 +5,47 @@
 
 #[path = "support/counting.rs"]
 mod counting;
+#[allow(dead_code)]
+#[path = "rokartur/support.rs"]
+mod support;
 use counting::{ALLOCATIONS, COUNTING};
 use std::cell::Cell;
 
 use cpui::{Context, Offscreen, Theme};
 use rscode_workbench::WorkbenchApp;
 use rscode_workspace::CommandId;
+
+#[test]
+fn settled_user_task_picker_allocates_zero() {
+    let tmp = support::fixture();
+    let root = tmp.0.join("folder");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(tmp.0.join("tasks.json"), r#"{"tasks":[{"label":"lint","command":"echo ok"}]}"#).unwrap();
+    let mut app = WorkbenchApp::with_settings_path(vec![root], tmp.0.join("settings.json"));
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut renderer = Offscreen::with_fonts(1024.0, 768.0, 1.0, &fonts).unwrap();
+    let mut ctx = Context::new(Theme::dark());
+    app.open_task_picker();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while app.tasks_ui().tasks.is_empty() || ctx.frame(&mut renderer, &mut app).repaint {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        app.poll_background_updates();
+    }
+    assert_eq!(app.quick_input_items()[0].detail, "User");
+    for _ in 0..8 {
+        ctx.frame(&mut renderer, &mut app);
+    }
+    ALLOCATIONS.with(|n| n.set(0));
+    COUNTING.with(|on| on.set(true));
+    for _ in 0..16 {
+        ctx.frame(&mut renderer, &mut app);
+    }
+    COUNTING.with(|on| on.set(false));
+    assert!(app.quick_input_open);
+    assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+}
 
 #[test]
 fn settled_full_workbench_steady_frames_allocate_zero() {

@@ -26,6 +26,11 @@ impl WorkbenchApp {
 
         Some(match self.quick_input_mode {
             QuickInputMode::Commands => self.palette_picks(ui),
+            QuickInputMode::Tasks | QuickInputMode::TaskPicker => {
+                let tasks = &self.tasks_ui;
+                let key = ("task-picker", tasks.task_generation, tasks.tasks.len(), &self.quick_input_query);
+                ui.local(key, || Rc::new(self.quick_input_items()))
+            }
             QuickInputMode::Profiles => {
                 let key = ("profile-actions", &self.quick_input_query, self.nls().locale());
                 ui.local(key, || Rc::new(self.quick_input_items()))
@@ -44,7 +49,8 @@ impl WorkbenchApp {
                 ui.local(key, || Rc::new(self.quick_input_items()))
             }
             QuickInputMode::Files
-                if self.quick_input_from_command_center && self.quick_input_query.is_empty() =>
+                if (self.quick_input_from_command_center || self.explorer_panes.ux.compare_picker.is_some())
+                    && self.quick_input_query.is_empty() =>
             {
                 use std::hash::{DefaultHasher, Hash, Hasher};
                 let recent = self.nav_history.recent_files();
@@ -58,6 +64,7 @@ impl WorkbenchApp {
                 }
                 let key = (
                     "quick-open-guide",
+                    self.quick_input_from_command_center,
                     recent,
                     tabs.finish(),
                     self.keymap_revision,
