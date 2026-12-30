@@ -8,7 +8,7 @@ use rscode_core::LineEnding;
 use rscode_syntax::LanguageId;
 use rscode_workspace::{
     CommandId, ExtensionKeybindingSpec, KeyChord, KeybindingMutation, KeybindingSource,
-    KeybindingsWatchEvent, KeychordMachine, WhenContext, mutate_keybindings_jsonc,
+    KeybindingsWatchEvent, KeychordMachine, WhenContext,
 };
 
 use crate::editor_groups::{EditorGroupNode, EditorTab, TabKind};
@@ -17,7 +17,7 @@ use crate::{DiffSource, WorkbenchApp, to_cpui_shortcut};
 
 use super::io::{
     KeybindingsIoEvent, KeybindingsIoRequest, KeybindingsIoWorker, handle_import_vscode,
-    write_atomic,
+    mutate_editor_binding, write_atomic,
 };
 use super::record::RecordKeysState;
 use super::{
@@ -213,13 +213,14 @@ impl WorkbenchApp {
                         },
                         |d| d.palette_label(),
                     );
-                let raw_when = self
-                    .keymap
-                    .rules()
-                    .iter()
-                    .rev()
-                    .find(|r| r.command == cmd && prev_chord.is_none_or(|c| r.chord == c))
-                    .map(|r| r.raw_when.clone())
+                let state = &self.keybindings_editor;
+                let raw_when = state.rows.get(state.selected_row)
+                    .filter(|row| state.has_selection && row.command == cmd
+                        && prev_chord.is_none_or(|chord| row.chord == Some(chord)))
+                    .map(|row| row.raw_when.clone())
+                    .or_else(|| self.keymap.rules().iter().rev()
+                        .find(|r| r.command == cmd && prev_chord.is_none_or(|c| r.chord == c))
+                        .map(|r| r.raw_when.clone()))
                     .unwrap_or_default();
                 self.keybindings_editor.editing_when = None;
                 self.keybindings_editor.record_filter_active = false;
@@ -349,6 +350,7 @@ impl WorkbenchApp {
     }
 
     fn dispatch_kb_mutation(&mut self, mutation: KeybindingMutation) {
+        let platform = self.keymap.platform();
         if self.in_ui_frame {
             let path = self.keybindings_path.clone();
             let fallback_jsonc = self
@@ -359,6 +361,7 @@ impl WorkbenchApp {
                 path,
                 fallback_jsonc,
                 mutation,
+                platform,
             });
         } else {
             let src = self
@@ -367,7 +370,7 @@ impl WorkbenchApp {
                 .and_then(|p| fs::read_to_string(p).ok())
                 .or_else(|| self.user_keybindings_jsonc.clone())
                 .unwrap_or_else(|| "[\n]\n".to_owned());
-            match mutate_keybindings_jsonc(&src, &mutation) {
+            match mutate_editor_binding(&src, mutation, platform) {
                 Ok(updated) => {
                     if let Some(p) = self.keybindings_path.as_deref()
                         && let Err(err) = write_atomic(p, &updated)
@@ -494,6 +497,11 @@ impl WorkbenchApp {
 
     /// Syncs `keybindings_editor` cached rows when the active tab is `KeybindingsEditor`.
     pub(crate) fn sync_keybindings_editor_for_render(&mut self) {
+        if self.keybindings_editor.modal_open || self.editor_groups.active_group()
+            .and_then(|group| group.active_tab_ref()).is_some_and(|tab| tab.kind == TabKind::KeybindingsEditor)
+        {
+            self.keybindings_editor.row_context = self.when_context();
+        }
         self.keybindings_editor.ensure_synced(
             &self.keymap,
             &self.commands,

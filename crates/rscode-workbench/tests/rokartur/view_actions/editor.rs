@@ -29,7 +29,6 @@ fn line_number(h: &Desktop, line: u32) -> (f32, f32) {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn the_line_number_menu_selects_the_line_and_shows_contributed_items() {
     let mut h = editor("hello world\nsecond line");
     let target = line_number(&h, 2);
@@ -38,9 +37,29 @@ fn the_line_number_menu_selects_the_line_and_shows_contributed_items() {
     let actual = selection(&h);
     assert!(
         actual == (12, 23),
-        "[RK-3800] Right-clicking line number 2 should select the entire second line, got {actual:?}"
+        "Right-clicking line number 2 should select the entire second line, got {actual:?}"
     );
+    choose_breakpoint(&mut h, "Add Breakpoint");
+    let path = std::path::Path::new("a.txt");
+    assert!(h.app.debug_state().breakpoints_for_path(path).unwrap().contains(&2));
+    assert_eq!(selection(&h), (12, 23));
+    h.app.goto_line_in_active_tab(1, Some(3));
+    h.settle();
+    let gutter = area(&h).x + 4.;
+    h.secondary_click_at((gutter, target.1));
+    h.settle();
+    choose_breakpoint(&mut h, "Remove Breakpoint");
+    assert!(h.app.debug_state().breakpoints_for_path(path).is_none());
+    assert_eq!(selection(&h), (2, 2));
 }
+
+fn choose_breakpoint(h: &mut Desktop, name: &str) {
+    let point = h.find(cpui_test::Role::Label, name).expect("line action").center();
+    h.move_to(point);
+    h.click_at(point);
+    h.settle();
+}
+
 fn indented() -> Desktop {
     editor("one\n  two\n  three\n\nfour")
 }
@@ -61,7 +80,6 @@ fn a_press_in_the_empty_decorations_lane_places_the_caret_and_only_the_chevron_f
     assert!(h.app.active_tab_view().unwrap().folded_lines.is_empty());
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn gutter_presses_select_whole_lines_and_drags_extend_them() {
     let mut h = editor("one\ntwo\nthree\nfour");
     let [a, b, d] = [1, 2, 4].map(|line| line_number(&h, line));
@@ -77,12 +95,11 @@ fn gutter_presses_select_whole_lines_and_drags_extend_them() {
     h.settle();
     assert!(
         first == (4, 8) && last == (4, 18) && upward == (8, 0),
-        "[RK-3803] Gutter press and drags down then up should select (4,8), (4,18), (8,0), got {first:?}, {last:?}, {upward:?}"
+        "Gutter press and drags down then up should select (4,8), (4,18), (8,0), got {first:?}, {last:?}, {upward:?}"
     );
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn shift_gutter_drag_extends_from_the_existing_column() {
     let mut h = editor("one\ntwo\nthree\nfour");
     h.app.goto_line_in_active_tab(1, Some(3));
@@ -97,7 +114,7 @@ fn shift_gutter_drag_extends_from_the_existing_column() {
     let actual = selection(&h);
     assert!(
         actual == (2, 14),
-        "[RK-3804] Shift gutter selection should extend from the original column to the start of line 4, got {actual:?}"
+        "Shift gutter selection should extend from the original column to the start of line 4, got {actual:?}"
     );
 }
 

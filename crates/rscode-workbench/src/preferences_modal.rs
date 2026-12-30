@@ -84,7 +84,9 @@ impl WorkbenchApp {
         // A nested prompt, menu or recorder owns the first Escape.
         if self.pending_close_group.is_none()
             && crate::vsc_ui::floating_menu::active_menu_rect().is_none()
-            && !(is_keybindings && self.keybindings_editor.recording.is_some())
+            && !(is_keybindings
+                && (self.keybindings_editor.recording.is_some()
+                    || self.keybindings_editor.editing_when.is_some()))
             && ui.take_key(Key::Escape)
         {
             if is_settings && crate::vsc_ui::select::dismiss_dropdown() {

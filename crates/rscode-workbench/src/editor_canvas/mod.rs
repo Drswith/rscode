@@ -439,7 +439,7 @@ pub(crate) fn pointer_target(
     local_y: f32,
     tab_width: u32,
     wrap_cols: Option<u32>,
-) -> (EditorHitTarget, Option<u32>) {
+) -> (EditorHitTarget, Option<u32>, Option<u32>) {
     let line_count = buf.line_count().max(1);
     let rel_y = (local_y - layout.pad_top + scroll_y).max(0.0);
     let display_row = (rel_y / layout.line_h).floor() as u32;
@@ -447,8 +447,13 @@ pub(crate) fn pointer_target(
     let rel_x = (local_x - layout.code_origin_x + eff_scroll_x).max(0.0);
     let target_cell = (rel_x / layout.cell_w + 0.35).floor().max(0.0) as u32;
 
-    let glyph = |line| (local_x >= 0. && local_x < layout.line_h && local_y + scroll_y >= layout.pad_top)
-        .then_some(line);
+    // Both gutter lanes use the painted model row, never the clamped caret below EOF.
+    let text_hit = |char_idx, row: Option<u32>| {
+        let row = row.filter(|_| local_y + scroll_y >= layout.pad_top);
+        (EditorHitTarget::Text { char_idx },
+         row.filter(|_| (0.0..layout.line_h).contains(&local_x)),
+         row.filter(|_| (layout.line_h..layout.line_num_right_x).contains(&local_x)))
+    };
     let fold = |line| local_x >= layout.fold_x
         && local_x < layout.fold_x + GUTTER_FOLD_W
         && folds.iter().any(|f| f.start_line == line);
@@ -456,9 +461,9 @@ pub(crate) fn pointer_target(
         let ((line, char_idx), first) =
             wrap::wrapped_hit(buf, hidden_ranges, display_row, target_cell, cols, tab_width);
         if first && fold(line) {
-            return (EditorHitTarget::FoldChevron { line }, None);
+            return (EditorHitTarget::FoldChevron { line }, None, None);
         }
-        return (EditorHitTarget::Text { char_idx }, glyph(line).filter(|_| first));
+        return text_hit(char_idx, first.then_some(line));
     }
 
     let row = display_row_to_buffer_line(display_row, line_count, hidden_ranges);
@@ -467,7 +472,7 @@ pub(crate) fn pointer_target(
         display_row_to_buffer_line(last, line_count, hidden_ranges).unwrap_or(line_count - 1)
     });
     if row.is_some() && fold(line) {
-        return (EditorHitTarget::FoldChevron { line }, None);
+        return (EditorHitTarget::FoldChevron { line }, None, None);
     }
 
     let line_str = buf.line_cow_without_newline(line);
@@ -482,7 +487,7 @@ pub(crate) fn pointer_target(
         col += w;
         char_offset += 1;
     }
-    (EditorHitTarget::Text { char_idx: line_start + char_offset }, row.and_then(glyph))
+    text_hit(line_start + char_offset, row)
 }
 
 #[allow(clippy::too_many_arguments)]

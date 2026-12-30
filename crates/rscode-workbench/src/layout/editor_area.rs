@@ -55,7 +55,7 @@ impl WorkbenchApp {
             };
             self.paint_snapshots.insert(group_id as u32, snap);
         }
-        if self.pending_close_group.is_some() {
+        if self.pending_close_group.is_some() || self.margin_menu(ui, &resp, group_id, tab_id) {
             return menus::EditorContextAction::None;
         }
         menus::builders::render_editor_context_menu(

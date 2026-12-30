@@ -120,6 +120,10 @@ impl WorkbenchApp {
 
         // Do not swallow Cmd/Ctrl+C/X/V/Z/A/Shift+Z/Y when a text_input owns focus.
         self.chord_consumed_text_this_frame = false;
+        if ctx.contains(crate::WhenContext::IN_KEYBINDINGS_EDITOR) && self.poll_binding_row_keys(ui, ctx) {
+            self.chord_consumed_text_this_frame = true;
+            return;
+        }
         let input_focused = self.text_input_owns_focus();
         let term_focused = ctx.contains(crate::WhenContext::TERMINAL_FOCUS);
         let chord_pending = self.keymap.pending_prefix().is_some();

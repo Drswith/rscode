@@ -379,3 +379,123 @@ fn copy_command_id_and_three_layer_precedence() {
     );
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn row_actions_match_their_menu_and_keep_the_recorder_empty() {
+    use cpui_test::{Role, Setup};
+    use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};
+    use std::time::{Duration, Instant};
+
+    let dir = temp_dir("row-input");
+    let path = dir.join("keybindings.json");
+    fs::write(
+        &path,
+        r#"[{"command":"workbench.action.files.save","key":"cmd+alt+j","when":"editorFocus"}]"#,
+    )
+    .unwrap();
+    let mut app = WorkbenchApp::with_platform_and_settings(
+        vec![],
+        Platform::MacOs,
+        Some(dir.join("settings.json")),
+    );
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.frame();
+    h.app.open_keybindings_editor();
+    h.settle();
+    let cmd = |key: &str| Shortcut::parse(key).unwrap();
+    h.type_text("x");
+    h.shortcut(cmd("cmd-backspace"));
+    h.settle();
+    assert!(h.app.keybindings_editor.query.is_empty());
+    assert!(fs::read_to_string(&path).unwrap().contains("cmd+alt+j"));
+    h.type_text("@source:user");
+    h.settle();
+    assert_eq!(h.app.keybindings_editor.rows.len(), 1);
+    let item = &h.app.keybindings_editor.rows[0];
+    let title = h.find(Role::Label, &item.title).unwrap().center();
+    h.secondary_click_at(title);
+    h.settle();
+    let shortcuts: Vec<_> = active_menu_entries()
+        .into_iter()
+        .filter_map(|e| match e {
+            VscMenuEntry::Item { shortcut, .. } => shortcut,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(shortcuts, ["⌘C", "Enter", "⌘K ⌘A", "⌘Backspace", "⌘K ⌘E"]);
+    h.key(Key::Escape);
+    h.settle();
+    assert!(h.app.keybindings_editor.modal_open);
+    assert!(!h.app.keybindings_editor.search_focused);
+    assert!(h.app.keybindings_editor.recording.is_none());
+    assert!(h.app.keybindings_editor.has_selection);
+    let copied = h.shortcut(cmd("cmd-c")).clipboard.unwrap();
+    assert!(copied.contains("editorFocus") && copied.contains("workbench.action.files.save"));
+    h.shortcut(cmd("cmd-k"));
+    h.shortcut(cmd("cmd-a"));
+    h.settle();
+    let rec = h.app.keybindings_editor.recording.as_ref().unwrap();
+    assert!(rec.first_stroke.is_none() && rec.previous_chord.is_none());
+    h.key(Key::Escape);
+    h.settle();
+    h.advance(Duration::from_millis(600));
+    h.click_at(title);
+    h.settle();
+    h.shortcut(cmd("cmd-k"));
+    h.shortcut(cmd("cmd-e"));
+    h.settle();
+    assert_eq!(
+        h.app
+            .keybindings_editor
+            .editing_when
+            .as_ref()
+            .unwrap()
+            .draft,
+        "editorFocus"
+    );
+    h.key(Key::Escape);
+    h.settle();
+    assert!(h.app.keybindings_editor.modal_open);
+    assert!(h.app.keybindings_editor.editing_when.is_none());
+    h.advance(Duration::from_millis(600));
+    h.click_at(title);
+    h.settle();
+    h.shortcut(cmd("cmd-backspace"));
+    let end = Instant::now() + Duration::from_secs(5);
+    while fs::read_to_string(&path).unwrap().contains("cmd+alt+j") {
+        assert!(Instant::now() < end, "binding was not removed");
+        h.frame();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(h);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn edit_button_paints_active_ink_before_opening_the_recorder() {
+    use cpui_test::Setup;
+    let mut fonts = cpui_test::fonts();
+    let mut app = WorkbenchApp::with_platform(vec![], Platform::MacOs);
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.frame();
+    h.app.open_keybindings_editor();
+    h.settle();
+    let at = (187., 223.);
+    let sample = |h: &Harness<WorkbenchApp>| {
+        let img = h.snapshot();
+        img.pixels[(223 * img.width + 178) as usize]
+    };
+    h.move_to(at);
+    h.settle();
+    let hover = sample(&h);
+    h.press_at(at);
+    h.settle();
+    assert_ne!(sample(&h), hover);
+    assert!(h.app.keybindings_editor.recording.is_none());
+    h.release_at(at);
+    h.settle();
+    assert!(h.app.keybindings_editor.recording.is_some());
+}

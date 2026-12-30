@@ -139,6 +139,8 @@ pub struct TabViewState {
     pub folded_lines: BTreeSet<u32>,
     /// Drag selection anchor while primary mouse button is held.
     pub drag_anchor: Option<usize>,
+    /// Original whole line (or the shift anchor) for a drag starting on a line number.
+    pub line_drag: Option<rscode_core::Selection>,
     /// Cached previous-frame canvas rect in window coordinates.
     pub last_rect: Rect,
 }

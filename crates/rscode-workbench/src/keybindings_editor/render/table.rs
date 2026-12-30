@@ -1,4 +1,5 @@
-use cpui::{Color, CursorIcon, Side, Style, Ui};
+use cpui::{Color, Side, Style, Ui};
+use super::super::row_keys::RowKey;
 use rscode_theme::VsCodeIconTheme;
 
 use super::ROW_HEIGHT;
@@ -129,6 +130,8 @@ pub(super) fn render_row(
     row: &KeybindingRow,
     is_selected: bool,
     row_keys_active: bool,
+    keymap: &rscode_workspace::KeychordMachine,
+    ctx: rscode_workspace::WhenContext,
     recording: bool,
     is_hovered: bool,
     (col_cmd, col_key, col_when, col_src): (f32, f32, f32, f32),
@@ -183,28 +186,25 @@ pub(super) fn render_row(
                 ("add", "+", "Add Keybinding")
             };
             ui.container(Style::row().w(ACTION_INSET - ROW_BORDER)).children(|_| {});
-            let (_, edit_r) = ui
-                .container(Style::row().size(ACTION_COLUMN - ACTION_INSET, 22.).pl(2).center().rounded(4))
-                .hover(|s| if show_action {
-                    s.bg(crate::vsc_ui::VscPalette::current().toolbar_hover_bg)
-                } else {
-                    s
-                })
-                .children_with_response(|ui| {
-                    if show_action {
-                        render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, muted);
-                    }
-                });
-            let bounds = crate::vsc_ui::pixel_bounds(edit_r.rect());
-            if show_action {
-                if is_hovered && ui.pointer().is_some_and(|(x, y)| bounds.contains(x, y)) {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                crate::vsc_ui::VscHoverTooltip::show_in_bounds(
-                    ui, &edit_r, bounds, label, Some("Enter"), Side::Right,
+            let action_width = ACTION_COLUMN - ACTION_INSET;
+            ui.container(Style::row().w(action_width).overflow_hidden()).children(|ui| {
+                let (edit_r, clicked) = crate::vsc_ui::VscButton::icon_action_clicked(
+                    ui, false, show_action, |ui, _| {
+                        if show_action {
+                            render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, muted);
+                        }
+                    },
                 );
-            }
-            pencil_clicked = crate::vsc_ui::VscButton::clicked_inside(ui, &edit_r, show_action);
+                if show_action {
+                    // The fixed action column clips the 22px toolbar button.
+                    let mut bounds = edit_r.rect();
+                    bounds.w = bounds.w.min(action_width);
+                    crate::vsc_ui::VscHoverTooltip::show_in_bounds(
+                        ui, &edit_r, crate::vsc_ui::pixel_bounds(bounds), label, Some("Enter"), Side::Right,
+                    );
+                }
+                pencil_clicked = clicked;
+            });
 
             // Clean human-readable command title only — zero raw `CommandId` string leak.
             ui.container(Style::row().w(col_cmd + ROW_BORDER).pl(10. + ROW_BORDER).items_center().overflow_hidden())
@@ -231,6 +231,10 @@ pub(super) fn render_row(
 
     let mut select = false;
     if resp.secondary_clicked() {
+        // keybindingsEditor.ts:720–728 selects the row before resolving menu keybindings.
+        if row_keys_active {
+            ui.clear_focus();
+        }
         select = true;
         crate::focus_zone::lock_context_menu_target(
             crate::focus_zone::FocusZone::Keybindings,
@@ -252,10 +256,20 @@ pub(super) fn render_row(
     }
 
     let mut routes: Vec<(usize, KeybindingsEditorAction)> = Vec::new();
-    let mut copy = None;
+    let mut shortcuts = Vec::new();
     let mut copy_title = None;
     let chosen = crate::vsc_ui::vsc_context_menu(ui, &resp, |menu| {
-        copy = Some(menu.item("Copy").id());
+        let mut row_item = |menu: &mut crate::vsc_ui::VscMenuBuilder, label: &str, key: RowKey| {
+            let enabled = key.enabled(row);
+            let mut item = menu.item(label).disabled(!enabled);
+            if row_keys_active && enabled && let Some(chord) = key.chord(keymap, ctx) {
+                item = item.shortcut(super::super::vscode_ui_chord_display(chord, keymap.platform()));
+            }
+            if enabled {
+                shortcuts.push((item.id(), key));
+            }
+        };
+        row_item(menu, "Copy", RowKey::Copy);
         routes.push((
             menu.item("Copy Command ID").id(),
             KeybindingsEditorAction::CopyCommandId(row.command),
@@ -267,46 +281,17 @@ pub(super) fn render_row(
             KeybindingsEditorAction::StartRecord(row.command, row.chord),
         ));
         if row.chord.is_some() {
-            routes.push((
-                menu.item("Add Keybinding...").id(),
-                KeybindingsEditorAction::StartRecord(row.command, None),
-            ));
+            row_item(menu, "Add Keybinding...", RowKey::Add);
         }
         menu.separator();
-        let remove_id = menu
-            .item("Remove Keybinding")
-            .disabled(row.chord.is_none())
-            .id();
-        if let Some(ch) = row.chord {
-            routes.push((
-                remove_id,
-                KeybindingsEditorAction::RemoveBinding {
-                    command: row.command,
-                    chord: ch,
-                    source: row.source,
-                },
-            ));
-        }
+        row_item(menu, "Remove Keybinding", RowKey::Remove);
         let can_reset = row.source == rscode_workspace::KeybindingSource::User;
         let reset_id = menu.item("Reset Keybinding").disabled(!can_reset).id();
         if can_reset {
             routes.push((reset_id, KeybindingsEditorAction::ResetBinding { command: row.command }));
         }
         menu.separator();
-        let when_id = menu
-            .item("Change When Expression")
-            .disabled(row.chord.is_none())
-            .id();
-        if let Some(ch) = row.chord {
-            routes.push((
-                when_id,
-                KeybindingsEditorAction::StartEditWhen {
-                    command: row.command,
-                    chord: ch,
-                    current_when: row.raw_when.clone(),
-                },
-            ));
-        }
+        row_item(menu, "Change When Expression", RowKey::When);
         menu.separator();
         let same = menu.item("Show Same Keybindings").disabled(row.chord.is_none()).id();
         if let Some(chord) = row.chord {
@@ -314,8 +299,8 @@ pub(super) fn render_row(
         }
     });
     if let Some(target_id) = chosen {
-        if chosen == copy {
-            ui.copy_text(copied_binding(row));
+        if let Some((_, key)) = shortcuts.into_iter().find(|(id, _)| *id == target_id) {
+            action = key.run(row, ui);
         } else if chosen == copy_title {
             ui.copy_text(&row.title);
         } else if let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id) {
@@ -331,17 +316,4 @@ pub(super) fn render_row(
         hovered: resp.hovered(),
         action,
     }
-}
-
-fn copied_binding(row: &KeybindingRow) -> String {
-    #[derive(serde::Serialize)]
-    struct Binding<'a> {
-        key: &'a str,
-        command: &'a str,
-        #[serde(skip_serializing_if = "str::is_empty")]
-        when: &'a str,
-    }
-    serde_json::to_string_pretty(&Binding {
-        key: &row.key_spec, command: row.command.0, when: &row.raw_when,
-    }).expect("string fields serialize to JSON")
 }
