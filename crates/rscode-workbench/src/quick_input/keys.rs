@@ -15,7 +15,10 @@ pub(super) struct PickerKey {
 impl WorkbenchApp {
     pub(super) fn picker_in_front(&self) -> bool {
         !select::dropdown_open()
-            && !self.notifications_escape_blocked()
+            && !self.settings_editor.modal_open
+            && !self.keybindings_editor.modal_open
+            && self.keybindings_editor.recording.is_none()
+            && crate::vsc_ui::floating_menu::active_menu_rect().is_none()
             && !self.notifications.center_open
             && self.pending_close_group.is_none()
             && !self.multi_root.pending_untitled_close_prompt

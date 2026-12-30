@@ -56,11 +56,6 @@ impl WorkbenchApp {
                 .map(|(p, _)| p.clone())?;
             (rel, entry.buffer.rope().clone(), disk_bytes)
         };
-        // Conflict comparisons live in the main grid. Keep the edited file beside its diff.
-        if self.editor_groups.modal.is_some() && self.active_buffer_id() == Some(buf_id) {
-            self.dock_modal_json();
-            self.editor_groups.modal.is_none().then_some(())?;
-        }
         let disk_text = String::from_utf8_lossy(&disk_bytes).replace("\r\n", "\n");
         let disk_rope = Rope::from_str(&disk_text);
 

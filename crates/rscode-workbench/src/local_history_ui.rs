@@ -545,10 +545,7 @@ impl WorkbenchApp {
                 format!("{left_label} ↔ {right_label}"),
             ],
         };
-        self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_grid_group_mut() {
-            group.open_or_focus(tab, true);
-        }
+        self.open_grid_tab(tab, true, None)?;
         self.prune_unreferenced_diff_tabs();
         self.terminal_focused = false;
         self.editor_focused = false;

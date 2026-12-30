@@ -1,4 +1,4 @@
-//! Text files opened by the preference editors share the main editor's buffers and input path.
+//! Text editors in the modal part share the main editor’s buffers and input path.
 use cpui::{Sizing, Ui};
 use crate::{EditorTab, TabKind, WorkbenchApp};
 
@@ -39,14 +39,12 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn release_list_json(&mut self) {
-        if let Some(path) = self.settings_editor.list_json.take()
-            && !self.editor_groups.modal.as_ref().is_some_and(|g| g.tabs.iter().any(|t| t.rel_path == path))
-        {
+        if let Some(path) = self.settings_editor.list_json.take() {
             self.close_buffer_if_unreferenced(&path);
         }
     }
 
-    pub(crate) fn show_preferences_json(&mut self, tab: EditorTab) -> bool {
+    pub(crate) fn show_modal_text(&mut self, tab: EditorTab) -> bool {
         let id = tab.id;
         if !self.editor_groups.open_modal(tab) {
             return false;

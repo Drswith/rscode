@@ -308,18 +308,11 @@ impl WorkbenchApp {
 
     /// Closes all tabs matching `rel_path` across every group and prunes any emptied splits.
     pub fn close_tabs_for_path(&mut self, rel_path: &Path) {
-        if let Some(buf_id) = self.path_to_buffer.remove(rel_path) {
-            if let Some(sup) = &self.lsp_supervisor {
-                sup.notify_did_close(buf_id);
-            }
-            self.buffers.remove(&buf_id);
-            self.inlay_hints.remove_buffer(buf_id);
-            self.worker_seeded_buffers.remove(&buf_id);
-            if let Some(worker) = &self.syntax_worker {
-                worker.send(SyntaxRequest::CloseBuffer { buffer_id: buf_id });
-            }
-        }
         Self::close_matching_tabs_in_node(&mut self.editor_groups.root, rel_path);
+        if self.editor_groups.modal.as_ref().is_some_and(|g| g.tabs.iter().any(|t| t.rel_path == rel_path)) {
+            self.close_modal_json();
+        }
+        self.close_buffer_if_unreferenced(rel_path);
         self.editor_groups.prune_empty_groups(self.close_empty_groups);
         self.prune_unreferenced_diff_tabs();
         self.sync_active_metadata();
@@ -336,7 +329,9 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn close_buffer_if_unreferenced(&mut self, rel_path: &Path) {
-        if Self::path_is_open_in_node(&self.editor_groups.root, rel_path) {
+        if Self::path_is_open_in_node(&self.editor_groups.root, rel_path)
+            || self.editor_groups.modal.as_ref().is_some_and(|g| g.tabs.iter().any(|t| t.rel_path == rel_path))
+        {
             return;
         }
         if let Some(buf_id) = self.path_to_buffer.remove(rel_path) {
@@ -383,30 +378,18 @@ impl WorkbenchApp {
             .and_then(|n| n.to_str())
             .unwrap_or("untitled")
             .to_owned();
-        Self::rename_tabs_in_node(&mut self.editor_groups.root, old_rel, new_rel, &new_title);
-        self.sync_active_metadata();
-    }
-
-    pub(crate) fn rename_tabs_in_node(
-        node: &mut EditorGroupNode,
-        old_rel: &Path,
-        new_rel: &Path,
-        new_title: &str,
-    ) {
-        match node {
-            EditorGroupNode::Leaf(group) => {
+        let groups = &mut self.editor_groups;
+        for id in groups.leaf_ids().into_iter().chain(groups.modal.as_ref().map(|g| g.id)) {
+            if let Some(group) = groups.find_group_mut(id) {
                 for tab in &mut group.tabs {
                     if tab.rel_path == old_rel {
                         tab.rel_path = new_rel.to_path_buf();
-                        tab.title = new_title.to_owned();
+                        tab.title.clone_from(&new_title);
                         tab.language = LanguageId::from_path(new_rel);
                     }
                 }
             }
-            EditorGroupNode::Split { first, second, .. } => {
-                Self::rename_tabs_in_node(first, old_rel, new_rel, new_title);
-                Self::rename_tabs_in_node(second, old_rel, new_rel, new_title);
-            }
         }
+        self.sync_active_metadata();
     }
 }

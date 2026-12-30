@@ -1,4 +1,4 @@
-//! A preference file shares the editor ID space but does not participate in the split tree.
+//! A floating text editor shares the editor ID space but does not participate in the split tree.
 use super::{EditorGroup, EditorGroups, EditorTab};
 
 impl EditorGroups {

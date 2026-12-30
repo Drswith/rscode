@@ -32,7 +32,7 @@ pub(crate) use parse::SYMBOL_CATEGORY_ORDER;
 
 use std::path::{Path, PathBuf};
 
-use crate::editor_groups::{EditorGroup, SplitAxis};
+use crate::editor_groups::EditorGroup;
 use crate::view_containers::ViewContainerId;
 use crate::{ActivityView, WorkbenchApp};
 use rscode_workspace::CommandId;
@@ -424,10 +424,9 @@ impl WorkbenchApp {
         if let Some(cur) = self.current_nav_location() {
             self.nav_history.record_jump(cur);
         }
-        let split_id = self.editor_groups.split_active(SplitAxis::Horizontal);
-        self.editor_groups.focus_group(split_id);
-        self.editor_group_count = self.editor_groups.leaf_count();
-        self.jump_to_location(path, line_0, col_utf16, false);
+        if let Some(split_id) = self.split_for_side_editor() {
+            self.jump_to_location_in_group(path, line_0, col_utf16, Some(split_id));
+        }
     }
 
     pub(crate) fn peek_scroll_to_line(&mut self, line_1: u32) {

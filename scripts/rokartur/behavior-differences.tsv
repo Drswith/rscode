@@ -405,7 +405,6 @@ RK-3512	closing_the_quick_diff_in_another_group_removes_its_zone	Before moving t
 RK-3003	default_keyboard_shortcuts_open_beside_the_user_file	default and editable keybinding groups ([["keybindings.json"]], 0)
 RK-3007	settings_modal_wheel_scrolls_only_the_list	wheel did not move visible settings rows upward
 RK-3009	closing_settings_reveals_the_prior_keyboard_shortcuts_search	modal stack after closing settings (true, false, "")
-RK-3010	modal_all_opens_a_file_outside_of_the_main_grid	modal all file routing (false, ["a.txt"])
 RK-3011	modal_all_keeps_the_main_grid_empty_for_a_diff	modal all diff routing (false, ["a.txt", "b.txt (History)"])
 RK-3025	stale_second_row_double_click_still_targets_the_file_it_drew	stale second row activated c.txt
 RK-3029	open_editors_up_then_space_opens_the_first_file_as_preview	Open Editors Up and Space left ("c.txt", false, Editor)
