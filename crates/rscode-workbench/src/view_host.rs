@@ -1,6 +1,7 @@
 //! Host renderer for the mirror-side Secondary/Auxiliary Side Bar, drag-and-drop
 //! relocation tracking, and slot-agnostic view container body dispatch (`DRS-319`).
 
+pub(crate) mod drag;
 mod group;
 
 use cpui::{CursorIcon, Rect, Response, Side, Sizing, Style, Ui};
@@ -53,8 +54,15 @@ pub(crate) fn track_view_drag_free(
             }
         }
     } else if drag.dragging.as_ref() == Some(id) {
+        // At the bottom, an activity target may be rendered after its source header.
+        if drag.active && current_slot == ViewSlot::PrimarySideBar && ui.input().released
+            && let Some((x, y)) = ui.pointer()
+            && last_layout.activity_bar_rect.is_some_and(|r| r.contains(x, y))
+        {
+            return None;
+        }
         let taken = std::mem::take(drag);
-        if taken.active
+        if taken.active && ui.input().released && !ui.input().cancel
             && let Some((px, py)) = ui.pointer()
             && let Some(target_slot) = slot_at_layout_point(last_layout, px, py)
             && current_slot != target_slot
@@ -69,7 +77,7 @@ fn slot_at_layout_point(layout: &crate::layout::WorkbenchRects, px: f32, py: f32
     let hit = |r: Rect| px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
     if layout.secondary_side_bar_rect.is_some_and(hit) {
         Some(ViewSlot::SecondarySideBar)
-    } else if layout.side_bar_rect.is_some_and(hit) {
+    } else if layout.side_bar_rect.is_some_and(hit) || layout.activity_bar_rect.is_some_and(hit) {
         Some(ViewSlot::PrimarySideBar)
     } else if layout.panel_rect.is_some_and(hit) {
         Some(ViewSlot::Panel)
@@ -113,6 +121,15 @@ pub(crate) fn compute_drop_overlay_rect(
     None
 }
 
+// theme.ts:248,549,656: both section drop colors inherit editorGroup.dropBackground.
+fn drop_fill(is_dark: bool) -> cpui::Color {
+    if is_dark {
+        cpui::Color::hex(0x53595D).alpha(0.50)
+    } else {
+        cpui::Color::hex(0x2677CB).alpha(0.18)
+    }
+}
+
 /// Renders the translucent `sideBar.dropBackground` / `panel.dropBorder` target overlay
 /// while dragging a view header or tab (`ADR-0005` Decision B).
 pub(crate) fn render_view_drag_drop_overlay(
@@ -131,11 +148,7 @@ pub(crate) fn render_view_drag_drop_overlay(
     let Some((_slot, rect)) = compute_drop_overlay_rect(layout, px, py) else {
         return;
     };
-    let fill = if is_dark {
-        cpui::Color::hex(0x53595D).alpha(0.50)
-    } else {
-        cpui::Color::hex(0x2677CB).alpha(0.18)
-    };
+    let fill = drop_fill(is_dark);
     ui.container(
         Style::row()
             .absolute()
@@ -177,6 +190,7 @@ impl WorkbenchApp {
         let preview_visible = visible(&ViewContainerId::Preview);
         let bar = self.view_containers.panel_bar;
         let show_ports = self.view_containers.ports_in_secondary && !bar.ports_hidden;
+        let mut dropped = None;
         let mut clicked_tab_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let mut close_clicked = false;
@@ -206,7 +220,8 @@ impl WorkbenchApp {
             )
             .children(|ui| {
                 let compact = count + usize::from(show_ports) > 1;
-                ui.row().h_fill().gap(if compact { 0 } else { 4 }).items_center().overflow_hidden().children(|ui| {
+                // An intrinsic row inside a clipping container can leave its tabs with no hit area.
+                ui.row().fill().gap(if compact { 0 } else { 4 }).items_center().overflow_hidden().children(|ui| {
                     for (idx, id) in secondary_ids.iter().enumerate() {
                         if !self.view_containers.is_container(id) || (*id == ViewContainerId::Preview && !preview_visible) {
                             continue;
@@ -236,6 +251,7 @@ impl WorkbenchApp {
                         if tab_resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
+                        drag::target(ui, &tab_resp, idx, None, &mut dropped);
                         if tab_resp.clicked() {
                             clicked_tab_idx = Some(idx);
                         }
@@ -290,6 +306,9 @@ impl WorkbenchApp {
             }
         });
 
+        if let Some(drop) = dropped {
+            self.insert_activity(drop, ViewSlot::SecondarySideBar);
+        }
         if let Some(idx) = clicked_tab_idx
             && let Some(tab) = self.view_containers.secondary.get(idx).cloned()
         {

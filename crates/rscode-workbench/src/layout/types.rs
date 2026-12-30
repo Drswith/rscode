@@ -13,8 +13,8 @@ pub const TITLE_BAR_HEIGHT: f32 = 35.0;
 pub const STATUS_BAR_HEIGHT: f32 = 22.0;
 /// Modern UI Status bar fixed height in logical pixels (`specs/vscode-1.151.1-live-dom.json`).
 pub const STATUS_BAR_MODERN_HEIGHT: f32 = 28.0;
-/// Horizontal Activity Bar strip height when docked `top` or `bottom` inside Primary Side Bar.
-pub const ACTIVITY_BAR_ROW_HEIGHT: f32 = 36.0;
+/// Modern horizontal Activity Bar height (part.ts:389) when docked `top` or `bottom` inside Primary Side Bar.
+pub const ACTIVITY_BAR_ROW_HEIGHT: f32 = crate::vsc_ui::PANEL_HEADER_MODERN_HEIGHT;
 /// Default Secondary/Auxiliary Side Bar width in logical pixels (`ref-core-settings.json`).
 pub const DEFAULT_AUXILIARY_BAR_WIDTH: f32 = 300.0;
 /// Grid width including margins (layout.ts:3994, PANEL_LAST_NON_MAXIMIZED_WIDTH).

@@ -16,6 +16,15 @@ impl WorkbenchApp {
 
     /// Move a single pane into an existing container, including within the same slot.
     pub fn dock_view_in(&mut self, id: ViewContainerId, parent: ViewContainerId) {
+        self.dock_view_at(id, parent, None);
+    }
+
+    pub(crate) fn dock_view_at(
+        &mut self,
+        id: ViewContainerId,
+        parent: ViewContainerId,
+        drop_after: Option<bool>,
+    ) {
         let target = self.view_containers.slot_of(&parent);
         if !self.view_containers.views_in(target).contains(&parent)
             || !self.view_containers.is_container(&parent)
@@ -24,12 +33,23 @@ impl WorkbenchApp {
             return;
         }
         self.view_containers.detach(&id);
-        self.view_containers.move_to_slot(id.clone(), target);
-        self.view_containers.children.push((id.clone(), parent));
+        let views = &mut self.view_containers;
+        let members = views.views_in(target);
+        let edge = match drop_after {
+            Some(false) => members.iter().position(|v| views.container_of(v) == &parent),
+            // Move View appends to the left of the panel owner, after earlier additions.
+            None if target == ViewSlot::Panel && self.panel_location.is_horizontal() => {
+                members.iter().position(|v| v == &parent)
+            }
+            _ => None,
+        }
+        .unwrap_or(members.len());
+        views.move_to_slot_at(id.clone(), target, Some(edge));
+        views.children.push((id.clone(), parent));
         self.finish_view_move(id);
     }
 
-    fn finish_view_move(&mut self, id: ViewContainerId) {
+    pub(crate) fn finish_view_move(&mut self, id: ViewContainerId) {
         self.reveal_view_slot(&id);
         self.terminal_focused = id == ViewContainerId::Terminal;
         if self.terminal_focused {

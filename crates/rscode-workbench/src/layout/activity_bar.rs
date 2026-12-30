@@ -2,12 +2,10 @@
 //! `workbench.activityBar.location` is `"top"` or `"bottom"` (`DRS-318`).
 
 use cpui::{CursorIcon, Side, Style, Ui};
-use rscode_workspace::CommandId;
 
-use super::types::ACTIVITY_BAR_ROW_HEIGHT;
 use crate::menus::builders::render_manage_gear_menu;
 use crate::tooltip::workbench_tooltip;
-use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transparent};
+use crate::{EditorTabStyle, ViewSlot, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 impl WorkbenchApp {
     /// Horizontal Activity Bar strip rendered at the top or bottom row of the Primary Side Bar
@@ -18,9 +16,17 @@ impl WorkbenchApp {
         let active_fg = to_cpui_color(self.colors.activity_bar_fg);
         let inactive_fg = to_cpui_color(self.colors.activity_bar_inactive_fg);
         let active_border = to_cpui_color(self.colors.activity_bar_active_border);
-        let active_chip_bg = to_cpui_color(self.colors.modern_activity_bar_active_bg);
+        // paneCompositePart.css:55 and connectedPaneTabs.css:129,147,170.
+        let connected = is_modern && metrics.tab_style == EditorTabStyle::Connected;
+        let active_chip_bg = to_cpui_color(if connected {
+            self.colors.side_bar_bg
+        } else {
+            self.colors.modern_activity_bar_active_bg
+        });
         let border = to_cpui_color(self.colors.side_bar_border);
-        let bg = if is_modern {
+        let bg = if connected {
+            to_cpui_color(self.colors.connected_tabs_bg)
+        } else if is_modern {
             to_cpui_color(self.colors.side_bar_bg)
         } else {
             to_cpui_color(self.colors.activity_bar_bg)
@@ -28,9 +34,14 @@ impl WorkbenchApp {
         let when_ctx = self.when_context();
         let tip_side = if is_bottom { Side::Top } else { Side::Bottom };
         let nls = std::sync::Arc::clone(&self.nls_catalog);
+        let row = metrics.panel_header_height();
+        let (width, height) = if connected { (36, row - 1.) } else { (28, 26.) };
+        let active = self.view_containers.active_view(ViewSlot::PrimarySideBar);
+        let mut clicked = None;
+        let mut dropped = None;
         let mut gear_action = crate::menus::ManageGearAction::None;
 
-        ui.container(Style::column().w_fill().h(ACTIVITY_BAR_ROW_HEIGHT).bg(bg))
+        ui.container(Style::column().w_fill().h(row).bg(bg))
             .children(|ui| {
                 if is_bottom {
                     ui.container(Style::row().w_fill().h(1).bg(border))
@@ -39,23 +50,20 @@ impl WorkbenchApp {
                 ui.container(
                     Style::row()
                         .w_fill()
-                        .h(ACTIVITY_BAR_ROW_HEIGHT - 1.0)
-                        .px(6)
+                        .h(row - 1.0)
+                        .pl(if connected { 0 } else { 4 })
+                        .pr(4)
                         .items_center()
                         .justify_between(),
                 )
                 .children(|ui| {
-                    ui.row().gap(2).items_center().children(|ui| {
-                        use crate::nls::keys as nk;
-                        for (view, codicon_name, fallback, tip_key, cmd) in [
-                            (ActivityView::Explorer, "files", "E", nk::VIEW_EXPLORER, CommandId::VIEW_EXPLORER),
-                            (ActivityView::Search, "search", "S", nk::VIEW_SEARCH, CommandId::VIEW_SEARCH),
-                            (ActivityView::SourceControl, "source-control", "G", nk::VIEW_SCM, CommandId::VIEW_SCM),
-                            (ActivityView::Debug, "debug-alt", "D", nk::VIEW_DEBUG, CommandId::VIEW_DEBUG),
-                            (ActivityView::Extensions, "extensions", "X", nk::VIEW_EXTENSIONS, CommandId::VIEW_EXTENSIONS),
-                        ] {
-                            let tip = nls.lookup_plain(tip_key);
-                            let is_active = self.activity_view == view;
+                    ui.row().items_center().children(|ui| {
+                        for (idx, id) in self.view_containers.primary.iter().enumerate() {
+                            if !self.view_containers.activity_icon(id) {
+                                continue;
+                            }
+                            let tip = id.localized_title(&nls);
+                            let is_active = active == Some(id);
                             let icons = if self.is_dark_theme {
                                 &self.icon_theme_dark
                             } else {
@@ -65,7 +73,7 @@ impl WorkbenchApp {
                             let (_, resp) = ui
                                 .container(
                                     Style::row()
-                                        .size(28, 26)
+                                        .size(width, height)
                                         .rounded(5)
                                         .bg(if is_active {
                                             if is_modern {
@@ -83,29 +91,19 @@ impl WorkbenchApp {
                                         ui,
                                         icons,
                                         self.font_kinds,
-                                        codicon_name,
-                                        fallback,
+                                        id.codicon(),
+                                        id.fallback_glyph(),
                                         16.0,
                                         icon_color,
                                     );
                                 });
-                            workbench_tooltip(ui, &resp, tip, Some(cmd), tip_side, &self.keymap, when_ctx);
+                            workbench_tooltip(ui, &resp, tip, id.focus_command(), tip_side, &self.keymap, when_ctx);
+                            crate::view_host::drag::activity(ui, &resp, id, idx, None, &self.view_drag, &mut dropped);
                             if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
                             if crate::vsc_ui::action::button(ui, &resp, "activity", true) {
-                                self.activity_view = view;
-                                self.side_bar_visible = true;
-                                if view == ActivityView::Search {
-                                    self.search_view.focus_query_pending = true;
-                                    self.terminal_focused = false;
-                                } else if view == ActivityView::Extensions {
-                                    self.focus_extensions_view();
-                                } else if view == ActivityView::Debug
-                                    && !self.debug.configs_loaded()
-                                {
-                                    self.load_debug_launch_configs();
-                                }
+                                clicked = Some(idx);
                             }
                         }
                     });
@@ -141,6 +139,11 @@ impl WorkbenchApp {
                 }
             });
 
+        if let Some(drop) = dropped {
+            self.insert_activity(drop, ViewSlot::PrimarySideBar);
+        } else if let Some(idx) = clicked {
+            self.activate_activity(idx, false);
+        }
         self.apply_manage_gear_action(gear_action);
     }
 }

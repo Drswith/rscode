@@ -138,7 +138,6 @@ fn a_composite_drop_leaves_no_hover_under_the_pointer() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn an_activity_item_drags_as_its_icon() {
     let mut h = sample();
     let from = glyph(&h, "files");
@@ -151,11 +150,10 @@ fn an_activity_item_drags_as_its_icon() {
     let stationary = strip(&h, region);
     start(&mut h, from);
     let moving = strip(&h, region);
+    // Exclude both strip edges: an insertion line alone cannot satisfy this assertion.
+    assert_ne!(&moving[6 * 15..30 * 15], &stationary[6 * 15..30 * 15]);
     h.release_at(point);
-    assert!(
-        moving != stationary,
-        "[RK-3903] Moving Explorer 10px should draw a 36px drag icon, no ink appeared beyond the stationary glyph"
-    );
+    assert!(moving != stationary);
 }
 
 #[test]
@@ -178,7 +176,6 @@ fn the_compact_activity_bar_tabs_have_the_item_menu_and_drag() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn compact_activity_tabs_are_36_pixels_apart() {
     let mut h = sample();
     top(&mut h);
@@ -186,15 +183,10 @@ fn compact_activity_tabs_are_36_pixels_apart() {
     let explorer = glyph(&h, "files");
     let search = glyph(&h, "search");
     let pitch = search.0 - explorer.0;
-    assert!(
-        r.h == 32. && pitch == 36. && explorer.1 == search.1,
-        "[RK-3905] Top activities should form a 32px row with 36px spacing, got height {} and pitch {pitch}",
-        r.h
-    );
+    assert!(r.h == 32. && pitch == 36. && explorer.1 == search.1);
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn compact_search_drag_reorders_the_top_strip() {
     let mut h = sample();
     top(&mut h);
@@ -202,14 +194,10 @@ fn compact_search_drag_reorders_the_top_strip() {
     let search = glyph(&h, "search");
     drag(&mut h, search, (explorer.0 - 15., explorer.1));
     let first = &h.app.view_containers.primary[..2];
-    assert!(
-        first == [View::Search, View::Explorer],
-        "[RK-3906] Dragging Search before Explorer on top should reorder both items, got {first:?}"
-    );
+    assert!(first == [View::Search, View::Explorer]);
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_view_dropped_on_a_bar_item_gets_a_new_container_at_the_drop_position() {
     let (_ws, mut h) = workspace();
     let from = header(&h, "Outline");
@@ -219,10 +207,7 @@ fn a_view_dropped_on_a_bar_item_gets_a_new_container_at_the_drop_position() {
     let order = &h.app.view_containers.primary;
     let i = order.iter().position(|v| v == &View::Search).unwrap();
     let next = order.get(i + 1);
-    assert!(
-        next == Some(&View::Outline),
-        "[RK-3907] Dropping Outline on the trailing half of Search should insert its container immediately afterwards, got {next:?}"
-    );
+    assert!(next == Some(&View::Outline));
 }
 
 #[test]
@@ -348,7 +333,6 @@ fn auto_hide_hides_the_secondary_side_bar_tabs_with_one_container() {
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_header_dragged_over_a_bar_item_shows_the_insert_line_on_its_side() {
     let (_ws, mut h) = workspace();
     let start_pos = header(&h, "Outline");
@@ -362,10 +346,7 @@ fn a_header_dragged_over_a_bar_item_shows_the_insert_line_on_its_side() {
     h.frame();
     let changed = strip(&h, upper);
     h.release_at(start_pos);
-    assert!(
-        changed != original,
-        "[RK-3914] Dragging Outline into the top quarter of Source Control should paint a 2px insertion line, the strip is unchanged"
-    );
+    assert!(changed != original);
 }
 
 #[test]

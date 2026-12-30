@@ -215,7 +215,6 @@ fn text_input(h: &Desktop, r: Rect) -> bool {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn activity_drop_in_place_opens_search() {
     let (_f, mut h) = window();
     let scm = activity(&h, "source-control");
@@ -225,14 +224,10 @@ fn activity_drop_in_place_opens_search() {
     assert!(from.1 < scm.1);
     drag(&mut h, from, (scm.0, scm.1 - 5.));
     let r = primary(&h);
-    assert!(
-        shown(&h, r, "Search") && text_input(&h, r),
-        "[RK-9600] Dropping Search in its existing position before Source Control did not open the Search input"
-    );
+    assert!(shown(&h, r, "Search") && text_input(&h, r));
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn activity_search_dropped_before_output() {
     let (_f, mut h) = window();
     problems(&mut h);
@@ -241,14 +236,10 @@ fn activity_search_dropped_before_output() {
     drag(&mut h, from, (output.x + 3., center(output).1));
     let r = panel(&h);
     let actual = tabs(&h, r);
-    assert!(
-        actual.windows(2).any(|pair| pair == ["search", "output"]) && text_input(&h, r),
-        "[RK-9601] Dropping Search at the left edge of Output should place its input in the panel immediately before Output, saw {actual:?}"
-    );
+    assert!(actual.windows(2).any(|pair| pair == ["search", "output"]) && text_input(&h, r));
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn activity_drag_scm_before_explorer() {
     let (f, mut h) = window();
     let from = activity(&h, "source-control");
@@ -261,10 +252,7 @@ fn activity_drag_scm_before_explorer() {
     drop(h);
     let h = start(&f, "session.jsonc");
     let restored = ordered(&h);
-    assert!(
-        moved && restored,
-        "[RK-9602] Dragging Source Control before Explorer should leave it first now and on reopening, got {moved} and {restored}"
-    );
+    assert!(moved && restored);
 }
 
 fn move_outline_to_panel(h: &mut Desktop) {
@@ -347,7 +335,6 @@ fn panel_to_secondary_keeps_problems_active() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn explorer_activity_drag_to_secondary_title() {
     let (_f, mut h) = window();
     run(&mut h, CommandId::TOGGLE_AUXILIARY_BAR);
@@ -355,14 +342,10 @@ fn explorer_activity_drag_to_secondary_title() {
     let r = secondary(&h);
     assert!(shown(&h, primary(&h), "visible.txt") && !shown(&h, r, "Explorer"));
     drag(&mut h, from, (center(r).0, r.y + 17.));
-    assert!(
-        shown(&h, secondary(&h), "visible.txt") && !shown(&h, bar(&h), &icon("files")),
-        "[RK-9606] Dragging Explorer to the secondary title should show its file there and remove the activity item"
-    );
+    assert!(shown(&h, secondary(&h), "visible.txt") && !shown(&h, bar(&h), &icon("files")));
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn explorer_returns_from_secondary_by_drag() {
     let (_f, mut h) = window();
     let p = activity(&h, "files");
@@ -379,8 +362,7 @@ fn explorer_returns_from_secondary_by_drag() {
                 .app
                 .last_layout
                 .secondary_side_bar_rect
-                .is_some_and(|aux| shown(&h, aux, "Explorer")),
-        "[RK-9607] Dropping the secondary Explorer tab on the Search activity icon did not return Explorer to the primary side bar"
+                .is_some_and(|aux| shown(&h, aux, "Explorer"))
     );
 }
 

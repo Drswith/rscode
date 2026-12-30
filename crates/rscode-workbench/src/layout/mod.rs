@@ -15,7 +15,7 @@ mod window;
 use cpui::{Rect, Side, Style, Ui};
 use rscode_workspace::CommandId;
 
-use crate::view_containers::ViewContainerId;
+use crate::view_containers::{ViewContainerId, ViewSlot};
 use crate::vsc_ui::{PANEL_HEADER_CLASSIC_HEIGHT, PANEL_HEADER_MODERN_HEIGHT, VscIconButton};
 use crate::sash::{self, SashStyle};
 use crate::{WorkbenchApp, to_cpui_color};
@@ -285,8 +285,8 @@ impl WorkbenchApp {
                         side_bar_bg,
                         card_border,
                     );
-                    ui.container(style)
-                        .children(|ui| {
+                    let (_, secondary) = ui.container(style)
+                        .children_with_response(|ui| {
                             crate::vsc_ui::tooltip::with_hover_group(
                                 crate::vsc_ui::HoverGroup::SidebarHeader,
                                 || {
@@ -298,6 +298,7 @@ impl WorkbenchApp {
                                 },
                             );
                         });
+                    self.activity_drop_zone(ui, &secondary, ViewSlot::SecondarySideBar);
                 }
 
                 let er = layout.editor_rect;
@@ -346,12 +347,13 @@ impl WorkbenchApp {
                         panel_bg,
                         card_border,
                     );
-                    ui.container(style).children(|ui| {
+                    let (_, panel) = ui.container(style).children_with_response(|ui| {
                         crate::vsc_ui::tooltip::with_hover_group(
                             crate::vsc_ui::HoverGroup::PanelTabs,
                             || self.render_panel(ui),
                         );
                     });
+                    self.activity_drop_zone(ui, &panel, ViewSlot::Panel);
                 }
 
                 if let Some(slot) = layout.primary_sash {
@@ -406,6 +408,10 @@ impl WorkbenchApp {
                         });
                 }
 
+                self.render_activity_drag(ui);
+                if ui.input().released || ui.input().cancel {
+                    self.view_drag = Default::default();
+                }
                 if self.view_drag.active {
                     crate::view_host::render_view_drag_drop_overlay(
                         ui,

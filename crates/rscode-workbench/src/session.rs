@@ -602,7 +602,7 @@ impl crate::WorkbenchApp {
                     None,
                 )
             };
-        let mut app = Self::with_options(
+        let mut app = Self::cold_start(
             workspace_paths,
             rscode_workspace::Platform::host(),
             settings_path,

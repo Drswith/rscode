@@ -377,7 +377,7 @@ pub(super) fn start(
         return Err("folderless replay requires SHELL=/usr/bin/false".into());
     }
     let (fonts, kinds) = WorkbenchApp::desktop_fonts_with_kinds();
-    let mut app = WorkbenchApp::with_options(
+    let mut app = WorkbenchApp::cold_start(
         paths.to_vec(),
         Platform::MacOs,
         Some(root.join("profile/User/settings.json")),

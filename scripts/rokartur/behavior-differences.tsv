@@ -28,10 +28,7 @@ RK-202	the_picker_focuses_the_current_theme_before_preview	expected dark-2026 on
 RK-203	the_file_icon_theme_picker_previews_writes_and_restores	workbench.action.selectIconTheme did not open a picker
 RK-204	the_product_icon_theme_picker_writes_the_accepted_theme	workbench.action.selectProductIconTheme did not open a picker
 RK-206	a_header_held_over_an_activity_item_opens_it_after_800ms	expected SourceControl at 800ms, got Explorer
-RK-207	outline_header_dragged_onto_the_source_control_item_gets_a_new_container_before_it	expected Outline before SourceControl, got Some(Search)
-RK-208	a_drop_takes_the_side_the_insert_line_shows	unexpected order after midpoint drag: [Explorer, Search, SourceControl]
 RK-209	a_drop_before_the_first_activity_item_goes_first	expected SourceControl first after drag, got Explorer
-RK-210	a_drag_over_the_panel_title_past_its_tabs_shows_no_line	Search stayed in PrimarySideBar after dropping on panel title
 RK-211	a_deactivated_window_hides_the_cursors_and_stops_the_blink	inactive editor still draws the caret
 RK-212	a_key_that_renames_an_untitled_editor_draws_the_title_bar	newUntitledFile did not create an editor
 RK-301	a_physical_mouse_wheel_scrolls_the_terminal_smoothly_with_smooth_scrolling	expected intermediate row at 40ms, got 3 of 3
@@ -521,17 +518,12 @@ RK-3819	a_middle_click_on_injected_text_uses_its_model_column	With xyz anchored 
 RK-3820	a_column_selection_drag_over_injected_text_uses_its_model_column	Column selection through xyz inlays should create two carets at model column 3, got [(4, 9)]
 RK-3900	search_moved_into_the_explorer_is_one_of_its_panes_and_leaves_the_activity_bar	Search should become a pane under Timeline and leave the activity bar, got activity=true, pane=false
 RK-3901	outline_moved_into_problems_lies_beside_it_in_the_bottom_panel	Dropping Outline onto Problems should show two horizontally adjacent pane headers, the bottom panel has no such pair
-RK-3903	an_activity_item_drags_as_its_icon	Moving Explorer 10px should draw a 36px drag icon, no ink appeared beyond the stationary glyph
 RK-3904	the_compact_activity_bar_tabs_have_the_item_menu_and_drag	The top activity bar menu for Search should contain Hide 'Search', the item is missing
-RK-3905	compact_activity_tabs_are_36_pixels_apart	Top activities should form a 32px row with 36px spacing, got height 36 and pitch 30
-RK-3906	compact_search_drag_reorders_the_top_strip	Dragging Search before Explorer on top should reorder both items, got [Explorer, Search]
-RK-3907	a_view_dropped_on_a_bar_item_gets_a_new_container_at_the_drop_position	Dropping Outline on the trailing half of Search should insert its container immediately afterwards, got Some(SourceControl)
 RK-3908	a_container_dropped_on_a_pane_merges_its_views_beside_it	Dropping Problems above Outline should merge its pane into Explorer and remove its panel tab, the pair is missing
 RK-3909	a_header_dropped_on_a_panel_view_shown_alone_moves_into_its_container	Dropping the Outline header onto the first half of Output should insert an Outline pane inside Output, none appeared
 RK-3910	a_container_dropped_on_a_pane_puts_its_first_active_view_there	Dropping Source Control onto Output without a repository should insert Source Control: Changes, the pane title is missing
 RK-3912	the_secondary_side_bar_shows_icons_over_a_title_with_the_activity_bar_on_top	With top activities the secondary Problems title should sit below a 32px icon row, its title starts at y=10
 RK-3913	auto_hide_hides_the_secondary_side_bar_tabs_with_one_container	Auto-hide should replace the lone secondary tab with a title, the entire tab row remained unchanged
-RK-3914	a_header_dragged_over_a_bar_item_shows_the_insert_line_on_its_side	Dragging Outline into the top quarter of Source Control should paint a 2px insertion line, the strip is unchanged
 RK-3915	a_drop_on_a_tab_clears_its_delayed_open	Fresh Output hover should keep Problems at 500ms then activate Output at 900ms, got Problems then Problems
 RK-3917	the_compact_activity_bar_overflows_into_the_additional_views_menu	A 180px top strip with two contributed views should expose Additional Views, the overflow glyph is missing
 RK-3775	output_click_above_bottom_locks_scroll	clicking the first output line left auto scrolling enabled
@@ -767,7 +759,7 @@ RK-7703	part_block_outline_is_hollow	block-outline measured 2x16, expected hollo
 RK-7704	part_cursor_down_respects_explicit_and_reduced_motion	vertical displacement at 0,40,80ms with explicit [18, 18, 18], reduced motion [18, 18, 18]
 RK-7717	cursor_bottom_enables_go_back_in_the_title_bar	cursorBottom, history=0, scrolled=false, changed regions []
 RK-7718	activity_keyboard_focus_uses_active_ink_without_selecting	Search icon keyboard focus: inactive before=true, active ink after=false, still unchecked=true
-RK-7713	explorer_right_window_edge_pages_the_list	right window edge revealed Explorer slider=false, page=549px, scrolled 0px
+RK-7713	explorer_right_window_edge_pages_the_list	right window edge revealed Explorer slider=false, page=553px, scrolled 0px
 RK-7725	explorer_keyboard_hover_then_list_scroll	Explorer list.showHover shown=false, hidden after list.scrollDown=true
 RK-7508	suggest_extra_lazy_word_fallback	expected current document words one,three,two after an empty provider reply, got ""
 RK-7509	suggest_extra_gutter_replacement	second-line gutter click selected (12, 16), typing f yielded "foo fob bar\nfqux\n" and []
@@ -815,7 +807,6 @@ RK-7814	current_line_lenses_offer_two_actions	CodeLens picker should show run an
 RK-8006	a_view_container_that_goes_away_while_its_layout_is_active_stays_in_the_layout_until_another_view_container_opens_in_its_part_and_shows_when_the_layout_next_applies	Losing the active contributed view should show Explorer temporarily, retain the saved id through registration, and let opening Search replace it. Fallback=false, restored=true
 RK-8009	while_named_layouts_are_enabled_the_layout_control_is_a_single_button_which_names_the_active_layout_once_the_window_restored	Named layouts should consolidate the title controls into a single layout button, observed 4 layout controls after restoration
 RK-8010	the_layouts_menu_lists_the_layouts_with_the_active_one_checked_what_the_window_shows_and_the_actions_that_apply_and_switches_to_a_layout_from_its_entry	The layout control should check Default and the visible parts, its picker lacks the checked Default entry or visibility state
-RK-8045	a_header_dropped_on_another_container_takes_the_drop_position	Dropping Outline immediately before Problems should place it after Timeline, got [Explorer, Timeline, Problems]
 RK-8046	a_moved_container_tab_shows_its_progress_badge	After 400ms the relocated Extensions tab should show a 16px progress badge, no panel-header pixels changed during a pending offline search
 RK-8047	a_drop_past_the_items_goes_after_an_unpinned_last_item	Hiding Extensions then dragging Explorer into the trailing gap should put Explorer last. Hidden=false, last=Some(Extensions)
 RK-8100	workspacemore_user_data_revert_diff	Reverting the settings conflict left its diff open
@@ -940,11 +931,6 @@ RK-9516	scm_toolbar_reset_updates_the_other_window	Reset Menu in the first windo
 RK-9517	command_center_renders_an_extension_default_title	Command Center should display the installed extension's MyTitle default
 RK-9518	command_center_separator_default_alone_leaves_search	With a single file and only a default title separator the command center should show Search
 RK-9519	editor_floating_content_toolbar_filters_contributions_by_extension	A txt editor should show only the matching Text Action from editor/content
-RK-9600	activity_drop_in_place_opens_search	Dropping Search in its existing position before Source Control did not open the Search input
-RK-9601	activity_search_dropped_before_output	Dropping Search at the left edge of Output should place its input in the panel immediately before Output, saw ["problems", "output", "debug console", "terminal", "ports"]
-RK-9602	activity_drag_scm_before_explorer	Dragging Source Control before Explorer should leave it first now and on reopening, got false and false
-RK-9606	explorer_activity_drag_to_secondary_title	Dragging Explorer to the secondary title should show its file there and remove the activity item
-RK-9607	explorer_returns_from_secondary_by_drag	Dropping the secondary Explorer tab on the Search activity icon did not return Explorer to the primary side bar
 RK-9702	workspace_root_identity_obeys_platform_path_case	Folder and folder should be distinct only on Linux and removing Folder must hide its contents
 RK-9703	saving_a_changed_user_file_must_keep_the_conflict_actions	Save must keep the external snippets.json contents and offer Compare and Overwrite
 RK-9704	saving_a_modified_diff_must_keep_the_conflict_actions	Save in the working-tree diff must retain the dirty tab, preserve the external file and offer Compare and Overwrite
