@@ -59,7 +59,6 @@ fn keybindings_json_opens_the_configured_user_file() {
     assert_eq!(h.app.editor_groups.leaf_count(), 1);
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn keybindings_json_leaves_the_main_group_unchanged() {
     let (ws, mut h) = preferences("{}");
     open(&mut h, "a.txt", false);
@@ -72,7 +71,6 @@ fn keybindings_json_leaves_the_main_group_unchanged() {
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn escape_from_keybindings_json_restores_the_main_file() {
     let (ws, mut h) = preferences("{}");
     open(&mut h, "a.txt", false);
@@ -100,7 +98,6 @@ fn modal_off_keeps_keybindings_json_in_the_active_group() {
     assert_eq!(grid(&h), (vec![vec!["keybindings.json"]], 0));
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn modal_off_preference_tabs_join_the_active_group() {
     let (_ws, mut h) = preferences(OFF);
     run(&mut h, CommandId::OPEN_KEYBINDINGS_JSON);
@@ -171,15 +168,20 @@ fn settings_json_activates_the_requested_file() {
     json_path(&h, &ws, "settings.json");
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn settings_json_replaces_the_settings_list_in_the_modal() {
     let (ws, mut h) = preferences("{}");
     settings(&mut h);
     run(&mut h, CommandId::OPEN_SETTINGS_JSON);
     json_path(&h, &ws, "settings.json");
-    let actual = (h.app.settings_editor.modal_open, names(&h));
+    // names() follows the foreground editor. Inspect the split tree independently.
+    assert_eq!(names(&h), ["settings.json"]);
+    let actual = (
+        h.app.preferences_modal_open(),
+        h.app.settings_editor.modal_open,
+        grid(&h),
+    );
     assert!(
-        !actual.0 && actual.1.is_empty(),
+        actual == (true, false, (vec![vec![]], 0)),
         "[RK-3005] settings list and main tabs after opening JSON {actual:?}"
     );
 }
@@ -238,7 +240,6 @@ fn settings_modal_wheel_scrolls_only_the_list() {
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn maximized_settings_header_preserves_modal_on_json_click() {
     let (ws, mut h) = preferences("{}");
     settings(&mut h);

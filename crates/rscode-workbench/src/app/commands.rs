@@ -19,6 +19,19 @@ impl WorkbenchApp {
         if !self.command_enabled(id) {
             return;
         }
+        if self.editor_groups.modal.is_some() {
+            match id {
+                CommandId::CLOSE_EDITOR_GROUP | CommandId::CLOSE_ALL_EDITORS | CommandId::CLOSE_ALL_GROUPS => {
+                    self.close_modal_json();
+                    return;
+                }
+                CommandId::CLOSE_OTHER_EDITORS | CommandId::CLOSE_SAVED_EDITORS
+                | CommandId::CLOSE_EDITORS_TO_THE_RIGHT | CommandId::PIN_EDITOR
+                | CommandId::UNPIN_EDITOR | CommandId::KEEP_EDITOR => return,
+                CommandId::SPLIT_EDITOR | CommandId::SPLIT_EDITOR_DOWN => self.dock_modal_json(),
+                _ => {}
+            }
+        }
         self.last_command = Some(id);
         if self.request_part_focus(id) || self.execute_m8_command(id) || self.execute_notification_command(id) { return; }
         match id {

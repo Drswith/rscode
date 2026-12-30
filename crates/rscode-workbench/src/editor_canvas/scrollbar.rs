@@ -110,7 +110,6 @@ impl WorkbenchApp {
                 }
                 let active = self
                     .editor_groups
-                    .root
                     .find_group(group)?
                     .active_tab_ref()?;
                 let entry = self

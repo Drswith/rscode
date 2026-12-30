@@ -89,6 +89,11 @@ impl WorkbenchApp {
     pub(crate) fn release_closed_tabs(&mut self, removed: Vec<EditorTab>) {
         self.prune_unreferenced_diff_tabs();
         for tab in removed {
+            if self.editor_groups.modal.as_ref().is_some_and(|group| {
+                group.tabs.iter().any(|open| open.rel_path == tab.rel_path)
+            }) {
+                continue;
+            }
             self.close_buffer_if_unreferenced(&tab.rel_path);
         }
         self.sync_active_metadata();
@@ -162,6 +167,7 @@ impl WorkbenchApp {
         self.editor_groups = EditorGroups {
             root: restored,
             active_group_id: target_active,
+            modal: None,
             next_group_id,
             next_tab_id,
         };

@@ -304,6 +304,10 @@ pub struct SettingsEditorState {
     pub security_banner_lines: Vec<String>,
     /// Whether the floating VS Code `1.151.1` Settings modal is open.
     pub modal_open: bool,
+    pub(crate) json_origin: Option<crate::editor_groups::TabKind>,
+    pub(crate) json_maximized: bool,
+    pub(crate) list_json: Option<std::path::PathBuf>,
+    pending_json: Option<sync::PendingJson>,
     /// Whether the floating Settings modal is maximized.
     pub modal_maximized: bool,
     /// Monotonic local dirty flag forcing `rows` rebuild on next sync.
@@ -356,6 +360,10 @@ impl SettingsEditorState {
             parsed_filter: ParsedSearchFilter::default(),
             security_banner_lines: Vec::new(),
             modal_open: false,
+            json_origin: None,
+            json_maximized: false,
+            list_json: None,
+            pending_json: None,
             modal_maximized: false,
             dirty: true,
             synced_settings_revision: 0,

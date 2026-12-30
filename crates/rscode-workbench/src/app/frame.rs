@@ -17,14 +17,21 @@ impl WorkbenchApp {
         if self.poll_menubar_keys(ui) {
             return;
         }
-        if self.pending_close_group.is_some() || self.multi_root.pending_untitled_close_prompt
+        if self.pending_close_group.is_some() {
+            action::blur();
+            if ui.take_key(Key::Escape) {
+                self.resolve_pending_group_close(DirtyGroupCloseAction::Cancel);
+            }
+            return;
+        }
+        if self.multi_root.pending_untitled_close_prompt
             || self.ext_ui.active_quick_pick.is_some() || self.keybindings_editor.recording.is_some() {
             action::blur();
             self.poll_shortcuts(ui);
             return;
         }
         if self.preferences_modal_open() {
-            if !action::navigate_in(ui, true, "preferences.title") && !ui.key_pressed(Key::Escape) {
+            if !action::navigate_in(ui, self.editor_groups.modal.is_none(), "preferences.title") && !ui.key_pressed(Key::Escape) {
                 self.poll_shortcuts(ui);
             }
             return;
@@ -71,6 +78,12 @@ impl App for WorkbenchApp {
     }
 
     fn close_requested(&mut self, _window: Window) -> bool {
+        if self.editor_groups.modal.is_some() {
+            self.close_modal_json();
+        }
+        if self.pending_close_group.is_some() {
+            return false;
+        }
         if self.should_prompt_untitled_workspace_close() {
             self.multi_root.pending_untitled_close_prompt = true;
             return false;
@@ -279,7 +292,6 @@ impl App for WorkbenchApp {
             })
             .or_else(|| {
                 self.editor_groups
-                    .root
                     .find_group(snap.group_id)
                     .and_then(|g| g.tabs.iter().find(|t| t.id == snap.tab_id))
                     .map(|t| std::borrow::Cow::Borrowed(t.rel_path.as_path()))

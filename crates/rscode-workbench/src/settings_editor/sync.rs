@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use rscode_core::{BufferId, EditCommand, LineEnding, TextBuffer};
 use rscode_syntax::{LanguageId, SyntaxRequest};
@@ -18,33 +17,42 @@ use crate::settings_editor::workspace_file::{
     mutate_setting_for_path, parse_workspace_settings_map,
 };
 use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, SettingsScopeTab};
-use crate::{BufferEntry, WorkbenchApp, empty_syntax_snapshot};
+use crate::WorkbenchApp;
 
 /// Canonical virtual identifier stored on `TabKind::SettingsEditor` tabs.
 pub const SETTINGS_EDITOR_VIRTUAL_PATH: &str = "rscode://settings";
 
+pub(super) struct PendingJson {
+    buffer: BufferId,
+    group: u64,
+    tab: Option<u64>,
+    modal: bool,
+}
+
 impl WorkbenchApp {
+    pub(crate) fn use_modal_editors(&self) -> bool {
+        self.resolved_settings.effective_value("workbench.editor.useModal", None)
+            .as_ref().and_then(Value::as_str) != Some("off")
+    }
+
+    pub(crate) fn cancel_preferences_json_request(&mut self) {
+        self.settings_editor.pending_json = None;
+    }
+
     /// Opens the floating `1.151.1` `Settings` modal by default (focusing a docked tab if one exists).
     ///
     /// Performs **zero disk I/O and zero JSONC parsing** on the UI thread by reading pre-parsed
     /// maps directly from [`ResolvedSettings`].
     pub fn open_settings_editor(&mut self) {
-        self.settings_editor.user_raw = self.resolved_settings.user_raw().clone();
-        self.settings_editor.workspace_raw = self.resolved_settings.workspace_raw().clone();
-        if let Some((gid, idx)) = find_settings_editor_tab(&self.editor_groups.root) {
-            self.keybindings_editor.modal_open = false;
-            self.settings_editor.modal_open = false;
-            self.editor_groups.focus_group(gid);
-            if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
-                group.active_tab = idx;
-            }
-            self.terminal_focused = false;
-            self.focus_editor_pending = false;
-            self.settings_editor.focus_search_pending = true;
-            self.settings_editor.mark_dirty();
-            self.sync_active_metadata();
+        if !self.prepare_preferences_list(TabKind::SettingsEditor) {
             return;
         }
+        if !self.use_modal_editors() || find_settings_editor_tab(&self.editor_groups.root).is_some() {
+            self.dock_settings_editor_to_tab();
+            return;
+        }
+        self.settings_editor.user_raw = self.resolved_settings.user_raw().clone();
+        self.settings_editor.workspace_raw = self.resolved_settings.workspace_raw().clone();
         self.keybindings_editor.modal_open = false;
         self.settings_editor.modal_open = true;
         self.terminal_focused = false;
@@ -55,7 +63,10 @@ impl WorkbenchApp {
 
     /// Docks the `Settings` editor into a standard editor-group tab and closes the floating modal.
     pub fn dock_settings_editor_to_tab(&mut self) {
+        self.cancel_preferences_json_request();
+        self.release_list_json();
         self.settings_editor.modal_open = false;
+        self.keybindings_editor.modal_open = false;
         self.settings_editor.user_raw = self.resolved_settings.user_raw().clone();
         self.settings_editor.workspace_raw = self.resolved_settings.workspace_raw().clone();
         if let Some((gid, idx)) = find_settings_editor_tab(&self.editor_groups.root) {
@@ -86,7 +97,7 @@ impl WorkbenchApp {
             line_ending: LineEnding::Lf,
             breadcrumbs: vec!["Preferences".to_owned(), "Settings".to_owned()],
         };
-        if let Some(group) = self.editor_groups.active_group_mut() {
+        if let Some(group) = self.editor_groups.root.find_group_mut(self.editor_groups.active_group_id) {
             group.open_or_focus(tab, false);
         }
         self.terminal_focused = false;
@@ -121,10 +132,15 @@ impl WorkbenchApp {
         }
     }
 
-    /// Opens the target `settings.json` for `scope` in a regular editable text tab.
+    /// Opens User settings in the preferences editor and other scopes in the workspace.
     ///
     /// Creates an empty `{}` file if missing so users can immediately edit JSONC.
     pub fn open_settings_json(&mut self, scope: SettingsScopeTab) -> bool {
+        if self.in_ui_frame {
+            self.open_settings_json_async(scope);
+            return self.settings_file_path(scope).is_some();
+        }
+        self.cancel_preferences_json_request();
         let Some(abs_path) = self.settings_file_path(scope) else {
             self.settings_editor.status_banner = Some((
                 true,
@@ -137,6 +153,10 @@ impl WorkbenchApp {
             return false;
         };
 
+        let modal = scope == SettingsScopeTab::User && self.settings_json_modal();
+        if scope == SettingsScopeTab::User && let Some(opened) = self.open_cached_preferences_json(&abs_path, modal) {
+            return opened;
+        }
         if !abs_path.is_file() {
             if let Some(parent) = abs_path.parent()
                 && let Err(err) = fs::create_dir_all(parent)
@@ -171,10 +191,10 @@ impl WorkbenchApp {
             abs_path.clone()
         };
 
-        let opened = if self.workspace_index.is_some() {
+        let opened = if !modal && self.workspace_index.is_some() {
             self.open_file(&tab_path, false)
         } else {
-            self.open_external_settings_buffer(&abs_path)
+            self.open_external_settings_buffer(&abs_path, modal)
         };
         if opened {
             self.settings_editor.status_banner = None;
@@ -557,14 +577,65 @@ impl WorkbenchApp {
         None
     }
 
-    pub(crate) fn open_external_settings_buffer(&mut self, abs_path: &Path) -> bool {
+    pub(super) fn settings_json_modal(&self) -> bool {
+        self.use_modal_editors() && find_settings_editor_tab(&self.editor_groups.root).is_none()
+    }
+
+    pub(crate) fn request_preferences_json(&mut self, modal: bool) -> BufferId {
+        let buffer = BufferId(self.next_buffer_id);
+        self.next_buffer_id += 1;
+        self.settings_editor.pending_json = Some(PendingJson {
+            buffer,
+            group: self.editor_groups.active_group_id,
+            tab: self.editor_groups.active_group().and_then(|g| g.active_tab_ref()).map(|t| t.id),
+            modal,
+        });
+        buffer
+    }
+
+    pub(crate) fn finish_preferences_json(&mut self, path: &Path, buf: TextBuffer) -> bool {
+        let Some(target) = self.settings_editor.pending_json.take_if(|r| r.buffer == buf.id()) else {
+            return false;
+        };
+        let Some(group) = self.editor_groups.root.find_group(target.group) else {
+            return false;
+        };
+        let active = target.group == self.editor_groups.active_group_id;
+        if self.editor_groups.modal.is_some()
+            || group.active_tab_ref().map(|t| t.id) != target.tab
+            || (!active && self.preferences_modal_open())
+        {
+            return false;
+        }
+        self.show_external_settings_buffer(path, buf, target.group, active && target.modal)
+    }
+
+    pub(crate) fn open_cached_preferences_json(&mut self, path: &Path, modal: bool) -> Option<bool> {
+        if self.editor_groups.modal.is_some() {
+            return Some(false);
+        }
+        let (path, id) = self.cached_preferences_document(path)?;
+        let modal = modal && (self.preferences_modal_open()
+            || !Self::path_is_open_in_node(&self.editor_groups.root, &path));
+        Some(self.show_preferences_buffer(path, id, self.editor_groups.active_group_id, modal))
+    }
+
+    pub(crate) fn cached_preferences_document(&self, path: &Path) -> Option<(PathBuf, BufferId)> {
+        let (path, &id) = self.path_to_buffer.get_key_value(path).or_else(|| {
+            let relative = path.strip_prefix(self.workspace_index.as_ref()?.root()).ok()?;
+            self.path_to_buffer.get_key_value(relative)
+        })?;
+        Some((path.clone(), id))
+    }
+
+    pub(crate) fn open_external_settings_buffer(&mut self, abs_path: &Path, modal: bool) -> bool {
         let Ok(bytes) = fs::read(abs_path) else {
             return false;
         };
         let id = BufferId(self.next_buffer_id);
         self.next_buffer_id += 1;
         let buf = TextBuffer::from_bytes_auto_detect(id, Some(abs_path.to_path_buf()), &bytes);
-        self.show_external_settings_buffer(abs_path, buf, self.editor_groups.active_group_id)
+        self.show_external_settings_buffer(abs_path, buf, self.editor_groups.active_group_id, modal)
     }
 
     pub(super) fn show_external_settings_buffer(
@@ -572,44 +643,47 @@ impl WorkbenchApp {
         abs_path: &Path,
         buf: TextBuffer,
         group_id: u64,
+        modal: bool,
     ) -> bool {
-        let buf_id = if let Some(&existing) = self.path_to_buffer.get(abs_path) {
-            existing
-        } else {
-            let id = buf.id();
-            let ver = buf.version();
-            let snap = Arc::new(empty_syntax_snapshot(id, ver, LanguageId::Json));
-            self.path_to_buffer.insert(abs_path.to_path_buf(), id);
-            self.buffers.insert(id, BufferEntry::new(buf, LanguageId::Json, snap));
-            id
-        };
-        let title = abs_path
+        if let Some((path, id)) = self.cached_preferences_document(abs_path) {
+            return self.show_preferences_buffer(path, id, group_id, modal);
+        }
+        let id = self.cache_local_document(abs_path, buf, LanguageId::Json);
+        self.show_preferences_buffer(abs_path.to_path_buf(), id, group_id, modal)
+    }
+
+    fn show_preferences_buffer(&mut self, path: PathBuf, buf_id: BufferId, group_id: u64, modal: bool) -> bool {
+        let Some(entry) = self.buffers.get(&buf_id) else { return false };
+        let title = path
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("settings.json")
             .to_owned();
         let tab_id = self.editor_groups.alloc_tab_id();
-        let line_ending = self
-            .buffers
-            .get(&buf_id)
-            .map_or(LineEnding::Lf, |e| e.buffer.line_ending());
+        let tab_width = self.editor_settings_for_lang(entry.language).render.tab_width;
+        let (cursor_line, cursor_col) = entry.buffer.primary_cursor_line_col_1based(tab_width);
         let tab = EditorTab {
             id: tab_id,
+            breadcrumbs: vec!["Preferences".to_owned(), title.clone()],
             title,
-            rel_path: abs_path.to_path_buf(),
+            rel_path: path,
             language: LanguageId::Json,
             kind: TabKind::Text,
             is_preview: false,
             is_sticky: false,
-            is_dirty: false,
-            cursor_line: 1,
-            cursor_col: 1,
-            line_ending,
-            breadcrumbs: vec!["Preferences".to_owned(), "settings.json".to_owned()],
+            is_dirty: entry.buffer.is_dirty(),
+            cursor_line,
+            cursor_col,
+            line_ending: entry.buffer.line_ending(),
         };
-        self.tab_views.entry(tab_id).or_default();
+        if modal {
+            return self.show_preferences_json(tab);
+        }
         if let Some(group) = self.editor_groups.root.find_group_mut(group_id) {
             group.open_or_focus(tab, false);
+            if group.active_tab_ref().is_some_and(|tab| tab.id == tab_id) {
+                self.tab_views.entry(tab_id).or_default();
+            }
         }
         if group_id != self.editor_groups.active_group_id {
             return true;

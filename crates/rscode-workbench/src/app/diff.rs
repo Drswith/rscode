@@ -56,6 +56,11 @@ impl WorkbenchApp {
                 .map(|(p, _)| p.clone())?;
             (rel, entry.buffer.rope().clone(), disk_bytes)
         };
+        // Conflict comparisons live in the main grid. Keep the edited file beside its diff.
+        if self.editor_groups.modal.is_some() && self.active_buffer_id() == Some(buf_id) {
+            self.dock_modal_json();
+            self.editor_groups.modal.is_none().then_some(())?;
+        }
         let disk_text = String::from_utf8_lossy(&disk_bytes).replace("\r\n", "\n");
         let disk_rope = Rope::from_str(&disk_text);
 
@@ -95,7 +100,7 @@ impl WorkbenchApp {
             breadcrumbs: vec![file_name, "Memory ↔ Disk".to_owned()],
         };
         self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_group_mut() {
+        if let Some(group) = self.editor_groups.active_grid_group_mut() {
             group.open_or_focus(tab, true);
         }
         self.prune_unreferenced_diff_tabs();
@@ -490,7 +495,7 @@ impl WorkbenchApp {
             breadcrumbs: vec![title.to_owned(), "HEAD ↔ Index".to_owned()],
         };
         self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_group_mut() {
+        if let Some(group) = self.editor_groups.active_grid_group_mut() {
             group.open_or_focus(tab, false);
         }
         self.diff_focused = true;

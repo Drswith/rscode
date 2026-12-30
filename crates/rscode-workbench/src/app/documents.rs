@@ -220,7 +220,7 @@ impl WorkbenchApp {
             breadcrumbs: crumbs,
         };
         self.tab_views.insert(tab_id, TabViewState::default());
-        if let Some(group) = self.editor_groups.active_group_mut() {
+        if let Some(group) = self.editor_groups.active_grid_group_mut() {
             group.open_or_focus(tab, preview);
         }
         self.find_widget.mark_dirty();
@@ -234,8 +234,20 @@ impl WorkbenchApp {
         if let Some(&existing) = self.path_to_buffer.get(rel_path) {
             return existing;
         }
-        let id = buf.id();
         let lang = LanguageId::from_path(rel_path);
+        if let Some(sup) = &self.lsp_supervisor {
+            sup.notify_did_open(&buf, lang);
+        }
+        let id = self.cache_local_document(rel_path, buf, lang);
+        self.request_inlay_hints_for_buffer(id);
+        id
+    }
+
+    /// Preference files need local syntax too, without sending their contents to a language server.
+    pub(crate) fn cache_local_document(
+        &mut self, rel_path: &Path, buf: TextBuffer, lang: LanguageId,
+    ) -> BufferId {
+        let id = buf.id();
         let ver = buf.version();
         let snap = Arc::new(empty_syntax_snapshot(id, ver, lang));
         if let Some(worker) = &self.syntax_worker {
@@ -247,12 +259,8 @@ impl WorkbenchApp {
             });
             self.worker_seeded_buffers.insert(id);
         }
-        if let Some(sup) = &self.lsp_supervisor {
-            sup.notify_did_open(&buf, lang);
-        }
         self.path_to_buffer.insert(rel_path.to_path_buf(), id);
         self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
-        self.request_inlay_hints_for_buffer(id);
         id
     }
 
@@ -385,7 +393,7 @@ impl WorkbenchApp {
             breadcrumbs: crumbs,
         };
         self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.root.find_group_mut(group_id) {
+        if let Some(group) = self.editor_groups.find_group_mut(group_id) {
             group.open_or_focus(tab, preview);
         }
         if group_id != self.editor_groups.active_group_id {
@@ -509,7 +517,6 @@ impl WorkbenchApp {
         let updated_crumbs = if need_crumbs {
             let rel_path = self
                 .editor_groups
-                .root
                 .find_group(active_group_id)
                 .and_then(EditorGroup::active_tab_ref)
                 .map(|t| t.rel_path.clone());
@@ -527,7 +534,6 @@ impl WorkbenchApp {
 
         if let Some(tab) = self
             .editor_groups
-            .root
             .find_group_mut(active_group_id)
             .and_then(EditorGroup::active_tab_mut)
         {

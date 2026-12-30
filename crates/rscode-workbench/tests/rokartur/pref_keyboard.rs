@@ -323,6 +323,8 @@ fn remove_with_dirty_editor() -> (Fixture, Desktop, String) {
     h.type_text("x");
     h.settle();
     assert!(h.app.active_buffer_entry().unwrap().buffer.is_dirty());
+    super::modal_controls::dock_preferences_json(&mut h);
+    let draft = h.app.active_buffer_entry().unwrap().buffer.text();
     open(&mut h);
     h.app
         .apply_keybindings_editor_action(KeybindingsEditorAction::RemoveBinding {
@@ -331,10 +333,13 @@ fn remove_with_dirty_editor() -> (Fixture, Desktop, String) {
             source: rscode_workspace::KeybindingSource::User,
         });
     h.settle();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), content);
+    let buffer = &h.app.active_buffer_entry().unwrap().buffer;
+    assert!(buffer.is_dirty());
+    assert_eq!(buffer.text(), draft);
     (ws, h, content.to_owned())
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn removing_a_binding_from_dirty_json_reports_the_error() {
     use rscode_workbench::notifications::NotificationSeverity;
     let (_ws, h, _) = remove_with_dirty_editor();

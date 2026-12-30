@@ -1,5 +1,6 @@
 //! Recursive editor group split tree, preview/pinned tabs, and seeded Explorer entries.
 
+mod modal;
 mod tabs;
 
 use std::path::PathBuf;
@@ -397,8 +398,9 @@ impl EditorGroupNode {
 pub struct EditorGroups {
     /// Root node of the recursive split tree.
     pub root: EditorGroupNode,
-    /// Currently focused leaf group ID.
+    /// Focused leaf in the main grid, preserved while a preference file is open.
     pub active_group_id: u64,
+    pub(crate) modal: Option<EditorGroup>,
     pub(crate) next_group_id: u64,
     pub(crate) next_tab_id: u64,
 }
@@ -415,6 +417,7 @@ impl EditorGroups {
                 active_tab: 0,
             }),
             active_group_id: 1,
+            modal: None,
             next_group_id: 2,
             next_tab_id,
         }
@@ -433,19 +436,11 @@ impl EditorGroups {
         self.root.leaf_count()
     }
 
-    /// Returns the currently focused editor group.
-    #[must_use]
-    pub fn active_group(&self) -> Option<&EditorGroup> {
-        self.root.find_group(self.active_group_id)
-    }
-
-    /// Returns a mutable reference to the currently focused editor group.
-    pub fn active_group_mut(&mut self) -> Option<&mut EditorGroup> {
-        self.root.find_group_mut(self.active_group_id)
-    }
-
     /// Focuses the leaf editor group with `id` if it exists.
     pub fn focus_group(&mut self, id: u64) -> bool {
+        if self.modal.as_ref().is_some_and(|group| group.id == id) {
+            return true;
+        }
         if self.root.find_group(id).is_some() {
             self.active_group_id = id;
             true
@@ -458,8 +453,8 @@ impl EditorGroups {
     pub fn split_active(&mut self, axis: SplitAxis) -> u64 {
         let new_group_id = self.next_group_id;
         self.next_group_id += 1;
-        let cloned_tab = self
-            .active_group()
+        let cloned_tab = self.root
+            .find_group(self.active_group_id)
             .and_then(EditorGroup::active_tab_ref)
             .cloned()
             .map(|mut tab| {
@@ -617,8 +612,8 @@ impl EditorGroups {
     /// Joins all editor groups into a single leaf, deduplicating matching `(rel_path, kind)` tabs.
     pub fn join_all_groups(&mut self) {
         let ids = self.leaf_ids();
-        let active_tab_id = self
-            .active_group()
+        let active_tab_id = self.root
+            .find_group(self.active_group_id)
             .and_then(EditorGroup::active_tab_ref)
             .map(|t| t.id);
         let surviving_id = ids.first().copied().unwrap_or(1);
@@ -650,6 +645,9 @@ impl EditorGroups {
         dir: isize,
         close_empty_groups: bool,
     ) -> bool {
+        if self.modal.is_some() {
+            return false;
+        }
         let ids = self.leaf_ids();
         let Some(cur_idx) = ids.iter().position(|&id| id == self.active_group_id) else {
             return false;

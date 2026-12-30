@@ -3,6 +3,8 @@
 #[allow(dead_code)]
 #[path = "rokartur/support.rs"]
 mod support;
+#[path = "rokartur/preferences_modal.rs"]
+mod modal_controls;
 use cpui::{Key, Rect, Shortcut};
 use cpui_test::Role;
 use rscode_vsix::{HttpTransport, VsixError};
@@ -174,7 +176,7 @@ fn clicking_the_markdown_shortcut_source_opens_the_matching_extension() {
     let rows = &h.app.keybindings_editor.rows;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].command.0, "markdown.showPreviewToSide");
-    let area = h.app.last_layout.editor_rect;
+    let area = modal_controls::preferences_rect(&h);
     let cmd = label(&h, area, "Markdown: Open Preview to the Side");
     let source = label(&h, area, "Extension");
     assert!((center(cmd).1 - center(source).1).abs() < 3.);
@@ -200,6 +202,7 @@ fn open_keys(contents: &str) -> (Fixture, Desktop) {
     let buffer = &h.app.active_buffer_entry().unwrap().buffer;
     assert_eq!(buffer.path(), Some(p.as_path()));
     assert_eq!(buffer.text(), contents);
+    modal_controls::dock_preferences_json(&mut h);
     label(&h, h.app.last_layout.editor_rect, "keybindings.json");
     (f, h)
 }
@@ -452,7 +455,7 @@ fn opening_json_from_the_language_filter_places_the_caret_inside_a_new_block() {
         a.active_buffer_entry()
             .is_some_and(|b| b.buffer.path() == Some(settings.as_path()))
     });
-    label(&h, h.app.last_layout.editor_rect, "settings.json");
+    label(&h, modal_controls::preferences_rect(&h), "settings.json");
     let position = status(&h);
     shortcut(&mut h, "cmd-a");
     let text = h
@@ -476,6 +479,7 @@ fn reopen_with_lists_split_settings_before_the_text_editor() {
         .open_cli_targets(&[f.0.clone().into_os_string()], None);
     frame(&mut h);
     run(&mut h, CommandId::OPEN_SETTINGS_JSON);
+    modal_controls::dock_preferences_json(&mut h);
     let tab = label(&h, h.app.last_layout.editor_rect, "settings.json");
     h.secondary_click_at(center(tab));
     frame(&mut h);

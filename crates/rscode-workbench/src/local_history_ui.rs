@@ -546,7 +546,7 @@ impl WorkbenchApp {
             ],
         };
         self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_group_mut() {
+        if let Some(group) = self.editor_groups.active_grid_group_mut() {
             group.open_or_focus(tab, true);
         }
         self.prune_unreferenced_diff_tabs();

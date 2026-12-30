@@ -3,6 +3,8 @@
 #[allow(dead_code)]
 #[path = "rokartur/support.rs"]
 mod support;
+#[path = "rokartur/preferences_modal.rs"]
+mod modal_controls;
 use cpui::{Key, Rect};
 use cpui_test::Role;
 use rscode_workbench::WorkbenchApp;
@@ -421,6 +423,9 @@ fn preferences_interactions_unknown_ranges() {
     let (f, mut h) = settings(
         "{\n\t\"editor.fontSize\": 14,\n\t\"nope.unknown\": { \"a\": 1 },\n\t\"é\": true\n}",
     );
+    wait(&mut h, 250);
+    // Both samples must use the same canvas, and Escape after hover must not close the file.
+    modal_controls::dock_preferences_json(&mut h);
     wait(&mut h, 250);
     // Compare the same glyphs against an ordinary JSON file using the same theme.
     // Visual columns include expanded tabs. Move the caret away before measuring.

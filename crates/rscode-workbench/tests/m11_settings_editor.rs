@@ -189,6 +189,50 @@ fn tier_a_cst_mutation_preserves_comments_unknown_keys_syncs_buffer_and_resets()
 }
 
 #[test]
+fn preferences_lists_reuse_clean_json_until_close_and_release_discarded_edits() {
+    let dir = temp_dir("json-lifetime");
+    let ws = dir.join("ws");
+    fs::create_dir_all(&ws).unwrap();
+    for (open_json, open_list) in [
+        (CommandId::OPEN_SETTINGS_JSON, CommandId::OPEN_SETTINGS),
+        (CommandId::OPEN_KEYBINDINGS_JSON, CommandId::OPEN_GLOBAL_KEYBINDINGS),
+    ] {
+        let mut app = new_app(ws.clone(), dir.join("user/settings.json"));
+        app.execute_command(open_json);
+        let clean = app.active_buffer_id().unwrap();
+        app.execute_command(open_list);
+        assert_eq!(app.settings_editor.modal_open, open_list == CommandId::OPEN_SETTINGS);
+        assert_eq!(app.keybindings_editor.modal_open, open_list == CommandId::OPEN_GLOBAL_KEYBINDINGS);
+        assert!(app.buffer_text_and_dirty(clean).is_some());
+        app.execute_command(open_json);
+        assert_eq!(app.active_buffer_id(), Some(clean));
+        app.close_preferences_modal();
+        assert!(app.buffer_text_and_dirty(clean).is_some());
+        app.close_preferences_modal();
+        assert!(app.buffer_text_and_dirty(clean).is_none());
+
+        app.execute_command(open_list);
+        app.execute_command(open_json);
+        let dirty = app.active_buffer_id().unwrap();
+        assert!(app.apply_edit_for_test(EditCommand::ReplaceRanges {
+            edits: vec![(0..0, "/* draft */".to_owned())],
+        }));
+        app.close_preferences_modal();
+        app.resolve_pending_group_close(rscode_workbench::DirtyGroupCloseAction::DontSave);
+        assert!(app.settings_editor.modal_open || app.keybindings_editor.modal_open);
+        assert!(app.buffer_text_and_dirty(dirty).is_none());
+        app.close_preferences_modal();
+
+        app.execute_command(open_json);
+        let standalone = app.active_buffer_id().unwrap();
+        app.close_preferences_modal();
+        assert!(!app.preferences_modal_open());
+        assert!(app.buffer_text_and_dirty(standalone).is_none());
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn honesty_gate_hides_tier_b_c_in_default_browsing_and_shows_readonly_on_search() {
     let dir = temp_dir("honesty-gate");
     let user_settings = dir.join("user").join("settings.json");

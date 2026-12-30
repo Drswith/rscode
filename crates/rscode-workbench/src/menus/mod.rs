@@ -291,7 +291,7 @@ impl WorkbenchApp {
         group_id: u64,
         action: EditorContextAction,
     ) {
-        if action == EditorContextAction::None || self.editor_groups.root.find_group(group_id).is_none() {
+        if action == EditorContextAction::None || self.editor_groups.find_group(group_id).is_none() {
             return;
         }
         self.editor_groups.focus_group(group_id);
@@ -321,7 +321,7 @@ impl WorkbenchApp {
         if action == TabContextAction::None {
             return;
         }
-        let Some(group) = self.editor_groups.root.find_group_mut(group_id) else {
+        let Some(group) = self.editor_groups.find_group_mut(group_id) else {
             return;
         };
         if tab_idx >= group.tabs.len() {
@@ -336,7 +336,6 @@ impl WorkbenchApp {
         }
         let rel_path = self
             .editor_groups
-            .root
             .find_group(group_id)
             .and_then(|g| g.tabs.get(tab_idx))
             .map(|t| t.rel_path.clone());
@@ -366,7 +365,7 @@ impl WorkbenchApp {
                 );
             }
             TabContextAction::KeepOpen | TabContextAction::TogglePin => {
-                if let Some(group) = self.editor_groups.root.find_group_mut(group_id) {
+                if let Some(group) = self.editor_groups.find_group_mut(group_id) {
                     if action == TabContextAction::TogglePin {
                         group.set_sticky(tab_idx, !group.tabs[tab_idx].is_sticky);
                     } else {
@@ -411,7 +410,7 @@ impl WorkbenchApp {
                 }
             }
             TabContextAction::CopyBreadcrumbsPath => {
-                let Some(tab) = self.editor_groups.root.find_group(group_id)
+                let Some(tab) = self.editor_groups.find_group(group_id)
                     .and_then(|g| g.active_tab_ref()) else { return };
                 let Some(entry) = self.tab_buffer_entry(tab) else { return };
                 let line = tab.cursor_line.saturating_sub(1);

@@ -502,7 +502,7 @@ impl WorkbenchApp {
             line_ending: rscode_core::LineEnding::Lf,
             breadcrumbs: vec!["Extensions".to_owned(), display_name],
         };
-        if let Some(group) = self.editor_groups.active_group_mut() {
+        if let Some(group) = self.editor_groups.active_grid_group_mut() {
             group.open_or_focus(tab, false);
         }
         self.terminal_focused = false;

@@ -4,6 +4,8 @@ mod keyboard;
 #[allow(dead_code)]
 #[path = "rokartur/support.rs"]
 mod support;
+#[path = "rokartur/preferences_modal.rs"]
+mod modal_controls;
 
 use cpui::Key;
 use cpui_test::Role;

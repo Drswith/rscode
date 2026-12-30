@@ -492,6 +492,7 @@ impl crate::WorkbenchApp {
 
     /// Enqueues creating/opening target `settings.json` off the UI thread.
     pub(crate) fn open_settings_json_async(&mut self, scope: SettingsScopeTab) {
+        self.cancel_preferences_json_request();
         let Some(target_path) = self.settings_file_path(scope) else {
             self.settings_editor.status_banner = Some((
                 true,
@@ -503,14 +504,23 @@ impl crate::WorkbenchApp {
             ));
             return;
         };
+        let buffer_id = if scope == SettingsScopeTab::User {
+            let modal = self.settings_json_modal();
+            if self.open_cached_preferences_json(&target_path, modal).is_some() {
+                return;
+            }
+            self.request_preferences_json(modal)
+        } else {
+            let id = BufferId(self.next_buffer_id);
+            self.next_buffer_id += 1;
+            id
+        };
         let fallback_jsonc = match scope {
             SettingsScopeTab::User => self.settings_editor.memory_user_jsonc.clone(),
             SettingsScopeTab::Workspace => self.settings_editor.memory_workspace_jsonc.clone(),
             SettingsScopeTab::Folder => self.settings_editor.memory_folder_jsonc.clone(),
         };
         let group_id = self.editor_groups.active_group_id;
-        let buffer_id = BufferId(self.next_buffer_id);
-        self.next_buffer_id += 1;
         self.ensure_settings_io_worker().send(SettingsIoRequest::OpenSettingsJson {
             group_id,
             buffer_id,
@@ -589,6 +599,12 @@ impl crate::WorkbenchApp {
                     self.settings_editor.status_banner = status;
                 }
                 SettingsIoEvent::SettingsFileReady { group_id, buffer, scope, path } => {
+                    if scope == SettingsScopeTab::User {
+                        if self.settings_path.as_ref() == Some(&path) && self.finish_preferences_json(&path, *buffer) {
+                            self.settings_editor.status_banner = None;
+                        }
+                        continue;
+                    }
                     // A late reply belongs to its initiating group. Never target a replacement.
                     if self.editor_groups.root.find_group(group_id).is_none() {
                         continue;
@@ -609,7 +625,7 @@ impl crate::WorkbenchApp {
                             self.show_loaded_document_in_group(&tab_path, id, false, false, group_id)
                         }
                     } else {
-                        self.show_external_settings_buffer(&path, *buffer, group_id)
+                        self.show_external_settings_buffer(&path, *buffer, group_id, false)
                     };
                     if opened {
                         self.settings_editor.status_banner = None;
