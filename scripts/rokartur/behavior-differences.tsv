@@ -945,9 +945,6 @@ RK-9601	activity_search_dropped_before_output	Dropping Search at the left edge o
 RK-9602	activity_drag_scm_before_explorer	Dragging Source Control before Explorer should leave it first now and on reopening, got false and false
 RK-9606	explorer_activity_drag_to_secondary_title	Dragging Explorer to the secondary title should show its file there and remove the activity item
 RK-9607	explorer_returns_from_secondary_by_drag	Dropping the secondary Explorer tab on the Search activity icon did not return Explorer to the primary side bar
-RK-9608	explorer_activity_move_menu_destinations	The default Explorer Move To menu should offer only Secondary Side Bar and Panel, got ["Primary Side Bar", "Secondary Side Bar", "Panel", "Reset View Locations"]
-RK-9609	explorer_tab_reset_location	The relocated Explorer panel tab does not offer Reset Location in its context menu
-RK-9610	explorer_panel_tab_move_menu_destinations	The Explorer panel tab Move To menu should show just the two side bars, got ["Primary Side Bar", "Secondary Side Bar", "Panel", "Reset View Locations"]
 RK-9702	workspace_root_identity_obeys_platform_path_case	Folder and folder should be distinct only on Linux and removing Folder must hide its contents
 RK-9703	saving_a_changed_user_file_must_keep_the_conflict_actions	Save must keep the external snippets.json contents and offer Compare and Overwrite
 RK-9704	saving_a_modified_diff_must_keep_the_conflict_actions	Save in the working-tree diff must retain the dirty tab, preserve the external file and offer Compare and Overwrite

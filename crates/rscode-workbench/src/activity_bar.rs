@@ -245,7 +245,7 @@ impl WorkbenchApp {
                             let ab_act = render_activity_bar_item_context_menu(
                                 ui,
                                 &resp,
-                                id.title(),
+                                id,
                                 badge_hidden,
                                 self.nls_catalog.as_ref(),
                             );
@@ -394,7 +394,7 @@ enum ActivityBarItemMenuAction {
 fn render_activity_bar_item_context_menu(
     ui: &mut Ui<'_>,
     resp: &cpui::Response,
-    view_label: &str,
+    view: &ViewContainerId,
     badge_hidden: bool,
     nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ActivityBarItemMenuAction {
@@ -403,25 +403,13 @@ fn render_activity_bar_item_context_menu(
     let chosen = crate::vsc_ui::floating_menu::composite_item_menu(ui, resp, resp.rect(), |menu| {
         routes.push((menu.item("Configure Keybinding").id(), ActivityBarItemMenuAction::ConfigureKeybinding));
         let mut hide_buf = [0u8; 64];
-        let hide_label = fmt_hide_quoted(view_label, &mut hide_buf);
+        let hide_label = fmt_hide_quoted(view.title(), &mut hide_buf);
         routes.push((menu.item(hide_label).id(), ActivityBarItemMenuAction::None));
         let label = if badge_hidden { "Show Badge" } else { "Hide Badge" };
         routes.push((menu.item(label).id(), ActivityBarItemMenuAction::ToggleBadge));
         menu.separator();
-        menu.submenu("Move To", |sub| {
-            for (target, label) in [
-                (ViewSlot::PrimarySideBar, "Primary Side Bar"),
-                (ViewSlot::SecondarySideBar, "Secondary Side Bar"),
-                (ViewSlot::Panel, "Panel"),
-            ] {
-                let id = sub.item(label).disabled(target == ViewSlot::PrimarySideBar).id();
-                routes.push((id, ActivityBarItemMenuAction::Relocate(ViewRelocationAction::MoveTo(target))));
-            }
-            sub.separator();
-            routes.push((
-                sub.item("Reset View Locations").id(),
-                ActivityBarItemMenuAction::Relocate(ViewRelocationAction::ResetLocations),
-            ));
+        view.composite_location_entries(menu, ViewSlot::PrimarySideBar, |id, action| {
+            routes.push((id, ActivityBarItemMenuAction::Relocate(action)));
         });
         menu.separator();
         crate::menus::builders::activity_bar_menu(menu, nls, &mut chrome);
