@@ -53,6 +53,8 @@ pub enum ScmAction {
     Commit,
     /// Trigger an asynchronous `GitScmWorker` refresh.
     Refresh,
+    /// Open the local branch picker for the workspace repository.
+    Checkout,
     /// Stage all working-tree changes.
     StageAll,
     /// Unstage all staged changes.
@@ -196,6 +198,7 @@ pub struct ScmViewState {
     pub focused_row_key: Option<u64>,
     panes: crate::vsc_ui::VscPaneStackState,
     pub(crate) git_provider_active: bool,
+    pub(crate) checkout_available: bool,
     pub(crate) branch_has_upstream: Option<bool>,
     pane_expanded: [bool; 2],
     pane_weights: [f32; 2],
@@ -243,6 +246,7 @@ impl Default for ScmViewState {
             focused_row_key: None,
             panes: Default::default(),
             git_provider_active: false,
+            checkout_available: false,
             branch_has_upstream: None,
             pane_expanded: [true; 2],
             pane_weights: [40.0; 2],

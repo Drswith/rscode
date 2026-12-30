@@ -305,7 +305,11 @@ impl WorkbenchApp {
         self.next_diff_id += 1;
         state.id = diff_id;
         let rel_path = state.rel_path.clone();
-        let pair = format!("{} ↔ {}", state.left_title, state.right_title);
+        let pair = if state.source == DiffSource::Comparison {
+            format!("({} ↔ {})", state.left_title, state.right_title)
+        } else {
+            format!("{} ↔ {}", state.left_title, state.right_title)
+        };
         self.diff_tabs.insert(diff_id, state);
         let lang = LanguageId::from_path(&rel_path);
         let tab_id = self.editor_groups.alloc_tab_id();

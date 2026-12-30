@@ -97,6 +97,10 @@ pub(crate) fn paint_hidden_shadow(frame: &mut cpui_render::Frame<'_>, rect: Rect
 }
 
 impl FindWidgetState {
+    pub(crate) fn height(&self) -> f32 {
+        if self.replace_expanded { 62.0 } else { 34.0 }
+    }
+
     /// Opens the Find widget (optionally expanding Replace and seeding `initial_query`).
     pub fn open_widget(&mut self, expand_replace: bool, initial_query: Option<String>) {
         self.open = true;
@@ -260,7 +264,7 @@ impl FindWidgetState {
 
         let widget_w = 419.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
         // `findWidget.css`: 34px single row (collapsed) / 62px with Replace expanded.
-        let widget_h = if self.replace_expanded { 62.0 } else { 34.0 };
+        let widget_h = self.height();
         let radius = 8.0;
         // overlayWidgets.ts reserves the minimap plus two scrollbar widths.
         use crate::editor_canvas::{EDITOR_FONT_SIZE, EditorLayout, minimap};

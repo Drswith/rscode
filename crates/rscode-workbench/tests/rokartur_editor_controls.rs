@@ -513,6 +513,35 @@ fn diff_reload_collapsed_gaps() {
 }
 
 #[test]
+fn diff_gutter_menu_and_stage_target_the_clicked_block() {
+    let (f, mut h) = dirty_diff("a1\nmid1\nmid2\nb1\n", "A1\nmid1\nmid2\nB1\n", "{}");
+    wait_for(&mut h, |a| {
+        a.scm_view().snapshot().is_some_and(|s| s.working_tree.len() == 1 && s.staged.is_empty())
+    });
+    let diff = h.app.active_diff_tab().unwrap();
+    assert_eq!(diff.active_hunk_index(), Some(0));
+    let r = diff.last_rect;
+    // Two 15px overview lanes precede the split. The 34px toolbar ends 1px before it.
+    let x = r.x + ((r.w - 30.) / 2.).floor() - 18.;
+    let y = r.y + DIFF_PAD_TOP + 3.5 * h.app.active_editor_settings().render.line_height;
+    for (offset, hide) in [(-9., "Hide 'Revert Block'"), (9., "Hide 'Stage Block'")] {
+        h.move_to((x, y + offset));
+        h.settle();
+        h.secondary_click_at((x, y + offset));
+        h.settle();
+        let menu = active_menu_rect().expect("block toolbar context menu");
+        for item in ["Configure Keybinding", hide, "Revert Block", "Stage Block"] {
+            assert!(has(&h, menu, item), "missing {item}");
+        }
+        h.key(Key::Escape);
+        h.settle();
+    }
+    h.click_at((x, y + 9.));
+    wait_for(&mut h, |a| a.scm_view().snapshot().is_some_and(|s| s.staged.len() == 1));
+    assert_eq!(git(&f.0.join("repo"), &["show", ":b.txt"]), "a1\nmid1\nmid2\nB1");
+}
+
+#[test]
 fn diff_reloads_index_after_staging_first_change() {
     let (f, mut h) = dirty_diff("a1\nmid1\nmid2\nb1\n", "A1\nmid1\nmid2\nB1\n", "{}");
     let r = h.app.active_diff_tab().unwrap().last_rect;

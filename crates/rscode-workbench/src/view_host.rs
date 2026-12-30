@@ -323,6 +323,7 @@ impl WorkbenchApp {
             }
             ViewContainerId::SourceControl => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
+                self.scm_view.checkout_available = self.scm_checkout_available();
                 self.scm_view.always_show_actions = self.resolved_settings
                     .effective_value("scm.alwaysShowActions", None)
                     .and_then(|v| v.as_bool()).unwrap_or_default();

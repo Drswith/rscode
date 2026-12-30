@@ -7,7 +7,7 @@
 
 use cpui::Rect;
 
-use crate::diff_editor::{DIFF_CENTER_STRIP_W, InlineRowKind, diff_gutter_width};
+use crate::diff_editor::{DIFF_CENTER_STRIP_W, DIFF_OVERVIEW_W, InlineRowKind, diff_gutter_width, inline_gutters};
 use crate::editor_canvas::{
     EditorLayout, char_cell_width, collect_visible_lines_into, hidden_ranges_into,
 };
@@ -188,25 +188,22 @@ impl WorkbenchApp {
                 let Some(diff) = self.diff_tabs.get(&diff_id) else {
                     return;
                 };
-                let rect = diff.last_rect;
+                let mut rect = diff.last_rect;
+                rect.w -= DIFF_OVERVIEW_W;
                 if rect.w < 16.0 || rect.h < 16.0 {
                     return;
                 }
                 let cell_w = diff.last_cell_width.max(4.0);
-                let line_h = self.default_editor_settings.render.line_height.max(8.0);
-                let tab_w = self.default_editor_settings.render.tab_width.max(1);
-                let live_right = self
-                    .path_to_buffer
-                    .get(&tab.rel_path)
-                    .and_then(|id| self.buffers.get(id))
-                    .map(|e| e.buffer.rope());
+                let live_entry = self.path_to_buffer.get(&diff.rel_path).and_then(|id| self.buffers.get(id));
+                let settings = live_entry.map_or(&self.default_editor_settings, |e| self.editor_settings_for_lang(e.language));
+                let line_h = settings.render.line_height.max(8.0);
+                let tab_w = settings.render.tab_width.max(1);
+                let live_right = live_entry.map(|e| e.buffer.rope());
                 let right_rope = diff.right_rope_override.as_ref().or(live_right);
 
                 if diff.inline_mode {
-                    let max_lines = (diff.left_rope.len_lines().max(
-                        right_rope.map_or(1, ropey::Rope::len_lines),
-                    )) as u32;
-                    let gw = diff_gutter_width(max_lines, cell_w) * 2.0;
+                    let Some(right) = right_rope else { return };
+                    let (_, gw) = inline_gutters(diff, right, cell_w);
                     let clip = Rect::new(rect.x + gw, rect.y, (rect.w - gw).max(0.0), rect.h);
                     let first = (diff.scroll_y.max(0.0) / line_h).floor() as usize;
                     let count = ((rect.h / line_h).ceil() as usize).saturating_add(2);
@@ -237,13 +234,14 @@ impl WorkbenchApp {
                         }
                     }
                 } else {
-                    let pane_w = ((rect.w - DIFF_CENTER_STRIP_W) * 0.5).max(16.0);
+                    let pane_w = diff.left_width(rect.w);
                     let right_x = rect.x + pane_w + DIFF_CENTER_STRIP_W;
                     let max_l = diff.left_rope.len_lines() as u32;
                     let max_r = right_rope.map_or(1, ropey::Rope::len_lines) as u32;
-                    let gw = diff_gutter_width(max_l.max(max_r), cell_w);
+                    let gw = diff_gutter_width(max_l, cell_w, line_h);
+                    let right_gw = diff_gutter_width(max_r, cell_w, line_h);
                     let left_clip = Rect::new(rect.x + gw, rect.y, (pane_w - gw).max(0.0), rect.h);
-                    let right_clip = Rect::new(right_x + gw, rect.y, (pane_w - gw).max(0.0), rect.h);
+                    let right_clip = Rect::new(right_x + right_gw, rect.y, (rect.right() - right_x - right_gw).max(0.0), rect.h);
                     let first = (diff.scroll_y.max(0.0) / line_h).floor() as usize;
                     let count = ((rect.h / line_h).ceil() as usize).saturating_add(2);
                     for (idx, row) in diff.aligned.rows.iter().enumerate().skip(first).take(count) {
@@ -271,7 +269,7 @@ impl WorkbenchApp {
                             push_line_ink_runs(
                                 out,
                                 s.trim_end_matches(['\r', '\n']),
-                                right_x + gw + 6.0 - diff.scroll_x,
+                                right_x + right_gw + 6.0 - diff.scroll_x,
                                 row_y,
                                 cell_w,
                                 line_h,

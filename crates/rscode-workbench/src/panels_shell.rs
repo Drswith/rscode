@@ -211,22 +211,26 @@ impl WorkbenchApp {
                     } else if is_ext {
                         // Live Electron `08_03` title bar shows `refresh` + `...` only.
                         ui.row().gap(4).items_center().children(|ui| {
-                            let ref_fg = if is_modern { muted } else { side_bar_fg };
-                            let (_, ref_r) = ui
-                                .container(Style::row().size(22, 22).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "refresh", "↻", 13.0, ref_fg);
-                                });
-                            if ref_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            tooltip::workbench_tooltip(
-                                ui, &ref_r, "Refresh", None, Side::Bottom, keymap, when_ctx,
-                            );
-                            let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "extensions.title", ["workbench.extensions.action.refreshExtension"]).with_titles(["Refresh"]);
-                            if toolbar.attach(ui, &ref_r, 0) {
-                                ext_hdr_action = Some("refresh");
+                            let toolbar = crate::vsc_ui::action::Toolbar::new(
+                                ui, "extensions.title", ["workbench.extensions.action.refreshExtension"],
+                            ).with_titles(["Refresh"]).with_overflow();
+                            if toolbar.visible(0) {
+                                let ref_fg = if is_modern { muted } else { side_bar_fg };
+                                let (_, ref_r) = ui
+                                    .container(Style::row().size(22, 22).rounded(4).center())
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        render_codicon(ui, icons, font_kinds, "refresh", "↻", 13.0, ref_fg);
+                                    });
+                                if ref_r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                tooltip::workbench_tooltip(
+                                    ui, &ref_r, "Refresh", None, Side::Bottom, keymap, when_ctx,
+                                );
+                                if toolbar.attach(ui, &ref_r, 0) {
+                                    ext_hdr_action = Some("refresh");
+                                }
                             }
 
                             let more_fg = if is_modern { muted.alpha(0.83) } else { classic_more_fg };
@@ -248,7 +252,7 @@ impl WorkbenchApp {
                                 keymap,
                                 when_ctx,
                             );
-                            crate::vsc_ui::action::button(ui, &resp, "extensions.title", true);
+                            toolbar.attach_overflow(ui, &resp);
                             ext_more_resp = Some(resp);
                         });
                     }

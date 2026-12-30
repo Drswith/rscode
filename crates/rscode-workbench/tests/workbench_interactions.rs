@@ -185,6 +185,39 @@ fn terminal_list_menu_follows_the_pointer_within_one_row() {
 }
 
 #[test]
+fn extensions_title_keeps_refresh_available_in_more_after_hiding_it() {
+    let mut h = desktop();
+    h.app.execute_command(rscode_workspace::CommandId::VIEW_EXTENSIONS);
+    h.settle();
+    let area = h.app.last_layout.side_bar_rect.unwrap();
+    let button = |h: &Harness<WorkbenchApp>, name| {
+        let glyph = VsCodeIconTheme::builtin().codicon_char(name).unwrap().to_string();
+        h.all(Role::Label).into_iter().find(|e| {
+            let (x, y) = e.center();
+            e.name() == Some(glyph.as_str()) && area.contains(x, y) && y < area.y + 35.
+        }).map(|e| e.center())
+    };
+    h.secondary_click_at(button(&h, "refresh").unwrap());
+    h.settle();
+    let hide = h.find(Role::Label, "Hide 'Refresh'").unwrap().center();
+    h.click_at(hide);
+    h.settle();
+    assert!(button(&h, "refresh").is_none());
+    let more = button(&h, "ellipsis").unwrap();
+    h.click_at(more);
+    h.settle();
+    assert!(h.find(Role::Label, "Refresh").is_some());
+    h.key(Key::Escape);
+    h.settle();
+    h.secondary_click_at(more);
+    h.settle();
+    let restore = h.find(Role::Label, "Refresh").unwrap().center();
+    h.click_at(restore);
+    h.settle();
+    assert!(button(&h, "refresh").is_some());
+}
+
+#[test]
 fn toolbar_owns_right_click_and_routes_to_its_command() {
     let mut h = desktop();
     h.shortcut(Shortcut::parse("cmd-shift-f").unwrap());

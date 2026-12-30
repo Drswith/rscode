@@ -193,6 +193,9 @@ impl ScmViewState {
     }
 
     pub(super) fn git_menu_action(&self, cmd: &str) -> Option<(ScmAction, bool)> {
+        if cmd == "git.checkout" {
+            return Some((ScmAction::Checkout, self.checkout_available));
+        }
         let (action, enabled) = git_action(cmd)?;
         let available = match action {
             ScmAction::StageAll => self.snapshot().is_some_and(|s| !s.working_tree.is_empty()),
@@ -249,6 +252,14 @@ fn git_overflow_uses_the_current_snapshot() {
 }
 
 impl crate::WorkbenchApp {
+    pub(crate) fn scm_checkout_available(&self) -> bool {
+        self.git_enabled
+            && self.scm_view.has_git_repo()
+            && self.multi_root.workspace.roots().len() <= 1
+            && self.git_scm_worker.as_ref().zip(self.workspace_index.as_ref())
+                .is_some_and(|(worker, index)| worker.root() == index.root())
+    }
+
     pub(crate) fn show_ignore_rule(&mut self, path: &std::path::Path) {
         use crate::notifications::{
             NotificationProgress, NotificationSeverity, NotificationSource,

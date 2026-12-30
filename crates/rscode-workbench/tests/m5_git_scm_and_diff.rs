@@ -676,6 +676,117 @@ fn m5_working_tree_diff_edit_save_undo_multi_hunk_stage_and_revert() {
 }
 
 #[test]
+fn hunk_actions_reject_snapshots_failed_saves_and_conflicts() {
+    for case in ["snapshot", "save_failure", "conflict", "unmerged", "format_on_save"] {
+        let repo = init_temp_git_repo(case);
+        let path = Path::new("app.rs");
+        let original = fs::read_to_string(repo.join(path)).unwrap();
+        let changed = format!("// changed\n{original}");
+        fs::write(repo.join(path), &changed).unwrap();
+        let mut app = WorkbenchApp::new(vec![repo.clone()]);
+        app.refresh_git_scm();
+        poll_until(&mut app, Duration::from_secs(5), |a| a.scm_view().uncommitted_count() == 1);
+        let id = if case == "snapshot" {
+            app.open_synthetic_diff_tab_for_test("app.rs", &original, &changed)
+        } else {
+            if case == "format_on_save" {
+                app.apply_settings_jsonc(Some(r#"{"files.trimTrailingWhitespace":true}"#), None).unwrap();
+            }
+            let id = app.open_diff_tab(path, false, false).unwrap();
+            let entry = app.active_buffer_entry_mut().unwrap();
+            entry.buffer.apply_edit(EditCommand::InsertText("// unsaved  \n".into()));
+            if case == "save_failure" {
+                // A regular file cannot be the parent of the atomic save's temporary file.
+                entry.buffer.set_path(Some(repo.join(path).join("child")));
+            } else if case == "format_on_save" {
+                app.apply_diff_header_action(id, DiffHeaderAction::StageHunk(0));
+                assert!(!app.active_buffer_entry().unwrap().buffer.is_dirty());
+            } else if case == "unmerged" {
+                let mut snapshot = app.scm_view().snapshot().unwrap().clone();
+                snapshot.working_tree[0].status = GitFileStatus::Conflicted;
+                app.scm_view_mut().set_snapshot(snapshot);
+            } else {
+                fs::write(repo.join(path), "external\n").unwrap();
+                assert!(matches!(
+                    app.reconcile_external_disk_path(path),
+                    Some(ExternalChangeAction::ConflictDetected { .. })
+                ));
+            }
+            id
+        };
+        let before = fs::read(repo.join(path)).unwrap();
+        if case != "format_on_save" {
+            app.apply_diff_header_action(id, DiffHeaderAction::StageHunk(0));
+            app.apply_diff_header_action(id, DiffHeaderAction::RevertHunk(0));
+        }
+        if case == "save_failure" {
+            assert!(app.last_settings_error.is_some());
+        }
+
+        // A later command on the same worker provides a deterministic unrelated SCM snapshot.
+        fs::write(repo.join("keep.rs"), "barrier\n").unwrap();
+        app.apply_scm_action(ScmAction::StageFile("keep.rs".into()));
+        poll_until(&mut app, Duration::from_secs(5), |a| {
+            a.scm_view().snapshot().is_some_and(|s| s.staged.iter().any(|f| f.rel_path == Path::new("keep.rs")))
+        });
+        assert_eq!(git_ok(&repo, &["show", ":app.rs"]), original.trim_end(), "{case}");
+        assert_eq!(fs::read(repo.join(path)).unwrap(), before, "{case}");
+        if case != "snapshot" && case != "format_on_save" {
+            let buf = &app.active_buffer_entry().unwrap().buffer;
+            assert!(buf.is_dirty() && buf.text().contains("// unsaved"), "{case}");
+            if case == "conflict" {
+                assert!(app.buffer_external_conflict(buf.id()));
+            }
+        }
+        drop(app);
+        fs::remove_dir_all(repo).unwrap();
+    }
+}
+
+#[test]
+fn hunk_revert_preserves_edits_made_before_the_next_scm_snapshot() {
+    let repo = init_temp_git_repo("revert_while_editing");
+    let path = Path::new("app.rs");
+    let original = fs::read_to_string(repo.join(path)).unwrap();
+    fs::write(repo.join(path), format!("// changed\n{original}")).unwrap();
+    let mut app = WorkbenchApp::new(vec![repo.clone()]);
+    app.refresh_git_scm();
+    poll_until(&mut app, Duration::from_secs(5), |a| a.scm_view().uncommitted_count() == 1);
+    let id = app.open_diff_tab(path, false, false).unwrap();
+    app.apply_diff_header_action(id, DiffHeaderAction::RevertHunk(0));
+    let buffer = &mut app.active_buffer_entry_mut().unwrap().buffer;
+    buffer.apply_edit(EditCommand::InsertText("// newer edit\n".into()));
+    let edited = buffer.text();
+    poll_until(&mut app, Duration::from_secs(5), |a| a.scm_view().uncommitted_count() == 0);
+    assert_eq!(fs::read_to_string(repo.join(path)).unwrap(), original);
+    let buffer = &app.active_buffer_entry().unwrap().buffer;
+    assert!(buffer.is_dirty());
+    assert_eq!(buffer.text(), edited);
+    drop(app);
+    fs::remove_dir_all(repo).unwrap();
+}
+
+#[test]
+fn diff_snapshot_pointer_tracks_text_and_unpaired_final_line() {
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    app.open_synthetic_diff_tab_for_test("snapshot.txt", "before\n", "after");
+    let mut h = Harness::with(setup.motion(false), app);
+    h.settle();
+    let diff = h.app.active_diff_tab().unwrap();
+    let r = diff.last_rect;
+    let line = h.app.active_editor_settings().render.line_height;
+    let left = r.x + r.w * 0.25;
+    let right = r.x + r.w * 0.75;
+    assert_eq!(diff.total_rows(), 2);
+    assert_eq!(h.move_to((left, r.y + line * 1.5)).cursor, cpui::CursorIcon::Text);
+    assert_eq!(h.move_to((right, r.y + line * 1.5)).cursor, cpui::CursorIcon::Default);
+    assert_eq!(h.move_to((right, r.y + line * 0.5)).cursor, cpui::CursorIcon::Text);
+    assert_eq!(h.move_to((left, r.bottom() - 5.)).cursor, cpui::CursorIcon::Text);
+}
+
+#[test]
 fn diff_context_targets_follow_aligned_lines_and_keep_snapshots_read_only() {
     use cpui_test::Role;
     use rscode_workbench::vsc_ui::floating_menu::active_menu_rect;
@@ -696,8 +807,20 @@ fn diff_context_targets_follow_aligned_lines_and_keep_snapshots_read_only() {
     let r = h.app.active_diff_tab().unwrap().last_rect;
     let line = h.app.active_editor_settings().render.line_height;
     let y = r.y + line * 2.5;
-    let center = r.x + r.w * 0.5;
-    let right = center + rscode_workbench::DIFF_CENTER_STRIP_W * 0.5;
+    // diffEditorWidget.ts reserves two overview lanes and places the change strip before the sash.
+    let right = r.x + ((r.w - 30.) * 0.5).floor();
+    let center = right - rscode_workbench::DIFF_CENTER_STRIP_W * 0.5;
+    let diff = h.app.active_diff_tab().unwrap();
+    let end = diff.aligned.rows.last().unwrap();
+    assert_eq!((end.left_line, end.right_line), (Some(5), Some(6)));
+    assert_eq!(end.hunk_index, None);
+    let spacer = r.y + line * 0.5;
+    for (x, y) in [(r.x + 110., y), (right + 110., y), (right + 110., r.bottom() - 6.)] {
+        assert_eq!(h.move_to((x, y)).cursor, cpui::CursorIcon::Text);
+    }
+    for (x, y) in [(center, y), (right + 6., y), (r.x + 110., spacer), (r.right() - 2., y)] {
+        assert_eq!(h.move_to((x, y)).cursor, cpui::CursorIcon::Default);
+    }
     let open = |h: &mut Harness<WorkbenchApp>, x, y| {
         h.secondary_click_at((x, y));
         h.settle();
@@ -739,6 +862,7 @@ fn diff_context_targets_follow_aligned_lines_and_keep_snapshots_read_only() {
         row.left_line == Some(1) && row.right_line.is_none()
     }).expect("cut line in original");
     let removed_y = diff.last_rect.y + (removed as f32 + 0.5) * line - diff.scroll_y;
+    assert_eq!(h.move_to((center, removed_y)).cursor, cpui::CursorIcon::Text);
     open(&mut h, center, removed_y);
     assert!(h.find(Role::Label, "Cut").is_none());
     choose(&mut h, "Copy");

@@ -9,7 +9,7 @@ use rscode_core::{DiffRowKind, TextBuffer};
 use rscode_theme::{Rgba8, ThemePackage};
 
 use super::{
-    DIFF_CENTER_STRIP_W, DIFF_PAD_TOP, DiffRenderOptions, DiffSource, DiffTabState, InlineRowKind,
+    DIFF_CENTER_STRIP_W, DIFF_OVERVIEW_W, DIFF_PAD_TOP, DiffRenderOptions, DiffSource, DiffTabState, InlineRowKind,
     diff_gutter_width,
 };
 use crate::editor_canvas::{CursorStyleMode, char_cell_width};
@@ -117,6 +117,7 @@ pub fn paint_diff_viewport_with_options(
 ) -> f32 {
     let pal = DiffPalette::from_theme(theme);
     frame.rect(rect, pal.editor_bg);
+    let rect = Rect::new(rect.x, rect.y, (rect.w - DIFF_OVERVIEW_W).max(0.0), rect.h);
     if rect.w < 16.0 || rect.h < 16.0 {
         return 7.8;
     }
@@ -164,13 +165,13 @@ fn paint_side_by_side_diff(
         .or_else(|| live_right.map(TextBuffer::rope))
         .unwrap_or(&empty_rope);
 
-    let left_pane_w = super::hit::left_width(rect.w);
+    let left_pane_w = state.left_width(rect.w);
     let center_x = rect.x + left_pane_w;
     let right_x = center_x + DIFF_CENTER_STRIP_W;
-    let right_pane_w = (rect.w - left_pane_w - DIFF_CENTER_STRIP_W).max(40.0);
+    let right_pane_w = (rect.w - left_pane_w - DIFF_CENTER_STRIP_W).max(0.0);
 
-    let left_gutter_w = diff_gutter_width(state.left_rope.len_lines() as u32, cell_w);
-    let right_gutter_w = diff_gutter_width(right_rope.len_lines() as u32, cell_w);
+    let left_gutter_w = diff_gutter_width(state.left_rope.len_lines() as u32, cell_w, line_h);
+    let right_gutter_w = diff_gutter_width(right_rope.len_lines() as u32, cell_w, line_h);
 
     let left_pane_clip = Rect::new(rect.x, rect.y, left_pane_w, rect.h);
     let left_code_clip = Rect::new(rect.x + left_gutter_w, rect.y, (left_pane_w - left_gutter_w).max(0.0), rect.h);
@@ -258,7 +259,7 @@ fn paint_side_by_side_diff(
         {
             let head = buf.selections().primary().head;
             let pt = buf.char_to_point(head);
-            if let Some(row_idx) = state.aligned.rows[first_row..end_row]
+            if let Some(row_idx) = state.aligned.rows[first_row.min(end_row)..end_row]
                 .iter()
                 .position(|r| r.right_line == Some(pt.line))
             {
@@ -391,7 +392,7 @@ fn paint_inline_diff(
         .as_ref()
         .or_else(|| live_right.map(TextBuffer::rope))
         .unwrap_or(&empty_rope);
-    let (num_w, gutter_w) = super::hit::inline_gutters(state, right_rope, cell_w);
+    let (num_w, gutter_w) = super::inline_gutters(state, right_rope, cell_w);
     let code_clip = Rect::new(rect.x + gutter_w, rect.y, (rect.w - gutter_w).max(0.0), rect.h);
 
     let first_row = ((state.scroll_y - DIFF_PAD_TOP).max(0.0) / line_h).floor() as usize;

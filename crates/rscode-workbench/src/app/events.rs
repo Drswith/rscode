@@ -203,7 +203,7 @@ impl WorkbenchApp {
             if let Some(index) = &mut self.workspace_index {
                 let _ = index.set_git_statuses(status_map);
             }
-            // Apply pending discard/revert reloads deterministically once Git finishes mutating disk.
+            // Only explicit whole-file discards can replace unsaved text.
             if !self.pending_discard_reload.is_empty() {
                 let pending: Vec<PathBuf> = self.pending_discard_reload.drain().collect();
                 let root_opt = self.workspace_index.as_ref().map(|i| i.root().to_path_buf());
@@ -247,7 +247,7 @@ impl WorkbenchApp {
                     }
                 }
             }
-            // Reconcile any open WorkingTree diff buffers from disk and reload Git baselines.
+            // An SCM snapshot can be unrelated to the edit. The file watcher handles dirty conflicts.
             let wt_rels: Vec<PathBuf> = self
                 .diff_tabs
                 .values()
@@ -255,7 +255,11 @@ impl WorkbenchApp {
                 .map(|s| s.rel_path.clone())
                 .collect();
             for rel in wt_rels {
-                let _ = self.reconcile_external_disk_path(&rel);
+                if let Some(entry) = self.path_to_buffer.get(&rel).and_then(|id| self.buffers.get(id))
+                    && !entry.buffer.is_dirty() && entry.external_conflict.is_none()
+                {
+                    let _ = self.reconcile_external_disk_path(&rel);
+                }
             }
             self.reload_git_diff_baselines();
         }

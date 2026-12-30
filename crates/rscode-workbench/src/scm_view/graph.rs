@@ -252,7 +252,7 @@ fn render_commit_row(
     let dot_bg = if is_selected { sel_bg } else { bg };
     let row_key = 900_000_u64 + idx as u64;
     let show_actions = RowInteraction::reveal(ui, row_key, is_selected || always_show_actions);
-    let mut hit = RowInteraction::default();
+    let mut hit = RowInteraction::with_overflow();
 
     let (_, resp) = ui.key(&commit.hash, |ui| {
         ui.container(

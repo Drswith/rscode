@@ -354,7 +354,11 @@ fn checkout_git_branch(app: &mut WorkbenchApp, branch: &str, create: bool) {
     if trimmed.is_empty() {
         return;
     }
-    if let Some(root) = app.workspace_index.as_ref().map(|i| i.root().to_path_buf()) {
+    if app.branch_picker.root.as_deref() != app.workspace_index.as_ref().map(|i| i.root()) {
+        app.route_git_error("Workspace changed. Reopen the branch picker.".into());
+        return;
+    }
+    if let Some(root) = app.branch_picker.root.clone() {
         app.branch_picker
             .spawn_checkout(root, trimmed.to_owned(), create, app.make_wake_cb());
         app.lsp_status_message = Some(format!("Switching to branch {trimmed}..."));
@@ -366,6 +370,9 @@ fn checkout_git_branch(app: &mut WorkbenchApp, branch: &str, create: bool) {
 /// Polls completed off-thread branch list/checkout events without blocking.
 pub(crate) fn poll_branch_picker_updates(app: &mut WorkbenchApp) {
     let events = app.branch_picker.drain();
+    if app.branch_picker.root.as_deref() != app.workspace_index.as_ref().map(|i| i.root()) {
+        return;
+    }
     let mut need_scm_refresh = false;
     for evt in events {
         if let super::BranchWorkerEvent::CheckedOut { branch, ok, error } = evt {
