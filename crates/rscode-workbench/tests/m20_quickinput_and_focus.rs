@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 use cpui::{Key, Snapshot};
 use cpui_test::{Harness, Role, Setup};
+use rscode_theme::IconThemeProvider;
 use rscode_workbench::focus_zone::{
     ContextMenuTarget, FocusZone, RowVisualState, clear_context_menu_target, context_menu_target,
     current_focus_zone, list_focus_colors_for_theme, lock_context_menu_target,
@@ -352,6 +353,80 @@ fn explorer_focus_blur_and_context_menu_target_lock() {
     );
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn explorer_workspace_actions_keep_their_commands_when_hidden_and_restored() {
+    reset_focus_zone_state();
+    reset_floating_menu_state();
+    let dir = temp_dir("header-context");
+    let (setup, kinds) = make_setup(1280, 800);
+    let mut app = WorkbenchApp::new(vec![dir.clone()]);
+    app.set_font_kinds(kinds);
+    let mut h = Harness::with(setup, app);
+    h.settle();
+    let header = h.app.explorer_panes.stack.header_rects[0];
+    let title = (header.x + 40., header.y + header.h * 0.5);
+    let icon = |h: &Harness<WorkbenchApp>, name| {
+        let glyph = h.app.icon_theme().codicon_char(name).unwrap().to_string();
+        h.all(Role::Label).into_iter()
+            .find(|e| e.name() == Some(glyph.as_str()) && header.contains(e.center().0, e.center().1))
+            .map(|e| e.center())
+    };
+    let open = |h: &mut Harness<WorkbenchApp>, name| {
+        h.move_to(title);
+        h.settle();
+        h.secondary_click_at(icon(h, name).expect("workspace button"));
+        h.settle();
+    };
+    for (name, label) in [
+        ("new-file", "New File..."),
+        ("new-folder", "New Folder..."),
+        ("refresh", "Refresh Explorer"),
+        ("collapse-all", "Collapse Folders in Explorer"),
+    ] {
+        open(&mut h, name);
+        assert!(h.find(Role::Label, &format!("Hide '{label}'")).is_some(), "{name}");
+        h.key(Key::Escape);
+        h.settle();
+    }
+    open(&mut h, "new-file");
+    h.click(Role::Label, "Hide 'New File...'");
+    h.settle();
+    h.move_to(title);
+    h.settle();
+    assert!(icon(&h, "new-file").is_none());
+    h.click_at(icon(&h, "ellipsis").expect("hidden actions"));
+    h.settle();
+    let create = h.find(Role::Label, "New File...").unwrap().center();
+    h.move_to(create);
+    h.settle();
+    h.click_at(create);
+    h.settle();
+    assert_eq!(h.app.explorer_inline.as_ref().map(|e| e.kind), Some(InlineEditKind::NewFile));
+    h.key(Key::Escape);
+    h.settle();
+
+    open(&mut h, "ellipsis");
+    h.click(Role::Label, "Reset Menu");
+    h.settle();
+    h.move_to(title);
+    h.settle();
+    assert!(icon(&h, "new-file").is_some());
+    assert!(icon(&h, "ellipsis").is_none());
+    h.secondary_click_at(title);
+    h.settle();
+    assert!(h.find(Role::Label, "Hide 'Folders'").is_some());
+    assert!(h.find(Role::Label, "Configure Keybinding").is_none());
+    h.key(Key::Escape);
+    h.settle();
+
+    open(&mut h, "refresh");
+    h.click(Role::Label, "Configure Keybinding");
+    h.settle();
+    assert_eq!(h.app.keybindings_editor.query, "workbench.files.action.refreshFilesExplorer");
+    drop(h);
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

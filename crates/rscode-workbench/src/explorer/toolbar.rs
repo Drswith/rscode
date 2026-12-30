@@ -42,36 +42,42 @@ pub fn render_explorer_header_toolbar(
     let active_bg = pal.toolbar_active_bg;
     let mut act = ExplorerHeaderToolbarAction::None;
 
-    let specs: [(&str, &str, &str, Option<CommandId>, ExplorerHeaderToolbarAction); 4] = [
+    let specs: [(&str, &str, &str, CommandId, ExplorerHeaderToolbarAction); 4] = [
         (
             "new-file",
             "+",
             "New File...",
-            Some(CommandId::EXPLORER_NEW_FILE),
+            CommandId::EXPLORER_NEW_FILE,
             ExplorerHeaderToolbarAction::NewFile,
         ),
         (
             "new-folder",
             "⊕",
             "New Folder...",
-            Some(CommandId::EXPLORER_NEW_FOLDER),
+            CommandId::EXPLORER_NEW_FOLDER,
             ExplorerHeaderToolbarAction::NewFolder,
         ),
         (
             "refresh",
             "↻",
             "Refresh Explorer",
-            None,
+            CommandId("workbench.files.action.refreshFilesExplorer"),
             ExplorerHeaderToolbarAction::Refresh,
         ),
         (
             "collapse-all",
             "⊟",
             "Collapse Folders in Explorer",
-            None,
+            CommandId("workbench.files.action.collapseExplorerFolders"),
             ExplorerHeaderToolbarAction::CollapseAll,
         ),
     ];
+
+    let toolbar = crate::vsc_ui::action::Toolbar::new(
+        ui, "explorer.title", specs.map(|(_, _, _, cmd, _)| cmd.0),
+    )
+    .with_titles(specs.map(|s| s.2))
+    .with_overflow();
 
     let right_pad = if pal.modern_ui {
         if pal.is_dark { 0.0 } else { 2.0 }
@@ -84,7 +90,7 @@ pub fn render_explorer_header_toolbar(
         0.0
     };
     ui.row().pr(right_pad).pt(top_pad).gap(4.0).items_center().children(|ui| {
-        for (idx, (icon, fallback, tip, cmd, emit)) in specs.into_iter().enumerate() {
+        let button = |ui: &mut Ui<'_>, idx: usize, icon: &str, fallback: &str, tip: &str, cmd| {
             let pressed_now = ui.input().pressed || ui.input().down;
             let (_, btn_r) = ui.key(910_000 + idx as u64, |ui| {
                 ui.container(
@@ -103,7 +109,24 @@ pub fn render_explorer_header_toolbar(
                 ui.set_cursor(CursorIcon::Pointer);
             }
             workbench_tooltip(ui, &btn_r, tip, cmd, Side::Bottom, keymap, when_ctx);
-            if crate::vsc_ui::action::button(ui, &btn_r, "explorer.title", true) {
+            btn_r
+        };
+        let mut hidden = false;
+        for (idx, (icon, fallback, tip, cmd, emit)) in specs.into_iter().enumerate() {
+            if !toolbar.visible(idx) {
+                hidden = true;
+                continue;
+            }
+            let resp = button(ui, idx, icon, fallback, tip, Some(cmd));
+            if toolbar.attach(ui, &resp, idx) {
+                act = emit;
+            }
+        }
+        if hidden {
+            let more = button(ui, specs.len(), "ellipsis", "⋯", "More Actions...", None);
+            if let Some(command) = toolbar.hidden_menu(ui, &more)
+                && let Some((.., emit)) = specs.into_iter().find(|(_, _, _, cmd, _)| cmd.0 == command)
+            {
                 act = emit;
             }
         }
