@@ -140,7 +140,19 @@ fn terminal_sash_pointer_drag_resizes_panes_interactively() {
     let start_w0 = s0.last_rect.w;
     let start_w1 = s1.last_rect.w;
 
-    // Press on the 1px vertical sash, drag right by 80px, release.
+    // The right pane must not cover its half of the sash.
+    let edge = s0.last_rect.right() + 1.;
+    for dx in [-3., -2., -1., 0., 1., 2.] {
+        assert_eq!(h.move_to((edge + dx, sash_y)).cursor == cpui::CursorIcon::ResizeColumn,
+            (-2.0..2.0).contains(&dx), "{dx}: {:?} {:?}", s0.last_rect, s1.last_rect);
+    }
+    assert_eq!(h.move_to((sash_x, sash_y)).cursor, cpui::CursorIcon::ResizeColumn);
+    h.secondary_click_at((edge, sash_y));
+    h.settle();
+    assert!(h.find(Role::Label, "Kill Terminal").is_some());
+    h.key(cpui::Key::Escape);
+    h.settle();
+    let sash_x = edge + 1.;
     h.press_at((sash_x, sash_y));
     h.frame();
     h.move_to((sash_x + 80.0, sash_y));
@@ -149,6 +161,9 @@ fn terminal_sash_pointer_drag_resizes_panes_interactively() {
     h.frame();
     h.frame();
 
+    for i in 0..2 {
+        assert!(h.app.terminal_pane_snapshot(i).unwrap().selection.is_none());
+    }
     let end_w0 = h.app.terminal_pane_snapshot(0).unwrap().last_rect.w;
     let end_w1 = h.app.terminal_pane_snapshot(1).unwrap().last_rect.w;
     assert!(

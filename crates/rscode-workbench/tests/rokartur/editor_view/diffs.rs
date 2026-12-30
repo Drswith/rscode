@@ -151,7 +151,28 @@ fn the_sash_resizes_the_sides_of_a_side_by_side_diff() {
     let seam = ((r.w - 30.) * 0.5).floor();
     let gutter = rscode_workbench::DIFF_LINE_HEIGHT + (3. * state(&h).last_cell_width).round() + 10.;
     assert!((split - seam - gutter).abs() <= 1.);
-    let start = (r.x + seam - 1., r.y + r.h * 0.5);
+    let y = r.y + r.h * 0.5;
+    for x in [r.x + seam, r.x + seam - DIFF_CENTER_STRIP_W] {
+        for dx in [-3., -2., -1., 0., 1., 2.] {
+            assert_eq!(h.move_to((x + dx, y)).cursor == cpui::CursorIcon::ResizeColumn,
+                (-2.0..2.0).contains(&dx), "sash at {x}, offset {dx}");
+        }
+    }
+    let pixel = |h: &Desktop, x: f32| {
+        let image = h.snapshot();
+        image.pixels[(y as u32 * image.width + x as u32) as usize]
+    };
+    let right = r.x + seam;
+    let left = right - DIFF_CENTER_STRIP_W;
+    let idle = [pixel(&h, right), pixel(&h, left)];
+    for (i, x) in [right, left].into_iter().enumerate() {
+        h.move_to((x, y));
+        h.advance(std::time::Duration::from_millis(150));
+        assert_eq!([pixel(&h, right), pixel(&h, left)], idle);
+        h.advance(std::time::Duration::from_millis(170));
+        assert_ne!(pixel(&h, x), idle[i]);
+    }
+    let start = (r.x + seam - 1., y);
     assert_eq!(h.move_to(start).cursor, cpui::CursorIcon::ResizeColumn);
     let end = (start.0 - 80., start.1);
     h.press_at(start);
@@ -165,6 +186,14 @@ fn the_sash_resizes_the_sides_of_a_side_by_side_diff() {
         (delta + 80.).abs() <= 1.,
         "[RK-3503] Dragging the diff divider 80px left should move the modified pane by -80px, measured {delta}px after release"
     );
+    // gutterFeature.ts:112–121. Its other edge drives the same split.
+    let left = r.x + seam + delta - DIFF_CENTER_STRIP_W;
+    h.press_at((left, y));
+    h.move_to((left + 80., y));
+    h.release_at((left + 80., y));
+    h.settle();
+    assert!((split_position(&h) - split).abs() <= 1.);
+    assert!(h.app.debug_state().breakpoints.is_empty());
 }
 
 fn pane_pixels(h: &Desktop) -> [Vec<u32>; 2] {

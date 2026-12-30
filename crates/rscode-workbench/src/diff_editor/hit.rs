@@ -18,8 +18,6 @@ pub(crate) fn inline_gutters(state: &DiffTabState, right: &Rope, cell: f32) -> (
     (number, number * 2.0 + cell * 2.0)
 }
 
-const SASH_RADIUS: f32 = 2.0;
-
 #[derive(Clone, Copy)]
 pub(super) struct BreakpointMargin {
     pub line: u32,
@@ -37,6 +35,24 @@ struct Hit {
 }
 
 impl DiffTabState {
+    // gutterFeature.ts:112–121. Both handles move the same split.
+    pub(super) fn sash_at(&self, x: f32, width: f32) -> Option<f32> {
+        if self.inline_mode || width <= 200.0 {
+            return None;
+        }
+        let left = self.left_width(width);
+        let right = left + DIFF_CENTER_STRIP_W;
+        if crate::sash::split_hit_range(right).contains(&x) {
+            Some(right)
+        } else if self.source == DiffSource::WorkingTree && self.right_rope_override.is_none()
+            && crate::sash::split_hit_range(left).contains(&x)
+        {
+            Some(left)
+        } else {
+            None
+        }
+    }
+
     // diffEditorSash.ts: the change gutter sits entirely to the left of the divider.
     pub(crate) fn left_width(&self, width: f32) -> f32 {
         let sash = if width <= 200.0 {
@@ -54,13 +70,12 @@ impl DiffTabState {
             self.sash_drag = None;
             return false;
         };
-        let sash = self.left_width(width) + DIFF_CENTER_STRIP_W;
-        let over = resp.hovered() && (x - rect.x - sash).abs() <= SASH_RADIUS;
+        let over = resp.hovered() && self.sash_at(x - rect.x, width).is_some();
         if over && resp.double_clicked() {
             self.sash_drag = None;
             self.split_ratio = 0.5;
         } else if over && ui.input().pressed {
-            self.sash_drag = Some((group, x, sash));
+            self.sash_drag = Some((group, x, self.left_width(width) + DIFF_CENTER_STRIP_W));
         }
         let dragging = self.sash_drag.is_some_and(|(id, _, _)| id == group);
         if let Some((id, start_x, start)) = self.sash_drag && id == group {
@@ -120,6 +135,9 @@ impl DiffTabState {
             (x >= number && (x < 2.0 * number || right_line.is_some()), x, x - gutter)
         } else {
             let split = self.left_width(self.last_rect.w - DIFF_OVERVIEW_W);
+            if self.sash_at(x, self.last_rect.w - DIFF_OVERVIEW_W).is_some() {
+                return None;
+            }
             let origin = split + DIFF_CENTER_STRIP_W;
             if x < split {
                 (false, x, x - diff_gutter_width(self.left_rope.len_lines() as u32, cell, line_h))
@@ -142,9 +160,7 @@ impl DiffTabState {
             return None;
         }
         let hit = self.hit(x, y, right, line_h)?;
-        if hit.eof || hit.text_x > -super::DECORATION_WIDTH
-            || (hit.on_right && hit.pane_x <= SASH_RADIUS)
-        {
+        if hit.eof || hit.text_x > -super::DECORATION_WIDTH {
             return None;
         }
         Some(BreakpointMargin {

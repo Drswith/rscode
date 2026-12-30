@@ -24,6 +24,22 @@ pub const MIN_SASH_HIT_SIZE: f32 = 8.0;
 /// Hover activation delay matching VS Code `workbench.sash.hoverDelay` (`300ms`).
 pub const SASH_HOVER_DELAY: Duration = Duration::from_millis(300);
 
+// sash.css:50–61. Like Rect::contains, exclude the far edge so it belongs to the pane.
+pub(crate) fn split_hit_range(edge: f32) -> std::ops::Range<f32> {
+    let half = crate::vsc_ui::SASH_SIZE * 0.5;
+    edge - half..edge + half
+}
+
+pub(crate) fn hover_ready(ui: &mut Ui<'_>, since: Duration) -> bool {
+    let elapsed = ui.elapsed().saturating_sub(since);
+    if elapsed >= SASH_HOVER_DELAY {
+        true
+    } else {
+        ui.request_repaint_after(SASH_HOVER_DELAY - elapsed);
+        false
+    }
+}
+
 /// Identifies which workbench sash is being dragged or hovered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SashId {
@@ -119,26 +135,13 @@ fn update_hover_timer(
     if is_dragging {
         return true;
     }
-    let now = ui.elapsed();
     if hovered {
         if drag.hovered_id != Some(id) {
             drag.hovered_id = Some(id);
-            drag.hover_started_at = Some(now);
-            ui.request_repaint_after(SASH_HOVER_DELAY);
-            false
-        } else if let Some(start) = drag.hover_started_at {
-            let elapsed = now.saturating_sub(start);
-            if elapsed >= SASH_HOVER_DELAY {
-                true
-            } else {
-                ui.request_repaint_after(SASH_HOVER_DELAY - elapsed);
-                false
-            }
-        } else {
-            drag.hover_started_at = Some(now);
-            ui.request_repaint_after(SASH_HOVER_DELAY);
-            false
+            drag.hover_started_at = Some(ui.elapsed());
         }
+        let since = *drag.hover_started_at.get_or_insert(ui.elapsed());
+        hover_ready(ui, since)
     } else {
         if drag.hovered_id == Some(id) {
             drag.hovered_id = None;

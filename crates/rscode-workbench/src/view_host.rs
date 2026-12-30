@@ -666,6 +666,7 @@ impl WorkbenchApp {
         let mut sash_drag_update: Option<(usize, usize, f32, f32, f32, f32)> = None;
         let mut sash_reset_group: Option<usize> = None;
         let mut sash_release = false;
+        let mut sash_context = false;
         let mut sash_hovered_this_frame: Option<(usize, usize)> = None;
         let now = ui.elapsed();
         let drag_snapshot = self.terminal_split.sash_drag;
@@ -755,67 +756,68 @@ impl WorkbenchApp {
                                 canvas_resp
                             });
                             pane_resps[slot] = Some((slot, sidx, resp));
-                            x_cursor += pw;
+                            x_cursor += pw + 1.0;
+                        }
 
-                            // 1px vertical divider + draggable WorkbenchSash overlay between siblings.
-                            if is_multi_pane && slot + 1 < group_pane_count {
-                                let seam_x = x_cursor;
-                                let is_dragging = drag_snapshot
-                                    .is_some_and(|d| d.group_idx == gi && d.sash_idx == slot);
-                                let is_hover_active = active_sash_hover == Some((gi, slot))
-                                    && active_sash_hover_start.is_some_and(|st| {
-                                        now.saturating_sub(st) >= TERMINAL_SASH_HOVER_DELAY
-                                    });
-                                let show_accent = is_dragging || is_hover_active;
-                                let hit_w = TERMINAL_SPLIT_SASH_HIT_WIDTH;
-                                let hit_left = (seam_x - (hit_w - 1.0) * 0.5).max(0.0);
+                        // Declare the handles above both canvases so the right pane cannot steal a press.
+                        let mut edge = 0.0;
+                        for slot in 0..divider_count {
+                            edge += pane_widths[slot] + 1.0;
+                            let is_dragging = drag_snapshot
+                                .is_some_and(|d| d.group_idx == gi && d.sash_idx == slot);
+                            let is_hover_active = active_sash_hover == Some((gi, slot))
+                                && active_sash_hover_start.is_some_and(|st| {
+                                    now.saturating_sub(st) >= TERMINAL_SASH_HOVER_DELAY
+                                });
+                            let show_accent = is_dragging || is_hover_active;
+                            let hit_w = TERMINAL_SPLIT_SASH_HIT_WIDTH;
+                            let hit_left = crate::sash::split_hit_range(edge).start.max(0.0);
 
-                                let (_, s_resp) = ui
-                                    .container(
-                                        Style::column()
-                                            .absolute()
-                                            .left(hit_left)
-                                            .top(0)
-                                            .bottom(0)
-                                            .w(hit_w)
-                                            .center(),
+                            let (_, s_resp) = ui
+                                .container(
+                                    Style::column()
+                                        .absolute()
+                                        .left(hit_left)
+                                        .top(0)
+                                        .bottom(0)
+                                        .w(hit_w)
+                                        .center(),
+                                )
+                                .children_with_response(|ui| {
+                                    let line_w = if show_accent { hit_w } else { 1.0 };
+                                    let line_color = if show_accent {
+                                        sash_accent
+                                    } else {
+                                        border_color
+                                    };
+                                    ui.container(
+                                        Style::column().w(line_w).h_fill().bg(line_color),
                                     )
-                                    .children_with_response(|ui| {
-                                        let line_w = if show_accent { 2.0 } else { 1.0 };
-                                        let line_color = if show_accent {
-                                            sash_accent
-                                        } else {
-                                            border_color
-                                        };
-                                        ui.container(
-                                            Style::column().w(line_w).h_fill().bg(line_color),
-                                        )
-                                        .children(|_| {});
-                                    });
+                                    .children(|_| {});
+                                });
 
-                                if s_resp.hovered() || is_dragging {
-                                    ui.set_cursor(CursorIcon::ResizeColumn);
+                            if s_resp.hovered() || is_dragging {
+                                ui.set_cursor(CursorIcon::ResizeColumn);
+                            }
+                            if s_resp.hovered() {
+                                sash_hovered_this_frame = Some((gi, slot));
+                            }
+                            sash_context |= s_resp.secondary_clicked();
+                            if s_resp.double_clicked() {
+                                sash_reset_group = Some(gi);
+                            } else if s_resp.pressed() {
+                                if let Some((px, _)) = ui.pointer() {
+                                    sash_drag_update = Some((
+                                        gi,
+                                        slot,
+                                        px,
+                                        pane_ratios[slot],
+                                        pane_ratios[slot + 1],
+                                        usable_w,
+                                    ));
                                 }
-                                if s_resp.hovered() {
-                                    sash_hovered_this_frame = Some((gi, slot));
-                                }
-                                if s_resp.double_clicked() {
-                                    sash_reset_group = Some(gi);
-                                } else if s_resp.pressed() {
-                                    if let Some((px, _)) = ui.pointer() {
-                                        sash_drag_update = Some((
-                                            gi,
-                                            slot,
-                                            px,
-                                            pane_ratios[slot],
-                                            pane_ratios[slot + 1],
-                                            usable_w,
-                                        ));
-                                    }
-                                } else if is_dragging {
-                                    sash_release = true;
-                                }
-                                x_cursor += 1.0;
+                            } else if is_dragging {
+                                sash_release = true;
                             }
                         }
                     });
@@ -875,12 +877,9 @@ impl WorkbenchApp {
             if self.terminal_split.sash_hover != Some(pair) {
                 self.terminal_split.sash_hover = Some(pair);
                 self.terminal_split.sash_hover_started_at = Some(now);
-                ui.request_repaint_after(TERMINAL_SASH_HOVER_DELAY);
-            } else if let Some(st) = self.terminal_split.sash_hover_started_at {
-                let elapsed = now.saturating_sub(st);
-                if elapsed < TERMINAL_SASH_HOVER_DELAY {
-                    ui.request_repaint_after(TERMINAL_SASH_HOVER_DELAY - elapsed);
-                }
+            }
+            if let Some(st) = self.terminal_split.sash_hover_started_at {
+                crate::sash::hover_ready(ui, st);
             }
         } else if self.terminal_split.sash_hover.is_some() {
             self.terminal_split.sash_hover = None;
@@ -899,6 +898,8 @@ impl WorkbenchApp {
                 ui,
                 &resp,
                 has_term_sel,
+                // terminalTabbedView.ts:433–444 routes container context clicks to the active instance.
+                sash_context && is_active_pane,
                 &self.keymap,
                 when_ctx,
                 self.nls_catalog.as_ref(),
