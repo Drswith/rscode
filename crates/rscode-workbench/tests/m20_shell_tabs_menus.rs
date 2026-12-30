@@ -104,6 +104,21 @@ const CLASSIC_DARK_JSON: &str = r#"{
 }"#;
 
 #[test]
+fn tab_titles_with_spaces_stay_on_one_line_in_preview_and_regular_tabs() {
+    let mut h = make_app(DARK_2026_JSON, vec![]);
+    for (name, preview) in [("Some regular file.ts", false), ("lib.rs (Working Tree)", true)] {
+        h.app.open_memory_buffer(name.into(), "", preview);
+        h.settle();
+    }
+    let editor = h.app.last_layout.editor_rect;
+    for name in ["lib.rs (Working Tree)", "Some regular file.ts"] {
+        let label = find_label_in_rect(&h, editor, name).expect("full accessible tab name");
+        let rect = label.rect();
+        assert!(rect.y < editor.y + 33. && rect.h <= 22., "{name}: {rect:?}");
+    }
+}
+
+#[test]
 fn modern_connected_tabs_bottomless_shoulders_and_classic_top_border() {
     let ws = prepare_workspace(&[
         ("src/app.ts", "export const x = 1;\n"),
