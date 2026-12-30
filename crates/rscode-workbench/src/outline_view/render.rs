@@ -180,6 +180,7 @@ pub fn render_outline_rows(
     cursor_line_1: u32,
     follow_cursor: bool,
     filter_visible: bool,
+    focus_filter: bool,
     filter_query: &mut String,
     colors: &WorkbenchColors,
     icons: &VsCodeIconTheme,
@@ -203,13 +204,16 @@ pub fn render_outline_rows(
                     hash_before = hash_before.wrapping_mul(31).wrapping_add(u64::from(b));
                 }
                 ui.container(Style::row().w_fill().px(6).py(4)).children(|ui| {
-                    let _ = VscInputBox::show(
-                        ui,
-                        filter_query,
-                        "Filter symbols...",
-                        180.0,
-                        false,
-                    );
+                    use crate::focus_zone::{self, FocusZone};
+                    let input = VscInputBox::show(ui, filter_query, "Filter symbols...", 180.0, false);
+                    if input.clicked() {
+                        focus_zone::claim_zone(FocusZone::Outline);
+                    }
+                    if focus_filter {
+                        ui.focus(&input);
+                    } else if input.focused() && ui.take_key(cpui::Key::Enter) {
+                        ui.clear_focus();
+                    }
                 });
                 let mut hash_after = 0_u64;
                 for b in filter_query.bytes() {

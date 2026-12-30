@@ -624,6 +624,12 @@ impl WorkbenchApp {
             }
             QuickInputAction::FocusView(id) => {
                 self.close_quick_input(false);
+                if matches!(id, ViewContainerId::Outline | ViewContainerId::Timeline)
+                    && let Some(command) = id.focus_command()
+                {
+                    self.execute_command(command);
+                    return;
+                }
                 self.reveal_view_slot(&id);
                 if let Some(av) = id.to_activity_view()
                     && self.view_containers.slot_of(&id)

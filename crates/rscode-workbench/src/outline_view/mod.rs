@@ -54,6 +54,7 @@ pub struct OutlineViewState {
     pub follow_cursor: bool,
     /// Whether the inline `Filter on Type` input box is visible.
     pub filter_visible: bool,
+    pub(crate) focus_filter: bool,
     /// Active case-insensitive substring filter query.
     pub filter_query: String,
     /// Current sorting mode (`Position` default | `Name` | `Category`).
@@ -83,6 +84,7 @@ impl OutlineViewState {
         Self {
             follow_cursor: true,
             filter_visible: false,
+            focus_filter: false,
             filter_query: String::new(),
             sort_mode: OutlineSortMode::Position,
             collapsed: HashSet::new(),
@@ -262,6 +264,7 @@ pub(crate) fn render_outline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) -> Op
         cursor_line_1,
         app.outline_state.follow_cursor,
         app.outline_state.filter_visible,
+        app.outline_state.focus_filter,
         &mut app.outline_state.filter_query,
         &app.colors,
         icons,

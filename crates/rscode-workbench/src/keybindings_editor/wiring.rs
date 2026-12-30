@@ -490,7 +490,7 @@ impl WorkbenchApp {
             || (!self.zen_mode && match zone {
                 FocusZone::Search => self.view_visible(&ViewContainerId::Search),
                 FocusZone::Scm => self.view_visible(&ViewContainerId::SourceControl),
-                _ => false,
+                _ => zone.pane_view().is_some_and(|id| self.view_visible(&id)),
             });
         if self.quick_input_open {
             ctx |= WhenContext::QUICK_INPUT_OPEN;

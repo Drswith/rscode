@@ -1,6 +1,7 @@
 //! navigationActions.ts cycles visible workbench parts, independently of Tab order.
 use crate::focus_zone::{self, FocusZone};
 use crate::vsc_ui::action;
+use crate::view_containers::{FOCUS_OUTLINE, FOCUS_TIMELINE, ViewContainerId as View, ViewSlot};
 use crate::{ActivityView, CommandId, Ui, WorkbenchApp};
 use rscode_workspace::{CommandDescriptor, CommandRegistry, Platform};
 
@@ -12,11 +13,14 @@ const STATUS: CommandId = CommandId("workbench.action.focusStatusBar");
 const OPEN_EDITORS: CommandId = CommandId("workbench.files.action.focusOpenEditorsView");
 
 pub(super) fn register(commands: &mut CommandRegistry, platform: Platform) {
-    commands.register(CommandDescriptor {
-        id: OPEN_EDITORS,
-        category: "Explorer",
-        title: "Focus on Open Editors View",
-    });
+    // viewsService.ts:559 uses the view descriptor's focusCommand in the palette.
+    for (id, title) in [
+        (OPEN_EDITORS, "Focus on Open Editors View"),
+        (FOCUS_OUTLINE, "Focus on Outline View"),
+        (FOCUS_TIMELINE, "Focus on Timeline View"),
+    ] {
+        commands.register(CommandDescriptor { id, category: "Explorer", title });
+    }
     if platform == Platform::MacOs {
         for (id, title) in [
             (NEXT, "Focus Next Part"),
@@ -36,7 +40,7 @@ pub(super) fn register(commands: &mut CommandRegistry, platform: Platform) {
 
 impl WorkbenchApp {
     pub(super) fn request_part_focus(&mut self, id: CommandId) -> bool {
-        if !matches!(id, NEXT | PREV | ACTIVITY | TITLE | STATUS | OPEN_EDITORS) {
+        if !matches!(id, NEXT | PREV | ACTIVITY | TITLE | STATUS | OPEN_EDITORS | FOCUS_OUTLINE | FOCUS_TIMELINE) {
             return false;
         }
         self.pending_part_focus = Some(id);
@@ -47,18 +51,35 @@ impl WorkbenchApp {
         let Some(id) = self.pending_part_focus.take() else {
             return;
         };
-        if id == OPEN_EDITORS {
-            use crate::explorer::ExplorerPaneId::OpenEditors;
-            self.activity_view = ActivityView::Explorer;
-            self.reveal_view_slot(&crate::ViewContainerId::Explorer);
-            self.explorer_panes.set_visible(OpenEditors, true);
-            self.explorer_panes.set_expanded(OpenEditors, true);
+        let target = match id {
+            OPEN_EDITORS => Some((View::Explorer, FocusZone::Explorer)),
+            FOCUS_OUTLINE => Some((View::Outline, FocusZone::Outline)),
+            FOCUS_TIMELINE => Some((View::Timeline, FocusZone::Timeline)),
+            _ => None,
+        };
+        if let Some((view, zone)) = target {
+            self.reveal_view_slot(&view);
+            self.sync_legacy_view_fields_from_registry();
+            if id == OPEN_EDITORS {
+                use crate::explorer::ExplorerPaneId::OpenEditors;
+                self.explorer_panes.set_visible(OpenEditors, true);
+                self.explorer_panes.set_expanded(OpenEditors, true);
+            }
+            // The empty Outline message has no tree to accept keyboard focus.
+            if id == FOCUS_OUTLINE && self.editor_groups.active_group()
+                .and_then(crate::EditorGroup::active_tab_ref).is_none()
+            {
+                return;
+            }
             action::blur();
             ui.clear_focus();
             self.focus_editor_pending = false;
             self.terminal_focused = false;
             self.editor_focused = false;
-            focus_zone::claim_zone(FocusZone::Explorer);
+            self.focus_diff_pending = false;
+            self.diff_focused = false;
+            self.focus_terminal_pending = false;
+            focus_zone::claim_zone(zone);
             return;
         }
         let sidebar = match self.activity_view {
@@ -85,6 +106,13 @@ impl WorkbenchApp {
             Some(_) => 5,
             None if self.terminal_focused => 1,
             None if self.editor_focused => 0,
+            None if let Some(view) = focus_zone::current_focus_zone().pane_view() => {
+                match self.view_containers.slot_of(&view) {
+                    ViewSlot::Panel => 1,
+                    ViewSlot::SecondarySideBar => 2,
+                    ViewSlot::PrimarySideBar => 5,
+                }
+            }
             None => match focus_zone::current_focus_zone() {
                 FocusZone::Panel => 1,
                 FocusZone::Explorer | FocusZone::Search | FocusZone::Scm => 5,

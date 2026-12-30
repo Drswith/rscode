@@ -1,5 +1,5 @@
 use super::{ViewContainerId, ViewRelocationAction, ViewSlot};
-use crate::WorkbenchApp;
+use crate::{ExplorerPaneId, WorkbenchApp};
 
 impl WorkbenchApp {
     /// Relocates `id` to `target`, opens `target`, and syncs legacy `activity_view`/`panel_tab`.
@@ -69,19 +69,22 @@ impl WorkbenchApp {
         self.sync_legacy_view_fields_from_registry();
     }
 
+    fn explorer_pane(&self, id: &ViewContainerId) -> Option<ExplorerPaneId> {
+        if self.view_containers.container_of(id) != &ViewContainerId::Explorer {
+            return None;
+        }
+        match id {
+            ViewContainerId::Outline => Some(ExplorerPaneId::Outline),
+            ViewContainerId::Timeline => Some(ExplorerPaneId::Timeline),
+            _ => None,
+        }
+    }
+
     /// Activates `id` and ensures whichever slot currently owns it is visible.
     pub(crate) fn reveal_view_slot(&mut self, id: &ViewContainerId) {
-        if self.view_containers.container_of(id) == &ViewContainerId::Explorer {
-            use crate::ExplorerPaneId;
-            let pane = match id {
-                ViewContainerId::Outline => Some(ExplorerPaneId::Outline),
-                ViewContainerId::Timeline => Some(ExplorerPaneId::Timeline),
-                _ => None,
-            };
-            if let Some(pane) = pane {
-                self.explorer_panes.set_visible(pane, true);
-                self.explorer_panes.set_expanded(pane, true);
-            }
+        if let Some(pane) = self.explorer_pane(id) {
+            self.explorer_panes.set_visible(pane, true);
+            self.explorer_panes.set_expanded(pane, true);
         }
         self.view_containers.collapsed.remove(id);
         self.view_containers.set_active(id);
@@ -101,6 +104,11 @@ impl WorkbenchApp {
             ViewSlot::Panel => self.panel_visible,
         };
         if !visible || views.collapsed.contains(id) {
+            return false;
+        }
+        if let Some(pane) = self.explorer_pane(id)
+            && !(self.explorer_panes.is_visible(pane) && self.explorer_panes.is_expanded(pane))
+        {
             return false;
         }
         // Commands can query WhenContext before the next frame syncs legacy selections.

@@ -51,25 +51,28 @@ fn arrows_expand_only_the_next_explorer_pane() {
     assert!(!expanded(&h, Pane::Outline));
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn focus_timeline_expands_its_header() {
     let (_ws, mut h) = session(true);
     assert!(!expanded(&h, Pane::Timeline));
     run(&mut h, CommandId("timeline.focus"));
     assert!(
         expanded(&h, Pane::Timeline),
-        "[RK-2036] timeline.focus left the pane collapsed"
+        "timeline.focus left the pane collapsed"
     );
+    use rscode_workbench::focus_zone::{FocusZone, current_focus_zone};
+    assert_eq!(current_focus_zone(), FocusZone::Timeline);
+    run(&mut h, CommandId("outline.focus"));
+    assert!(expanded(&h, Pane::Outline));
+    assert_eq!(current_focus_zone(), FocusZone::Timeline, "empty Outline has no tree");
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn focus_outline_expands_its_header() {
     let (_ws, mut h) = session(true);
     assert!(!expanded(&h, Pane::Outline));
     run(&mut h, CommandId("outline.focus"));
     assert!(
         expanded(&h, Pane::Outline),
-        "[RK-2037] outline.focus left the pane collapsed"
+        "outline.focus left the pane collapsed"
     );
 }
 fn pane_height(density: &str) -> f32 {
