@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 use super::{QuickInputAction, QuickInputItem, parse_file_location_query};
 use crate::WorkbenchApp;
 
+// anythingQuickAccess.ts: apply the workspace search limit before building picker rows.
+const MAX_FILE_RESULTS: usize = 512;
+
 impl WorkbenchApp {
     pub(super) fn quick_input_file_items(&self) -> Vec<QuickInputItem> {
         let parsed = parse_file_location_query(&self.quick_input_query);
@@ -158,7 +161,7 @@ impl WorkbenchApp {
             for cand in self
                 .multi_root
                 .workspace
-                .fuzzy_match_files(parsed.path_query, 100)
+                .fuzzy_match_files(parsed.path_query, MAX_FILE_RESULTS)
             {
                 let abs = self
                     .multi_root
@@ -181,7 +184,7 @@ impl WorkbenchApp {
                 items.push(item);
             }
         } else if let Some(index) = &self.workspace_index {
-            for cand in index.fuzzy_match_files(parsed.path_query, 100) {
+            for cand in index.fuzzy_match_files(parsed.path_query, MAX_FILE_RESULTS) {
                 if seen_mru.contains(&cand.rel_path) {
                     continue;
                 }
@@ -284,5 +287,18 @@ fn quick_open_preview_requires_both_settings_and_reuses_only_the_preview() {
         assert_eq!(app.editor_groups.leaf_count(), 2);
         let side = app.editor_groups.active_group().unwrap().active_tab_ref().unwrap();
         assert_eq!(side.title, "README.md");
+    }
+}
+
+#[test]
+fn quick_open_workspace_results_reach_the_last_match_within_the_limit() {
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.quick_input_query = "entry-".into();
+    for (count, expected) in [(120, 120), (513, 512)] {
+        let paths = (0..count).map(|i| PathBuf::from(format!("entry-{i:03}.rs"))).collect();
+        app.workspace_index = Some(rscode_workspace::WorkspaceIndex::from_relative_paths("workspace".into(), paths));
+        let items = app.quick_input_file_items();
+        assert_eq!(items.len(), expected);
+        assert_eq!(items[expected - 1].label, format!("entry-{:03}.rs", expected - 1));
     }
 }
