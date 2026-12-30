@@ -149,19 +149,23 @@ fn preferences_interactions_description() {
 }
 #[test]
 fn preferences_interactions_palette_surface() {
-    let (_f, mut h) = setup(
-        r#"{"workbench.modernUIFrostedGlass":true}"#,
-        0,
-        Platform::WindowsLinux,
-    );
-    shortcut(&mut h, "ctrl-shift-p");
-    let q = h.app.quick_input_rect().unwrap();
-    let color = h.app.colors.quick_input_bg;
-    let p = pixel(&h, center(q));
-    assert!(
-        color.a == 255 && p == color.to_rgb_u32(),
-        "[RK-9203] Center of the unblurred palette should be opaque quickInput.background, got {p:x}, expected {color:?}"
-    );
+    // cpui exposes the composited pixel, not GPUI's individual painted quads.
+    for (reduce, expected) in [("off", 0x343434), ("on", 0x202020)] {
+        let settings = format!(r##"{{
+            "workbench.modernUIFrostedGlass": true,
+            "workbench.reduceTransparency": "{reduce}",
+            "workbench.colorCustomizations": {{
+                "quickInput.background": "#202020", "editor.background": "#848484"
+            }}
+        }}"##);
+        let (_f, mut h) = setup(&settings, 0, Platform::WindowsLinux);
+        shortcut(&mut h, "ctrl-shift-p");
+        let q = h.app.quick_input_rect().unwrap();
+        let surface = h.app.colors.quick_input_bg;
+        assert_eq!((surface.a, surface.to_rgb_u32()), (255, 0x202020));
+        let p = pixel(&h, center(q));
+        assert_eq!(p, expected, "[RK-9203] Quick Input center with reduceTransparency={reduce}: {p:x}");
+    }
 }
 #[test]
 #[ignore = "explicit difference suite"]
