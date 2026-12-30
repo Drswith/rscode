@@ -510,8 +510,13 @@ impl VscHoverTooltip {
         label: &str,
         scene: Option<InputBackdrop<'_>>,
     ) {
-        let group = current_internal_group(ui, input);
-        if Self::should_show(ui, input, current_hover_delay(), group, Some(rect))
+        // The input uses its own delayed hover, separate from QuickInputHoverDelegate.
+        let (group, hit) = match current_internal_group(ui, input) {
+            InternalHoverGroup::Group(HoverGroup::QuickInput) =>
+                (InternalHoverGroup::Local(input.id()), rect.inset(STROKE_THICKNESS, STROKE_THICKNESS)),
+            group => (group, rect),
+        };
+        if Self::should_show(ui, input, current_hover_delay(), group, Some(hit))
             && let Some((x, _)) = anchor_pointer()
         {
             let (w, h) = ui.window_size();

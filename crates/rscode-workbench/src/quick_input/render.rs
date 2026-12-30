@@ -110,7 +110,9 @@ impl WorkbenchApp {
         let keyboard = event.key.is_some() || !ui.input().keys.is_empty() || !ui.input().text.is_empty();
         let (prev, enabled) = ui.local("quick-input-pointer", || (pointer, false));
         let pointer_enabled = ui.window_focused() && self.picker_in_front();
-        let hover_enabled = !keyboard && pointer_enabled && (enabled || crate::focus_zone::pointer_action(ui, prev));
+        let opened_by_mouse = self.last_quick_input_rect.is_none() && ui.input().released;
+        let hover_enabled = !keyboard && pointer_enabled
+            && (enabled || opened_by_mouse || crate::focus_zone::pointer_action(ui, prev));
         ui.local_mut("quick-input-pointer", || (pointer, false), |s| *s = (pointer, hover_enabled));
         let cached = self.cached_quick_input_items(ui);
         let picks;
@@ -274,7 +276,8 @@ impl WorkbenchApp {
                         highlight::filter_input(ui, &mut self.quick_input_query, placeholder)
                     });
                     let input_resp = input_out.response;
-                    if self.quick_input_query.is_empty() {
+                    // inputBox.ts keeps the placeholder as the mouse tooltip even with a value.
+                    if hover_enabled && !input_resp.changed() {
                         hint = Some((input_resp, input_out.outer_rect));
                     }
                     if input_resp.changed() {
