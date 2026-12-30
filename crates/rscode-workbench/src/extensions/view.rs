@@ -125,7 +125,7 @@ pub fn render_extensions_sidebar(
                 let resp = VscTextInput::show_with_trailing(
                     ui,
                     &mut state.search_query,
-                    "Search Extensions in Marketplace",
+                    crate::vsc_ui::text_input::InputHint::EditorPlaceholder("Search Extensions in Marketplace"),
                     0.0,
                     focus_search,
                     |ui, _| {

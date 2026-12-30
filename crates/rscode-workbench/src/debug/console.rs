@@ -262,8 +262,10 @@ pub fn render_debug_console(
             ui.text(">").mono().text_size(12).font_semibold().text_color(accent);
             let focus_now = *focus_input_pending;
             *focus_input_pending = false;
-            let resp =
-                VscTextInput::show(ui, input, "Evaluate expression in active frame...", 0.0, focus_now).response;
+            let hint = crate::vsc_ui::text_input::InputHint::EditorPlaceholder(
+                "Evaluate expression in active frame...",
+            );
+            let resp = VscTextInput::show(ui, input, hint, 0.0, focus_now).response;
             *input_focused = resp.focused();
             if resp.focused() && ui.take_key(Key::Enter) {
                 let expr = input.trim().to_owned();

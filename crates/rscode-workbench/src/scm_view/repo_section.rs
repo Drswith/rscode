@@ -110,7 +110,7 @@ pub(super) fn render_repo_section(
                 let msg_resp = crate::vsc_ui::VscTextInput::show(
                     ui,
                     &mut entry.commit_message,
-                    "Message (Cmd+Enter to commit)",
+                    crate::vsc_ui::text_input::InputHint::EditorPlaceholder("Message (Cmd+Enter to commit)"),
                     0.0,
                     false,
                 )

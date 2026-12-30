@@ -76,7 +76,7 @@ pub fn render_settings_editor(
                             let search_resp = VscTextInput::show_with_trailing_sized(
                                 ui,
                                 &mut state.query,
-                                placeholder,
+                                crate::vsc_ui::text_input::InputHint::EditorPlaceholder(placeholder),
                                 0.0,
                                 26.0,
                                 focus_search,

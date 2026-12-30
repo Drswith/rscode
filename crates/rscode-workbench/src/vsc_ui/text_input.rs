@@ -190,9 +190,14 @@ pub struct VscTextInputOutput {
 /// Locked skinless VS Code single-line text input (`26px` height, single `1px` `focusBorder`).
 pub struct VscTextInput;
 
+/// InputBox uses its placeholder as a title. A CodeEditor paints it as a decoration.
 #[derive(Clone, Copy)]
-pub(crate) enum InputHint<'a> {
+pub enum InputHint<'a> {
+    /// InputBox text and delayed hover (inputBox.ts:136,261).
     Placeholder(&'a str),
+    /// Visible editor placeholder without a duplicate hover.
+    EditorPlaceholder(&'a str),
+    /// Accessible name for an input whose owner paints its own hint.
     Label(&'a str),
 }
 
@@ -214,14 +219,14 @@ impl VscTextInput {
     }
 
     /// Renders a plain single-line text input without trailing option toggles.
-    pub fn show(
+    pub fn show<'a>(
         ui: &mut Ui<'_>,
         value: &mut String,
-        placeholder: &str,
+        placeholder: impl Into<InputHint<'a>>,
         width: f32,
         autofocus: bool,
     ) -> VscTextInputOutput {
-        Self::show_with_options(ui, value, placeholder, width, autofocus, &[])
+        Self::show_inner(ui, value, placeholder, width, INPUT_BOX_HEIGHT, autofocus, None, &[], |_, _| {})
     }
 
     /// Renders a single-line text input with an explicit forced border highlight (no focus steal).
@@ -356,10 +361,10 @@ impl VscTextInput {
     }
 
     /// Renders a single-line text input with custom trailing inline controls (e.g. clear + filter).
-    pub fn show_with_trailing(
+    pub fn show_with_trailing<'a>(
         ui: &mut Ui<'_>,
         value: &mut String,
-        placeholder: &str,
+        placeholder: impl Into<InputHint<'a>>,
         width: f32,
         autofocus: bool,
         trailing: impl FnOnce(&mut Ui<'_>, &VscPalette),
@@ -369,10 +374,10 @@ impl VscTextInput {
 
     /// Renders a custom-height single-line text input with custom trailing inline controls
     /// (e.g. `30px` Keyboard Shortcuts search bar per `keybindingsEditor.css`).
-    pub fn show_with_trailing_sized(
+    pub fn show_with_trailing_sized<'a>(
         ui: &mut Ui<'_>,
         value: &mut String,
-        placeholder: &str,
+        placeholder: impl Into<InputHint<'a>>,
         width: f32,
         height: f32,
         autofocus: bool,
@@ -386,11 +391,11 @@ impl VscTextInput {
     /// estimated soft wraps up to `max_height_px` (`134.0px` default) before scrolling via
     /// [`VscScrollArea`] (zero steady-frame allocations).
     #[allow(clippy::too_many_arguments)]
-    pub fn show_autogrow(
+    pub fn show_autogrow<'a>(
         ui: &mut Ui<'_>,
         id: &str,
         value: &mut String,
-        placeholder: &str,
+        placeholder: impl Into<InputHint<'a>>,
         min_height_px: f32,
         max_height_px: f32,
         autofocus: bool,
@@ -398,6 +403,7 @@ impl VscTextInput {
         const LINE_HEIGHT: f32 = 18.0;
         const PAD_Y: f32 = 3.0;
         const AVG_CHAR_W: f32 = 7.2;
+        let placeholder = placeholder.into();
 
         let pal = VscPalette::current();
         let radius = Self::corner_radius(pal.modern_ui);
@@ -446,7 +452,7 @@ impl VscTextInput {
                 })
         });
 
-        Self::show_hint(ui, &response, placeholder.into());
+        Self::show_hint(ui, &response, placeholder);
         let rect = outer_resp.rect();
         if rect.w > 0.0 {
             ui.local_mut(scope_key, || rect.w, |w| *w = rect.w);
@@ -578,7 +584,7 @@ impl VscTextInput {
         let response = ui.with_theme(theme, |ui| {
             let input = ui.text_input(value).unframed().w_fill();
             let mut input = match hint {
-                InputHint::Placeholder(text) => input.placeholder(text),
+                InputHint::Placeholder(text) | InputHint::EditorPlaceholder(text) => input.placeholder(text),
                 InputHint::Label(text) => input.aria_label(text),
             };
             if let Some(rows) = multiline_rows {
