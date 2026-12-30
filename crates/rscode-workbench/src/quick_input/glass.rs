@@ -32,21 +32,19 @@ pub(crate) fn opacity(app: &WorkbenchApp) -> Option<f32> {
 }
 
 pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
-    let Some(tab) = app
-        .editor_groups
-        .active_group()
-        .and_then(|g| g.active_tab_ref())
-    else {
-        return;
-    };
+    let Some(group) = app.editor_groups.active_group() else { return };
+    let tab = group.active_tab_ref();
     let editor_terminal = app.terminal_editor_id().and_then(|id| {
         app.terminal_split.editor_snapshots.iter().flatten()
             .find(|(session, _)| *session == id)
             .and_then(|entry| app.editor_terminal_snapshot(Some(*entry)))
     });
-    let text = app.tab_views.get(&tab.id).zip(app.active_buffer_entry());
+    let text = tab.and_then(|t| app.tab_views.get(&t.id).zip(app.tab_buffer_entry(t)));
     let canvas = match (editor_terminal, text) {
         (Some(snap), _) => snap.last_rect,
+        // group_view paints a single empty group without a tab strip.
+        (_, None) if group.tabs.is_empty() && app.editor_groups.leaf_count() == 1 =>
+            app.last_layout.editor_rect,
         // shortcut: folded/wrapped text needs a layout-aware ink sampler.
         (_, Some((view, entry))) if view.folded_lines.is_empty() && view.scroll_x == 0.0
             && app.editor_settings_for_lang(entry.language).render.word_wrap == WordWrapMode::Off =>
@@ -58,7 +56,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
     }
     let c = &app.colors;
     let fonts = ui.font_system().clone();
-    let labels = &tab.breadcrumbs[..tab.breadcrumbs.len().min(16)]; // group_view::render_breadcrumbs
+    let labels = tab.map_or(&[][..], |t| &t.breadcrumbs[..t.breadcrumbs.len().min(16)]);
     let title_bottom = app
         .last_layout
         .title_bar_rect
@@ -77,7 +75,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
     });
     let key = (
         "quick-glass",
-        tab.id,
+        tab.map(|t| t.id),
         text.map(|(_, entry)| entry.buffer.version()),
         app.settings_revision(),
         fonts.revision(),
@@ -214,7 +212,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             }
         }
         // A maximized panel covers the last editor view, including its breadcrumbs.
-        if editor_visible && let Some((view, entry)) = text {
+        if editor_visible && let (Some(tab), Some((view, entry))) = (tab, text) {
             let opts = &app.editor_settings_for_lang(entry.language).render;
             let metrics = fonts.metrics(Font::mono(opts.font_size));
             let buf = &entry.buffer;
