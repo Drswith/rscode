@@ -285,13 +285,12 @@ impl WorkbenchApp {
     }
 
     fn collect_visible_terminal_ink_boxes(&self, out: &mut Vec<(Rect, String)>) {
-        if !self.panel_visible || self.panel_tab != PanelTab::Terminal {
-            return;
-        }
-        for slot in 0..self.last_terminal_pane_count() {
-            let Some(snap) = self.terminal_pane_snapshot(slot) else {
-                continue;
-            };
+        let panel = self.panel_visible && self.panel_tab == PanelTab::Terminal;
+        let panes = (0..self.last_terminal_pane_count())
+            .filter(|_| panel)
+            .filter_map(|slot| self.terminal_pane_snapshot(slot).map(|snap| (slot, snap)));
+        let editors = self.editor_terminal_ink().map(|snap| (crate::MAX_SPLIT_TERMINAL_PANES, snap));
+        for (slot, snap) in panes.chain(editors) {
             let Some(sess) = self.terminals.get(snap.session_index) else {
                 continue;
             };

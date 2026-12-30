@@ -318,6 +318,8 @@ pub(super) fn placeholder(
         QuickInputMode::MoveView => "Select a View to Move",
         QuickInputMode::MoveViewDestination => "Select a Destination for the View",
         QuickInputMode::Terminals => "Switch to or create a terminal (term )...",
+        QuickInputMode::TerminalColor(_) => "Select a color for the terminal",
+        QuickInputMode::TerminalIcon(_) => "Search icons",
         QuickInputMode::Tasks | QuickInputMode::TaskPicker => "Select a workspace task to run...",
         QuickInputMode::Extensions => "Filter installed extensions (ext )...",
         QuickInputMode::InstallVsixPath => "Enter path to local .vsix file...",

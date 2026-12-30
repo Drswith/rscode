@@ -32,6 +32,10 @@ impl WorkbenchApp {
 
         Some(match self.quick_input_mode {
             QuickInputMode::Commands => self.palette_picks(ui),
+            QuickInputMode::TerminalColor(id) | QuickInputMode::TerminalIcon(id) => {
+                let icon = matches!(self.quick_input_mode, QuickInputMode::TerminalIcon(_));
+                ui.local(("terminal-appearance", id, icon, &self.quick_input_query), || Rc::new(self.quick_input_items()))
+            }
             QuickInputMode::MoveView | QuickInputMode::MoveViewDestination => {
                 use crate::explorer::ExplorerPaneId as Pane;
                 let registry = &self.view_containers;
@@ -163,6 +167,8 @@ impl WorkbenchApp {
                 self.move_view_items(&self.quick_input_query.trim().to_lowercase())
             }
             QuickInputMode::Terminals => self.quick_input_terminal_items(&needle_lower),
+            QuickInputMode::TerminalColor(id) => self.terminal_color_items(id),
+            QuickInputMode::TerminalIcon(id) => super::terminal_icons::items(id, &self.quick_input_query),
             QuickInputMode::Tasks | QuickInputMode::TaskPicker => {
                 self.m6_quick_input_items(QuickInputMode::TaskPicker, needle)
             }

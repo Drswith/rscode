@@ -17,6 +17,7 @@ pub mod providers;
 pub mod ref_commands;
 mod render;
 mod scrollbar;
+mod terminal_icons;
 
 pub use customize_layout::CustomizeLayoutAction;
 pub use highlight::{MatchMask, compute_match_mask};
@@ -66,6 +67,10 @@ pub enum QuickInputMode {
     MoveViewDestination,
     /// Switch to or create an integrated terminal session (`term ` prefix).
     Terminals,
+    /// Choose an ANSI color for the session that opened the picker.
+    TerminalColor(u64),
+    /// Choose a Codicon for the session that opened the picker.
+    TerminalIcon(u64),
     /// Run a workspace or detected task (`task ` prefix).
     Tasks,
     /// Filter or jump to installed extensions (`ext ` prefix).
@@ -166,6 +171,10 @@ pub enum QuickInputAction {
     DockView(ViewContainerId),
     /// Switch to an existing integrated terminal session by index.
     SelectTerminal(usize),
+    /// Set the selected session's ANSI color or reset it.
+    TerminalColor(u64, Option<usize>),
+    /// Set the selected session's Codicon or reset it.
+    TerminalIcon(u64, Option<&'static str>),
     /// Spawn and focus a new integrated terminal session.
     NewTerminal,
     /// Focus the Extensions sidebar filtered to the selected extension.
@@ -630,19 +639,17 @@ impl WorkbenchApp {
                     self.terminal_focused = pt == crate::PanelTab::Terminal;
                     if pt == crate::PanelTab::Terminal {
                         self.ensure_terminal_for_panel();
+                        self.focus_panel_terminal();
                         self.focus_terminal_pending = true;
                     }
                 }
             }
             QuickInputAction::SelectTerminal(idx) => {
                 self.close_quick_input(false);
-                if idx < self.terminals.len() {
-                    self.active_terminal_idx = idx;
-                    self.panel_tab = crate::PanelTab::Terminal;
-                    self.reveal_view_slot(&ViewContainerId::Terminal);
-                    self.terminal_focused = true;
-                    self.focus_terminal_pending = true;
-                }
+                self.select_terminal(idx);
+            }
+            QuickInputAction::TerminalColor(..) | QuickInputAction::TerminalIcon(..) => {
+                self.apply_terminal_appearance(action);
             }
             QuickInputAction::NewTerminal => {
                 self.close_quick_input(false);
@@ -651,6 +658,7 @@ impl WorkbenchApp {
             QuickInputAction::FocusExtension(query) => {
                 self.close_quick_input(false);
                 self.activity_view = ActivityView::Extensions;
+                self.extensions.invalidate_query();
                 self.extensions.search_query = query;
                 self.reveal_view_slot(&ViewContainerId::Extensions);
                 self.extensions.focus_search_pending = true;

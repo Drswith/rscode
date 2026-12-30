@@ -282,7 +282,6 @@ fn refreshing_toml_twice_renders_the_latest_card_exactly_once() {
     assert!(!shows(&h, "Obsolete TOML"));
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn the_latest_offline_refresh_replaces_an_older_visible_toml_result() {
     let (_f, mut h, g) = open(both());
     type_query(&mut h, "toml");
@@ -297,7 +296,7 @@ fn the_latest_offline_refresh_replaces_an_older_visible_toml_result() {
             && rows
                 .iter()
                 .any(|s| s.starts_with("Unable to search the Marketplace")),
-        "[RK-10306] the latest offline Marketplace reply should replace redhat.toml with the offline message"
+        "the latest offline Marketplace reply should replace redhat.toml with the offline message"
     );
 }
 

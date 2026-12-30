@@ -46,7 +46,6 @@ RK-309	each_panel_orientation_keeps_its_own_tabs_width	expected a 46px vertical 
 RK-310	dragging_a_terminal_tab_over_an_editor_group_moves_it_into_the_group	expected second panel group only, got 2 groups
 RK-311	dragging_the_single_terminal_tab_over_an_editor_group_moves_it_into_the_group	single terminal stayed in 1 panel groups
 RK-312	in_tab_focus_mode_tab_leaves_the_terminal	Tab retained terminal focus with Tab Focus Mode requested
-RK-314	terminals_move_between_the_editor_area_and_the_panel	createTerminalEditorSameGroup created no terminal
 RK-101	the_tab_bar_menu_checks_the_current_mode	expected default tab mode checks, got None
 RK-102	blank_tab_bar_menu_order	tab bar menu was ["Open File...", "---", "Split Up", "Split Down", "Split Left", "Split Right", "---", "Configure Tabs"]
 RK-103	empty_group_context_menu_order	empty group menu was []
@@ -196,8 +195,6 @@ RK-1205	copy_and_clear_selection_copies_the_text_and_clears	copyAndClearSelectio
 RK-1206	tasks_json_errors_go_to_the_tasks_output_channel	an unknown task type was omitted without a Tasks output diagnostic
 RK-1207	a_paste_tells_the_host_the_selection_is_cleared	pasting copied text does not clear the active terminal selection
 RK-1208	paste_selection_with_an_empty_selection_clipboard_still_focuses_the_terminal	pasteSelection with no primary clipboard text does not focus the panel terminal
-RK-1209	a_terminal_tab_changes_its_color_and_icon	Change Color on a terminal tab does not open a color picker
-RK-1210	a_new_terminal_opens_in_the_editor_area_when_that_is_its_default_location	terminal.integrated.defaultLocation=editor still creates a panel group
 RK-1211	synchronized_output_holds_repaints_and_releases_on_end_or_timeout	synchronized output mode 2026 exposes a partial frame before the release sequence
 RK-1212	disabling_smooth_scrolling_keeps_the_current_wheel_animation	switching off smooth scrolling at 40ms shows no pending movement by 128ms
 RK-1213	pressing_the_terminal_slider_before_the_first_frame_stops_smooth_scrolling	grabbing the top of the scrollbar immediately after a wheel notch leaves the viewport below the first line
@@ -368,7 +365,6 @@ RK-3724	shutdown_save_all_reaches_inactive_file	Save All in another group, disk=
 RK-3725	shutdown_revert_all_reaches_inactive_file	Revert All in another group, disk="a", model=Some(("xa", true))
 RK-3200	term_state_new_with_compact_window_request	newInNewWindow expected one auxiliary window request, got 0
 RK-3201	term_state_move_panel_session_to_window	moving a panel terminal expected an auxiliary window, no panel groups and the same live session
-RK-3202	term_state_create_editor_for_drop	createTerminalEditor did not create an active terminal editor for a file drop
 RK-3204	term_state_panel_drop_takes_focus	dropping two files at the center of the terminal did not focus it
 RK-3205	term_state_icon_search_height	Change Icon expected a 25 px search field above the icon list
 RK-3206	term_state_localized_rename_prompt	Polish terminal rename prompt Podaj nazwę terminala was not shown
@@ -544,7 +540,6 @@ RK-4501	terminal_actions_split_osc99	completing the split OSC 99 should publish 
 RK-4502	terminal_actions_edit_tab_replaces_appearance_group	the terminal appearance commands should fold into Edit Tab before Kill, got ["workbench.action.terminal.changeColorActiveTab", "workbench.action.terminal.changeIconActiveTab", "workbench.action.terminal.renameActiveTab", "workbench.action.terminal.killActiveTab"]
 RK-4503	terminal_actions_edit_tab_with_modal_disabled	right-clicking the terminal tab should offer Edit Tab instead of separate rename, icon and color actions
 RK-4504	terminal_actions_localized_edit_tab	terminal tab menu should display Rediger fane... with the appearanceCustomization.appearance action
-RK-4505	terminal_actions_change_icon_no_appearance_editor	Change Icon with appearance customization disabled should open the terminal icon picker
 RK-4404	a_drop_on_the_lower_half_puts_the_pane_after_the_target	Dropping Timeline below Folders should put it at index 1, got Some(2)
 RK-4405	numbers_past_999_show_thousands	1000 pending changes should show 1K on the activity badge, got Some("1000")
 RK-4408	the_debug_container_more_actions_list_its_view_container_title_items	Run and Debug More Actions should include a Views submenu headed by Debug Console, no Views submenu opened
@@ -1030,7 +1025,6 @@ RK-10302	a_scoped_query_for_a_disabled_store_uses_the_ordinary_empty_message	an 
 RK-10303	both_toml_rows_name_their_stores_in_search_order	a TOML search across Open VSX and Mirror should list both publishers with their store names in configuration order
 RK-10304	the_mirror_filter_removes_the_open_vsx_toml_card	filtering the results to Mirror should leave only beta.toml and remove the Open VSX result
 RK-10305	a_failed_gallery_has_an_inline_retry_while_the_mirror_still_lists_toml	the unavailable Open VSX store should have its own Retry row alongside the Mirror result beta.toml
-RK-10306	the_latest_offline_refresh_replaces_an_older_visible_toml_result	the latest offline Marketplace reply should replace redhat.toml with the offline message
 RK-10307	opening_a_search_editor_from_alpha_carries_case_and_one_context_line	Open New Search Editor with Alpha selected and Match Case enabled should display Search: Alpha
 RK-10308	a_completed_search_hints_at_history_until_previous_is_rebound	a focused Search box with prior queries should lose its history hint when Previous is rebound to Alt+Up
 RK-10309	adding_a_workspace_folder_offers_child_for_directory_navigation	Add Folder to Workspace with simple dialogs should offer child and another from the parent of the workspace

@@ -217,10 +217,6 @@ impl WorkbenchApp {
                 self.is_dark_theme = next_pkg.is_dark;
                 self.active_theme = next_pkg;
                 self.theme_dirty = true;
-                let term_palette = rscode_terminal::TerminalPalette::from_workbench_colors(&self.colors);
-                for sess in &mut self.terminals {
-                    sess.set_palette(term_palette);
-                }
             }
         }
 
@@ -254,6 +250,9 @@ impl WorkbenchApp {
         if !pending("workbench.panel.showLabels") {
             self.view_containers.panel_bar.icons = resolved.effective_value("workbench.panel.showLabels", None)
                 .and_then(|v| v.as_bool()) == Some(false);
+        }
+        if self.theme_dirty {
+            self.refresh_terminal_palettes();
         }
         self.window_command_center = resolved.window_command_center();
         self.menu_bar_visibility =
@@ -445,10 +444,7 @@ impl WorkbenchApp {
             self.vsc_palette =
                 crate::vsc_ui::VscPalette::from_workbench_colors(&self.colors, modern_ui);
             self.theme_dirty = true;
-            let term_palette = rscode_terminal::TerminalPalette::from_workbench_colors(&self.colors);
-            for sess in &mut self.terminals {
-                sess.set_palette(term_palette);
-            }
+            self.refresh_terminal_palettes();
         }
         true
     }

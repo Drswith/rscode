@@ -82,17 +82,16 @@ impl WorkbenchApp {
                     self.extensions.searching = false;
                     self.extensions.marketplace_icon_urls = icon_urls;
                     self.extensions.marketplace_rows = items;
-                    self.extensions.error_message = None;
+                    self.extensions.search_error = None;
                 }
                 WorkerEvent::SearchResults { .. } => {}
                 WorkerEvent::SearchError { seq, error } if seq == self.extensions.search_seq => {
+                    // extensionsViews.ts:268–274 replaces the failed query with an empty
+                    // model and a local message. Installation errors still notify globally.
                     self.extensions.searching = false;
-                    self.route_extension_message(
-                        "Extensions",
-                        crate::notifications::NotificationSeverity::Error,
-                        error.clone(),
-                    );
-                    self.extensions.error_message = Some(error);
+                    self.extensions.marketplace_rows.clear();
+                    self.extensions.marketplace_icon_urls.clear();
+                    self.extensions.search_error = Some(error);
                 }
                 WorkerEvent::SearchError { .. } => {}
                 WorkerEvent::InstalledSnapshot { records } => {

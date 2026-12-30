@@ -297,7 +297,6 @@ fn in_tab_focus_mode_tab_leaves_the_terminal() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn terminals_move_between_the_editor_area_and_the_panel() {
     let mut h = terminal("{}");
     h.app.execute_command(CommandId::TERMINAL_KILL);
@@ -307,7 +306,7 @@ fn terminals_move_between_the_editor_area_and_the_panel() {
     h.settle();
     assert!(
         !h.app.terminals().is_empty(),
-        "[RK-314] createTerminalEditorSameGroup created no terminal"
+        "createTerminalEditorSameGroup created no terminal"
     );
     assert!(h.app.terminal_split_groups().is_empty());
     h.app

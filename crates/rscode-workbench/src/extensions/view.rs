@@ -24,6 +24,7 @@ use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 mod cards;
 mod sections;
 use sections::Section;
+use super::query::Filters;
 use cards::{EXTENSION_LIST_ROW_HEIGHT, render_installed_card, render_marketplace_card};
 use crate::explorer::row::RowViewport;
 
@@ -91,6 +92,7 @@ pub fn render_extensions_sidebar(
     if !state.popular_fetched
         && !state.searching
         && state.search_query.trim().is_empty()
+        && state.installed.is_empty()
         && state.marketplace_rows.is_empty()
     {
         state.popular_fetched = true;
@@ -99,13 +101,7 @@ pub fn render_extensions_sidebar(
 
     let query = state.search_query.trim();
     let active_filter = query.starts_with('@');
-    let has_filter = |token| contains_filter(query, token);
-    let filter_installed_only = has_filter("@installed");
-    let filter_enabled_only = has_filter("@enabled");
-    let filter_disabled_only = has_filter("@disabled");
-    let filter_themes_only = has_filter("@category:themes") || has_filter("@category:\"themes\"");
-    let filter_builtin_only = has_filter("@builtin");
-    let filter_popular = has_filter("@popular");
+    let filters = Filters::parse(query);
 
     ui.container(Style::column().fill().overflow_hidden())
         .children(|ui| {
@@ -204,19 +200,19 @@ pub fn render_extensions_sidebar(
                             let mut routes = [(0, ""); 6];
                             let chosen = vsc_dropdown_menu(ui, &funnel_r, |menu| {
                                 menu.item("Featured").disabled(true);
-                                routes[0] = (menu.item("Most Popular").checked(filter_popular).id(), "@popular");
+                                routes[0] = (menu.item("Most Popular").checked(filters.popular).id(), "@popular");
                                 menu.item("Recently Published").disabled(true);
                                 menu.item("Recommended").disabled(true);
                                 menu.separator();
                                 menu.submenu("Category", |sub| {
-                                    routes[1] = (sub.item("Themes").checked(filter_themes_only).id(), "@category:themes");
+                                    routes[1] = (sub.item("Themes").checked(filters.themes).id(), "@category:themes");
                                 });
                                 menu.separator();
-                                routes[2] = (menu.item("Installed").checked(filter_installed_only).id(), "@installed");
+                                routes[2] = (menu.item("Installed").checked(filters.installed).id(), "@installed");
                                 menu.item("Updates").disabled(true);
-                                routes[3] = (menu.item("Built-in").checked(filter_builtin_only).id(), "@builtin");
-                                routes[4] = (menu.item("Enabled").checked(filter_enabled_only).id(), "@enabled");
-                                routes[5] = (menu.item("Disabled").checked(filter_disabled_only).id(), "@disabled");
+                                routes[3] = (menu.item("Built-in").checked(filters.builtin).id(), "@builtin");
+                                routes[4] = (menu.item("Enabled").checked(filters.enabled).id(), "@enabled");
+                                routes[5] = (menu.item("Disabled").checked(filters.disabled).id(), "@disabled");
                                 menu.item("Workspace Unsupported").disabled(true);
                                 menu.separator();
                                 menu.submenu("Sort By", |sub| {
@@ -233,20 +229,12 @@ pub fn render_extensions_sidebar(
                 )
                 .response;
                 if let Some(token) = selected_filter {
-                    state.search_query = token.to_owned();
                     state.filter_menu_open = false;
-                    if token == "@popular" {
-                        state.popular_expanded = true;
-                        action = ExtensionsAction::Search(String::new());
-                    }
+                    action = ExtensionsAction::Search(token.to_owned());
                 } else if clear_clicked {
-                    state.search_query.clear();
                     action = ExtensionsAction::Search(String::new());
                 } else if resp.changed() || (resp.focused() && ui.take_key(Key::Enter)) {
-                    let q = state.search_query.clone();
-                    if !q.trim_start().starts_with('@') {
-                        action = ExtensionsAction::Search(q);
-                    }
+                    action = ExtensionsAction::Search(state.search_query.clone());
                 }
 
                 // Fixed 2px progress-bar slot so list rows never shift vertically during user searches.
@@ -299,19 +287,14 @@ pub fn render_extensions_sidebar(
                     });
             }
 
-            let show_installed = !filter_builtin_only && !filter_popular
+            let show_installed = !filters.builtin && !filters.popular
                 && (!default_view || !state.installed_hidden);
             let hover_bg = if !hover_enabled || crate::vsc_ui::floating_menu::active_menu_rect().is_some() {
                 transparent()
             } else {
                 hover_bg
             };
-            let show_popular = (!default_view || state.installed.is_empty())
-                && !filter_installed_only
-                && !filter_enabled_only
-                && !filter_disabled_only
-                && !filter_themes_only
-                && !filter_builtin_only;
+            let show_popular = (!default_view || state.installed.is_empty()) && !filters.local_only();
 
             ui.container(Style::column().fill().overflow_hidden())
                 .children(|ui| {
@@ -325,9 +308,9 @@ pub fn render_extensions_sidebar(
                                 // Accordion 1: Installed
                                 if show_installed {
                                     let visible_installed = state.installed.iter().filter(|rec| {
-                                        !(filter_enabled_only && rec.disabled
-                                            || filter_disabled_only && !rec.disabled
-                                            || filter_themes_only && rec.theme_ids.is_empty())
+                                        !(filters.enabled && rec.disabled
+                                            || filters.disabled && !rec.disabled
+                                            || filters.themes && rec.theme_ids.is_empty())
                                     });
                                     let count = visible_installed.clone().count();
 
@@ -427,6 +410,20 @@ pub fn render_extensions_sidebar(
                                     }
 
                                     if state.popular_expanded {
+                                        if let Some(error) = &state.search_error {
+                                            // extensionsViewlet.css:93–106, message-container.
+                                            let (icon, tint) = if error.offline {
+                                                ("warning", to_cpui_color(theme.colors.editor_warning_fg))
+                                            } else {
+                                                ("error", err_fg)
+                                            };
+                                            ui.container(Style::row().w_fill().pl(20).pr(9).py(5).gap(5)).children(|ui| {
+                                                render_codicon(ui, icons, font_kinds, icon, "!", 16.0, tint);
+                                                ui.container(Style::column().w_fill()).children(|ui| {
+                                                    ui.text(&error.message).text_size(13).text_color(fg);
+                                                });
+                                            });
+                                        }
                                         viewport.rows(ui, top + header_h, EXTENSION_LIST_ROW_HEIGHT, state.marketplace_rows.len(), |ui, range| {
                                             for row in &state.marketplace_rows[range] {
                                                 let installed =
@@ -455,7 +452,7 @@ pub fn render_extensions_sidebar(
                                     }
                                 }
 
-                                if filter_builtin_only {
+                                if filters.builtin {
                                     ui.container(
                                         Style::row().w_fill().pl(20.0).pr(12.0).py(6.0),
                                     )
@@ -582,15 +579,4 @@ fn accordion_header(
         }
     }).and_then(|id| routes.into_iter().find_map(|(i, s)| (i == id).then_some(s)));
     (resp.clicked(), toggle)
-}
-
-fn contains_filter(query: &str, token: &str) -> bool {
-    query.split_ascii_whitespace().any(|s| s.eq_ignore_ascii_case(token))
-}
-
-#[test]
-fn gallery_filters_match_whole_tokens() {
-    assert!(contains_filter("  @POPULAR themes", "@popular"));
-    assert!(!contains_filter("@installedExtra", "@installed"));
-    assert!(contains_filter("rust @enabled", "@enabled"));
 }

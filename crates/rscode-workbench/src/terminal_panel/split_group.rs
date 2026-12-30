@@ -257,8 +257,16 @@ pub struct TerminalSashDrag {
 pub struct TerminalSplitState {
     /// Ordered list of terminal split groups (each renders side-by-side when active).
     pub groups: Vec<TerminalSplitGroup>,
+    /// Editor-owned sessions remain in the session store but never in the panel tree.
+    pub(crate) editor_ids: Vec<u64>,
+    pub(crate) last_panel_id: Option<u64>,
+    pub(super) appearance: std::collections::HashMap<u64, super::appearance::Appearance>,
+    pub(crate) icon_grid_focused: bool,
+    pub(super) pending_spawns: Vec<super::input::PendingSpawn>,
     /// Per-slot paint snapshots captured in `App::ui()` for `App::paint()`.
     pub pane_snapshots: [Option<TerminalPaintSnapshot>; MAX_SPLIT_TERMINAL_PANES],
+    pub(crate) editor_snapshots: Vec<Option<(u64, TerminalPaintSnapshot)>>,
+    pub(crate) editor_responses: Vec<(u64, u64, cpui::Response)>,
     /// Per-slot measured monospace cell width from the latest `App::paint()` pass.
     pub pane_cell_widths: [f32; MAX_SPLIT_TERMINAL_PANES],
     /// Active vertical sash drag, if any.
@@ -292,7 +300,14 @@ impl TerminalSplitState {
     pub fn new() -> Self {
         Self {
             groups: Vec::new(),
+            editor_ids: Vec::new(),
+            last_panel_id: None,
+            appearance: std::collections::HashMap::new(),
+            icon_grid_focused: false,
+            pending_spawns: Vec::new(),
             pane_snapshots: [None; MAX_SPLIT_TERMINAL_PANES],
+            editor_snapshots: Vec::new(),
+            editor_responses: Vec::new(),
             pane_cell_widths: [7.8; MAX_SPLIT_TERMINAL_PANES],
             sash_drag: None,
             sash_hover: None,
@@ -310,12 +325,12 @@ impl TerminalSplitState {
 
     /// Synchronizes `groups` with the live `sessions` slice without allocating on steady frames.
     pub fn sync_with_sessions(&mut self, sessions: &[TerminalSession]) {
+        self.editor_ids.retain(|id| sessions.iter().any(|s| s.id == *id));
+        let panel = sessions.iter().filter(|s| !self.editor_ids.contains(&s.id));
         // Fast path: check exact bijection without mutating or allocating.
         let total_grouped: usize = self.groups.iter().map(TerminalSplitGroup::len).sum();
-        if total_grouped == sessions.len()
-            && sessions
-                .iter()
-                .all(|s| self.groups.iter().any(|g| g.contains(s.id)))
+        if total_grouped + self.editor_ids.len() == sessions.len()
+            && panel.clone().all(|s| self.groups.iter().any(|g| g.contains(s.id)))
         {
             return;
         }
@@ -328,7 +343,7 @@ impl TerminalSplitState {
             let mut modified = false;
             while pi < group.session_ids.len() {
                 let sid = group.session_ids[pi];
-                if sessions.iter().any(|s| s.id == sid) {
+                if panel.clone().any(|s| s.id == sid) {
                     pi += 1;
                 } else {
                     group.session_ids.remove(pi);
@@ -349,8 +364,8 @@ impl TerminalSplitState {
             }
         }
 
-        // Append any ungrouped live session as a standalone group.
-        for sess in sessions {
+        // Append any ungrouped panel session as a standalone group.
+        for sess in panel {
             if !self.groups.iter().any(|g| g.contains(sess.id)) {
                 self.groups.push(TerminalSplitGroup::new_single(sess.id));
             }
@@ -470,30 +485,26 @@ impl TerminalSplitState {
     }
 }
 
-/// Dispatches `WorkbenchApp::paint` for any terminal canvas tag inside
-/// `TERMINAL_CANVAS_TAG_BASE..TERMINAL_CANVAS_TAG_END`.
-///
-/// Returns `true` if `tag` belonged to the terminal canvas pool.
+/// Paints panel slots and editor terminals, returning whether `tag` was a terminal canvas.
 pub fn paint_terminal_tag(
     app: &mut WorkbenchApp,
     tag: u32,
     frame: &mut Frame<'_>,
     rect: Rect,
 ) -> bool {
-    if !(TERMINAL_CANVAS_TAG_BASE..TERMINAL_CANVAS_TAG_END).contains(&tag) {
+    let Some(offset) = tag.checked_sub(TERMINAL_CANVAS_TAG_BASE) else {
         return false;
-    }
-    let slot = (tag - TERMINAL_CANVAS_TAG_BASE) as usize;
-    let snap = app
-        .terminal_split
-        .pane_snapshots
-        .get(slot)
-        .and_then(|s| *s)
-        .or(if slot == 0 {
-            app.terminal_paint_snapshot
-        } else {
-            None
-        });
+    };
+    let slot = offset as usize;
+    let snap = if slot == 0 {
+        app.terminal_split.pane_snapshots[0].or(app.terminal_paint_snapshot)
+    } else if slot < MAX_SPLIT_TERMINAL_PANES {
+        app.terminal_split.pane_snapshots[slot]
+    } else if let Some(&entry) = app.terminal_split.editor_snapshots.get(slot - MAX_SPLIT_TERMINAL_PANES) {
+        app.editor_terminal_snapshot(entry)
+    } else {
+        return false;
+    };
     if let Some(mut snap) = snap
         && let Some(sess) = app.terminals.get(snap.session_index)
     {
@@ -514,7 +525,7 @@ pub fn paint_terminal_tag(
             snap.cursor_style,
             &mut app.terminal_ascii_buf,
         );
-        super::paint::paint_chrome(frame, rect, grid, app, sess, snap.line_height);
+        super::paint::paint_chrome(frame, rect, grid, app, sess, &snap);
         if slot < MAX_SPLIT_TERMINAL_PANES {
             app.terminal_split.pane_cell_widths[slot] = cell_w;
         }

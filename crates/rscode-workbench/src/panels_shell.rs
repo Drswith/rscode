@@ -350,16 +350,13 @@ impl WorkbenchApp {
         }
         if let Some(act) = ext_hdr_action {
             match act {
-                "refresh" => self.refresh_installed_extensions(),
-                "clear" => {
-                    self.extensions.search_query.clear();
-                    self.trigger_extensions_search("");
-                }
+                "refresh" => self.refresh_extensions_view(),
+                "clear" => self.search_extensions_view(String::new()),
                 "install-vsix" => {
                     self.open_quick_input(crate::QuickInputMode::InstallVsixPath, String::new());
                 }
                 filter if filter.starts_with('@') => {
-                    self.extensions.search_query = filter.to_owned();
+                    self.search_extensions_view(filter.to_owned());
                 }
                 _ => {}
             }

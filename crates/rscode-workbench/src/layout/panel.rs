@@ -56,6 +56,7 @@ impl WorkbenchApp {
         }
         // terminalMenus.ts evaluates the title and the split/kill actions independently.
         let single = self.terminal_split.groups.len() <= 1;
+        let panel_terminal = self.panel_terminal_idx();
         let [show_terminal_title, show_terminal_actions] =
             ui.local(("terminal-inline", self.settings_revision, single), || {
                 ["terminal.integrated.tabs.showActiveTerminal", "terminal.integrated.tabs.showActions"]
@@ -428,7 +429,8 @@ impl WorkbenchApp {
                         }
                         if active_panel_id == ViewContainerId::Terminal
                             && show_terminal_title
-                            && let Some(session) = self.terminals.get(self.active_terminal_idx)
+                            && let Some(index) = panel_terminal
+                            && let Some(session) = self.terminals.get(index)
                         {
                             let title = crate::terminal_panel::cached_tab_title(ui, session, &self.terminal_settings);
                             // actionbar.css:48 and terminal.css:504 share the padded label for all pointer events.
@@ -436,7 +438,11 @@ impl WorkbenchApp {
                                 .container(Style::row().h(25).max_w(160).gap(4).px(3).items_center().rounded(4).overflow_hidden())
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, panel_action_fg);
+                                    let glyph = self.terminal_split.terminal_icon(session.id).unwrap_or("terminal");
+                                    let ink = self.terminal_split.terminal_color(session.id)
+                                        .and_then(|i| active_theme.colors.terminal_ansi.get(i))
+                                        .map_or(panel_action_fg, |&c| to_cpui_color(c));
+                                    render_codicon(ui, icons, font_kinds, glyph, ">_", 16.0, ink);
                                     ui.text(title.as_ref()).font(font_kinds.system).text_size(11).truncate()
                                         .text_color(to_cpui_color(active_theme.colors.panel_title_active_fg));
                                 });
@@ -445,7 +451,7 @@ impl WorkbenchApp {
                                 None, Side::Bottom, keymap, when_ctx);
                             if title_resp.hovered() { ui.set_cursor(CursorIcon::Pointer); }
                             if let Some(cmd) = menus::builders::render_terminal_tab_menu(ui, &title_resp, keymap, when_ctx) {
-                                term_bar_action = crate::terminal_panel::TerminalPanelAction::for_tab(&cmd, self.active_terminal_idx);
+                                term_bar_action = crate::terminal_panel::TerminalPanelAction::for_tab(&cmd, index);
                             }
                         }
                         crate::vsc_ui::tooltip::with_hover_group(crate::vsc_ui::HoverGroup::PanelActions, || {
@@ -620,6 +626,7 @@ impl WorkbenchApp {
                 }
                 if pt == PanelTab::Terminal {
                     self.ensure_terminal_for_panel();
+                    self.focus_panel_terminal();
                     self.focus_terminal_pending = true;
                 }
             } else {

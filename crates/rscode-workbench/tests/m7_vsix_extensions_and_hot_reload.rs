@@ -667,3 +667,124 @@ fn m7_offline_vsix_hot_reload_theme_svg_syntect_lang_config_and_snippets() {
 
     let _ = fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn gallery_failures_stay_in_popular_and_refresh_retries_without_clearing_install_errors() {
+    use rscode_theme::VsCodeIconTheme;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Gallery(AtomicUsize);
+    impl HttpTransport for Gallery {
+        fn get_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
+            assert!(url.contains("/-/search?query="));
+            match self.0.fetch_add(1, Ordering::SeqCst) {
+                0 => Err(VsixError::Transport("connection refused".into())),
+                2 => Err(VsixError::Transport("offline".into())),
+                _ => Ok(br#"{"totalSize":1,"extensions":[{"namespace":"test","name":"demo","displayName":"Demo Result","version":"1.0.0"}]}"#.to_vec()),
+            }
+        }
+    }
+    let dir = unique_temp_dir("rscode-m7-retry");
+    let gallery = Arc::new(Gallery(AtomicUsize::new(0)));
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(vec![]);
+    app.set_extensions_transport(gallery.clone());
+    app.set_extensions_dir(dir.clone());
+    app.set_font_kinds(kinds);
+    let mut h = Harness::with(setup, app);
+    let settle = |h: &mut Harness<WorkbenchApp>| {
+        pump_until(h, Duration::from_secs(3), |a| !a.extensions.searching);
+        h.settle();
+    };
+    h.shortcut(Shortcut::command('x').shift());
+    settle(&mut h);
+    let message = "Error while fetching extensions. Open VSX transport error: connection refused";
+    let error = h.find(Role::Label, message).unwrap();
+    let popular = h.find(Role::Label, "Popular").unwrap();
+    assert!(error.rect().y >= popular.rect().bottom());
+    assert!(h.app.notifications.items.is_empty());
+    assert!(h.app.extensions.error_message.is_none());
+
+    let refresh = VsCodeIconTheme::builtin_for_appearance(true)
+        .codicon_char("refresh")
+        .unwrap()
+        .to_string();
+    let side = h.app.last_layout.side_bar_rect.unwrap();
+    let button = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name() == Some(&refresh) && side.contains(e.center().0, e.center().1))
+        .unwrap()
+        .center();
+    h.click_at(button);
+    settle(&mut h);
+    assert!(h.find(Role::Label, message).is_none());
+    assert!(h.find(Role::Label, "Demo Result").is_some());
+
+    // An install failure and a gallery failure own different status surfaces.
+    h.app.queue_install_vsix_from_path(dir.join("missing.vsix"));
+    h.app.trigger_extensions_search("demo");
+    settle(&mut h);
+    assert_eq!(h.app.notifications.items.len(), 1);
+    let install_error = h.app.extensions.error_message.clone().unwrap();
+    assert!(h.app.extensions.marketplace_rows.is_empty());
+    let offline =
+        "Unable to search the Marketplace when offline, please check your network connection.";
+    assert!(h.find(Role::Label, offline).is_some());
+    h.app.trigger_extensions_search("demo");
+    settle(&mut h);
+    assert!(h.find(Role::Label, offline).is_none());
+    assert_eq!(
+        h.app.extensions.error_message.as_deref(),
+        Some(install_error.as_str())
+    );
+    assert_eq!(h.app.notifications.items.len(), 1);
+    assert_eq!(gallery.0.load(Ordering::SeqCst), 4);
+    drop(h);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn local_extension_filter_invalidates_an_in_flight_popular_reply() {
+    use std::sync::mpsc::{self, Receiver};
+    struct DelayedGallery(Mutex<Receiver<()>>);
+    impl HttpTransport for DelayedGallery {
+        fn get_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
+            assert!(url.contains("/-/search?query=&"));
+            self.0
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            Ok(br#"{"totalSize":1,"extensions":[{"namespace":"test","name":"late","version":"1.0.0","files":{"icon":"https://open-vsx.org/icon.png"}}]}"#.to_vec())
+        }
+    }
+
+    let dir = unique_temp_dir("rscode-m7-filter");
+    let (send, recv) = mpsc::channel();
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(vec![]);
+    app.set_extensions_dir(dir.clone());
+    app.set_extensions_transport(Arc::new(DelayedGallery(Mutex::new(recv))));
+    app.set_font_kinds(kinds);
+    let mut h = Harness::with(setup, app);
+    h.shortcut(Shortcut::command('x').shift());
+    h.settle();
+    assert!(h.app.extensions.searching);
+    h.type_text("@installed");
+    h.settle();
+    assert_eq!(h.app.extensions.search_query, "@installed");
+    assert!(!h.app.extensions.searching);
+    send.send(()).unwrap();
+
+    // A later request to the same FIFO worker confirms the first reply was received.
+    h.app.queue_install_vsix_from_path(dir.join("missing.vsix"));
+    pump_until(&mut h, Duration::from_secs(3), |app| {
+        app.extensions.error_message.is_some()
+    });
+    assert!(h.app.extensions.marketplace_rows.is_empty());
+    assert!(h.app.extensions.marketplace_icon_urls.is_empty());
+    assert_eq!(h.app.notifications.items.len(), 1);
+    drop(h);
+    fs::remove_dir_all(dir).unwrap();
+}

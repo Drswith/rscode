@@ -189,7 +189,6 @@ fn terminal_actions_localized_edit_tab() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn terminal_actions_change_icon_no_appearance_editor() {
     let (_tmp, mut h) = tabs(false);
     let inputs = h.all(Role::TextInput);
@@ -211,6 +210,6 @@ fn terminal_actions_change_icon_no_appearance_editor() {
         .any(|field| !inputs.iter().any(|old| old.id == field.id));
     assert!(
         search && h.find(Role::Label, "Change icon").is_some(),
-        "[RK-4505] Change Icon with appearance customization disabled should open the terminal icon picker"
+        "Change Icon with appearance customization disabled should open the terminal icon picker"
     );
 }

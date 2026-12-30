@@ -39,28 +39,25 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
     else {
         return;
     };
-    let Some(view) = app.tab_views.get(&tab.id) else {
-        return;
+    let editor_terminal = app.terminal_editor_id().and_then(|id| {
+        app.terminal_split.editor_snapshots.iter().flatten()
+            .find(|(session, _)| *session == id)
+            .and_then(|entry| app.editor_terminal_snapshot(Some(*entry)))
+    });
+    let text = app.tab_views.get(&tab.id).zip(app.active_buffer_entry());
+    let canvas = match (editor_terminal, text) {
+        (Some(snap), _) => snap.last_rect,
+        // shortcut: folded/wrapped text needs a layout-aware ink sampler.
+        (_, Some((view, entry))) if view.folded_lines.is_empty() && view.scroll_x == 0.0
+            && app.editor_settings_for_lang(entry.language).render.word_wrap == WordWrapMode::Off =>
+            view.last_rect,
+        _ => return,
     };
-    let Some(entry) = app.active_buffer_entry() else {
-        return;
-    };
-    let opts = &app.editor_settings_for_lang(entry.language).render;
-    let canvas = view.last_rect;
-    // shortcut: leave the solid surface on unsupported layouts until cpui exposes the framebuffer.
-    if !view.folded_lines.is_empty()
-        || opts.word_wrap != WordWrapMode::Off
-        || canvas.w <= 0.0
-        || canvas.h <= 0.0
-        || view.scroll_x != 0.0
-        || rect.w <= 0.0
-    {
+    if canvas.w <= 0.0 || canvas.h <= 0.0 || rect.w <= 0.0 || rect.h <= 0.0 {
         return;
     }
     let c = &app.colors;
     let fonts = ui.font_system().clone();
-    let metrics = fonts.metrics(Font::mono(opts.font_size));
-    let buf = &entry.buffer;
     let labels = &tab.breadcrumbs[..tab.breadcrumbs.len().min(16)]; // group_view::render_breadcrumbs
     let title_bottom = app
         .last_layout
@@ -69,19 +66,19 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
     let editor_visible = app.last_layout.editor_rect.h > 0.0;
     let panel = app.last_layout.panel_rect;
     let bar = app.view_containers.panel_bar;
-    let terminal = app
-        .terminal_paint_snapshot
-        .filter(|snap| {
-            panel.is_some()
-                && app.panel_tab == crate::PanelTab::Terminal
-                && snap.last_rect.y < rect.bottom() + 3.0 * SIGMA
-                && snap.last_rect.bottom() > rect.y - 3.0 * SIGMA
-        })
-        .and_then(|snap| Some((snap, app.terminals.get(snap.session_index)?)));
+    let terminals = [
+        app.terminal_paint_snapshot
+            .filter(|_| panel.is_some() && app.panel_tab == crate::PanelTab::Terminal),
+        editor_terminal.filter(|_| editor_visible),
+    ].map(|snap| {
+        let snap = snap.filter(|s| s.last_rect.y < rect.bottom() + 3.0 * SIGMA
+            && s.last_rect.bottom() > rect.y - 3.0 * SIGMA)?;
+        Some((snap, app.terminals.get(snap.session_index)?))
+    });
     let key = (
         "quick-glass",
         tab.id,
-        buf.version(),
+        text.map(|(_, entry)| entry.buffer.version()),
         app.settings_revision(),
         fonts.revision(),
         labels,
@@ -91,7 +88,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             canvas.y,
             canvas.w,
             canvas.h,
-            view.scroll_y,
+            text.map_or(0.0, |(view, _)| view.scroll_y),
             rect.x,
             rect.y,
             rect.w,
@@ -118,7 +115,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
         ),
         (
             c.quick_input_bg,
-            terminal.map(|(snap, session)| {
+            terminals.map(|term| term.map(|(snap, session)| {
                 let r = snap.last_rect;
                 (
                     session.id,
@@ -129,7 +126,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
                     snap.palette.foreground,
                     snap.palette.background,
                 )
-            }),
+            })),
         ),
         (
             c.title_bar_bg, c.connected_tabs_bg,
@@ -144,12 +141,6 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
         let w = (rect.w / STEP).ceil() as usize;
         let h = (rect.h / STEP).ceil() as usize;
         let mut density = vec![0.0; w * h];
-        let layout = EditorLayout::compute_with_metrics(
-            buf.line_count(),
-            metrics.cell,
-            opts.line_height,
-            opts.line_numbers,
-        );
         // editortitlecontrol.css: the breadcrumb strip sits directly above the text canvas.
         let crumbs = crate::vsc_ui::BREADCRUMBS_HEIGHT;
         let font = crate::vsc_ui::system_font::system_font();
@@ -198,7 +189,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             }
         }
         // terminal.css and terminal_panel/paint.rs: include the visible grid in the blur.
-        if let Some((snap, session)) = terminal {
+        for (snap, session) in terminals.into_iter().flatten() {
             let cell = app.terminal_cell_width;
             let height = fonts.metrics(Font::mono(snap.font_size)).x_height;
             let top = snap.last_rect.y + crate::terminal_panel::TERMINAL_PAD_Y;
@@ -223,7 +214,16 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             }
         }
         // A maximized panel covers the last editor view, including its breadcrumbs.
-        if editor_visible {
+        if editor_visible && let Some((view, entry)) = text {
+            let opts = &app.editor_settings_for_lang(entry.language).render;
+            let metrics = fonts.metrics(Font::mono(opts.font_size));
+            let buf = &entry.buffer;
+            let layout = EditorLayout::compute_with_metrics(
+                buf.line_count(),
+                metrics.cell,
+                opts.line_height,
+                opts.line_numbers,
+            );
             let path_segments = tab.rel_path.components().count();
             let label_height = fonts.metrics(font).x_height;
             let mut left = canvas.x + 16.0;
@@ -290,7 +290,8 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             let y = rect.y + (i / w) as f32 * rect.h / h as f32;
             let under = if y < title_bottom {
                 title
-            } else if let Some((snap, _)) = terminal.filter(|(s, _)| s.last_rect.contains(x, y)) {
+            } else if let Some((snap, _)) = terminals.iter().flatten()
+                .find(|(s, _)| s.last_rect.contains(x, y)) {
                 snap.palette.background.mix(snap.palette.foreground, ink)
             } else if panel.is_some_and(|p| p.contains(x, y)) {
                 c.panel_bg.mix(c.panel_title_active_fg, ink)

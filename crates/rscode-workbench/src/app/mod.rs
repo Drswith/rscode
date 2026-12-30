@@ -1,4 +1,5 @@
 mod startup;
+pub(crate) mod terminal;
 mod session;
 mod workers;
 mod diff;

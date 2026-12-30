@@ -89,6 +89,10 @@ impl WorkbenchApp {
         // Live Electron `1.151.1` places `.quick-input-widget` (`602px`) at `x=340, y=6`.
         let modal_x = ((win_w - inner_w) * 0.5).round();
         let controller = self.quick_input_mode;
+        if let QuickInputMode::TerminalIcon(id) = controller {
+            self.render_terminal_icon_picker(ui, id);
+            return;
+        }
         let is_customize_layout = controller == QuickInputMode::CustomizeLayout;
 
         let pointer = ui.pointer();
@@ -434,7 +438,9 @@ impl WorkbenchApp {
                                                         icon_name,
                                                         "",
                                                         16.0,
-                                                        if icon_name.starts_with("symbol-") {
+                                                        if let QuickInputAction::TerminalColor(_, Some(i)) = item.action {
+                                                            to_cpui_color(self.colors.terminal_ansi[i])
+                                                        } else if icon_name.starts_with("symbol-") {
                                                             to_cpui_color(self.colors.symbol_icon_fg(icon_name))
                                                         } else {
                                                             row_icon

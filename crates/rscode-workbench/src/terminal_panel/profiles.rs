@@ -62,9 +62,9 @@ impl WorkbenchApp {
             return;
         };
         let parent = split
-            .then(|| self.terminals.get(self.active_terminal_idx))
+            .then(|| self.panel_terminal_idx())
             .flatten()
-            .map(|s| s.id);
+            .map(|index| self.terminals[index].id);
         self.spawn_terminal_internal(parent, Some(profile));
     }
 }

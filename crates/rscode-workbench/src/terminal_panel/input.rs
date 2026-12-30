@@ -1,16 +1,20 @@
 //! Extracted `WorkbenchApp` terminal lifecycle & input bridge methods (`lib.rs` ratchet).
 
-use std::path::PathBuf;
+mod sessions;
+mod spawn;
+#[cfg(test)]
+mod tests;
+
+pub(super) use spawn::PendingSpawn;
 
 use cpui::{CursorIcon, Key, KeyCode, Response, Ui};
 use rscode_terminal::{TermKeyMods, TerminalPalette, TerminalSession};
 
-use crate::{PanelTab, TerminalSize, WorkbenchApp};
+use crate::{TerminalSize, WorkbenchApp};
 
 use super::{
     TerminalSelection, TerminalSplitGroup,
     compute_terminal_grid_size_with_line_height, encode_cpui_terminal_key, encode_ctrl_shortcut,
-    seed_headless_terminal,
 };
 
 impl WorkbenchApp {
@@ -22,7 +26,7 @@ impl WorkbenchApp {
     /// Spawns a new terminal session linked as a split child of `parent_idx` (or active session).
     pub fn split_terminal(&mut self, parent_idx: Option<usize>) {
         let parent_id = parent_idx
-            .or(Some(self.active_terminal_idx))
+            .or_else(|| self.panel_terminal_idx())
             .and_then(|idx| self.terminals.get(idx))
             .map(|s| s.id);
         self.spawn_terminal_internal(parent_id, None);
@@ -89,98 +93,6 @@ impl WorkbenchApp {
         Some(snap)
     }
 
-    pub(super) fn spawn_terminal_internal(&mut self, parent_id: Option<u64>, profile: Option<super::profiles::Shell>) {
-        self.spawn_terminal_at(parent_id, profile, None);
-    }
-
-    pub(crate) fn spawn_terminal_at(&mut self, parent_id: Option<u64>, profile: Option<super::profiles::Shell>, mut cwd: Option<PathBuf>) {
-        self.terminal_split.sync_with_sessions(&self.terminals);
-        let id = self.next_terminal_id;
-        self.next_terminal_id += 1;
-        let palette = TerminalPalette::from_workbench_colors(&self.colors);
-        let sess = if self.live_pty_enabled {
-            let cwd = cwd.take().or_else(|| self.workspace_index.as_ref().map(|i| i.root().to_path_buf()))
-                .or_else(|| self.workspace_paths.iter().find(|p| p.is_dir()).cloned())
-                .or_else(|| std::env::current_dir().ok())
-                .unwrap_or_else(|| PathBuf::from("."));
-            let opts = rscode_terminal::TerminalSpawnOptions {
-                id,
-                title: None,
-                shell: profile.as_ref().map(|p| p.path.clone()).or_else(|| self.terminal_settings.shell_override.clone()),
-                args: profile.as_ref().map(|p| p.args.clone()).unwrap_or_default(),
-                cols: self.terminal_size.cols,
-                rows: self.terminal_size.rows,
-                palette,
-                scrollback_limit: self.terminal_settings.scrollback,
-                wake: self.make_wake_cb(),
-            };
-            match TerminalSession::spawn_with_options(&cwd, opts) {
-                Ok(s) => s,
-                Err(err) => {
-                    self.last_settings_error = Some(format!("failed to spawn PTY: {err}"));
-                    let mut shell = seed_headless_terminal(id, palette);
-                    shell.feed_output(b"$ ");
-                    shell
-                }
-            }
-        } else {
-            // Use the same workspace prompt as the initial in-memory shell.
-            TerminalSession::headless(
-                id,
-                "shell",
-                self.terminal_size.cols,
-                self.terminal_size.rows,
-                palette,
-            )
-        };
-        if let Some(pid) = parent_id {
-            self.terminal_split_pairs.push((pid, id));
-            self.terminal_split.record_split(pid, id);
-        } else {
-            self.terminal_split.record_new_standalone(id);
-        }
-        self.terminals.push(sess);
-        self.active_terminal_idx = self.terminals.len() - 1;
-        if !self.live_pty_enabled {
-            self.write_shell_prompt(self.active_terminal_idx, cwd.as_deref());
-            if let Some(p) = profile {
-                self.terminals[self.active_terminal_idx].set_process_title(&p.name);
-            }
-        }
-        self.terminal_selection = None;
-        self.panel_visible = true;
-        self.panel_tab = PanelTab::Terminal;
-        self.terminal_focused = true;
-        self.focus_terminal_pending = true;
-    }
-
-    /// Kills and removes the currently active terminal session.
-    pub fn kill_active_terminal(&mut self) {
-        self.kill_terminal_at(self.active_terminal_idx);
-    }
-
-    /// Kills and removes the terminal session at `index`.
-    pub fn kill_terminal_at(&mut self, index: usize) {
-        if index >= self.terminals.len() {
-            return;
-        }
-        let mut removed = self.terminals.remove(index);
-        let removed_id = removed.id;
-        removed.shutdown();
-        self.terminal_split_pairs
-            .retain(|&(parent, child)| parent != removed_id && child != removed_id);
-        self.terminal_split.remove_session(removed_id);
-        self.terminal_selection = None;
-        if self.terminals.is_empty() {
-            self.active_terminal_idx = 0;
-            self.terminal_focused = false;
-        } else if self.active_terminal_idx >= self.terminals.len() {
-            self.active_terminal_idx = self.terminals.len() - 1;
-        } else if index < self.active_terminal_idx {
-            self.active_terminal_idx -= 1;
-        }
-    }
-
     /// Clears the screen and scrollback history of the active terminal session.
     pub fn clear_active_terminal(&mut self) {
         if let Some(sess) = self.terminals.get_mut(self.active_terminal_idx) {
@@ -205,17 +117,19 @@ impl WorkbenchApp {
         write_prompt(shell, name, self.git_branch.as_deref(), dirty);
     }
 
-    pub(crate) fn ensure_terminal_for_panel(&mut self) {
-        if self.panel_visible && self.panel_tab == PanelTab::Terminal && self.terminals.is_empty() {
-            // First reveal of a headless panel supplies its initial shell without
-            // taking editor focus. Explicit New Terminal still creates a focused session.
-            if !self.live_pty_enabled && self.next_terminal_id == 1 {
-                let palette = TerminalPalette::from_workbench_colors(&self.colors);
-                self.terminals.push(seed_headless_terminal(self.next_terminal_id, palette));
-                self.next_terminal_id += 1;
-            } else {
-                self.new_terminal();
-            }
+    // terminalInstance.ts:3005–3015 resolves the default against the terminal's current host.
+    pub(crate) fn terminal_palette(&self, id: u64) -> TerminalPalette {
+        let mut palette = TerminalPalette::from_workbench_colors(&self.colors);
+        if self.colors.terminal_bg.is_none() && self.terminal_split.editor_ids.contains(&id) {
+            palette.background = self.colors.editor_bg;
+        }
+        palette
+    }
+
+    pub(crate) fn refresh_terminal_palettes(&mut self) {
+        for i in 0..self.terminals.len() {
+            let palette = self.terminal_palette(self.terminals[i].id);
+            self.terminals[i].set_palette(super::paint::resolve_bright_ansi(palette));
         }
     }
 
@@ -231,11 +145,8 @@ impl WorkbenchApp {
         if session_idx >= self.terminals.len() {
             return;
         }
-        let palette = TerminalPalette::from_workbench_colors(&self.colors);
-        let resolved = super::paint::resolve_bright_ansi(palette);
-        if resolved != palette {
-            self.terminals[session_idx].set_palette(resolved);
-        }
+        let palette = self.terminal_palette(self.terminals[session_idx].id);
+        self.terminals[session_idx].set_palette(super::paint::resolve_bright_ansi(palette));
         if session_idx == 0 && !self.live_pty_enabled && !self.terminal_split.prompt_initialized {
             self.terminal_split.prompt_initialized = true;
             let shell = &self.terminals[session_idx];
@@ -306,12 +217,12 @@ impl WorkbenchApp {
             );
             if ui.input().pressed && resp.hovered() {
                 clicked_this_pane = true;
-                let switched = self.active_terminal_idx != session_idx;
                 self.active_terminal_idx = session_idx;
                 self.terminal_focused = true;
                 ui.focus(resp);
-                if switched {
-                    self.terminal_selection = None;
+                let id = self.terminals[session_idx].id;
+                if !self.terminal_split.editor_ids.contains(&id) {
+                    self.terminal_split.last_panel_id = Some(id);
                 }
                 self.terminal_selection = Some(TerminalSelection {
                     start: cell,
@@ -426,7 +337,11 @@ impl WorkbenchApp {
             }
         }
         if split_requested {
-            self.split_terminal(Some(idx));
+            if self.terminal_split.editor_ids.contains(&self.terminals[idx].id) {
+                self.execute_command(rscode_workspace::CommandId::TERMINAL_SPLIT);
+            } else {
+                self.split_terminal(Some(idx));
+            }
             return;
         }
         if let Some(text) = copy_text {
@@ -436,7 +351,7 @@ impl WorkbenchApp {
         if !ctrl_bytes.is_empty() {
             self.terminal_split.dismiss_hint(self.terminals[idx].id);
             self.cursor_blink.notify_activity();
-            let _ = self.terminals[idx].write_input(&ctrl_bytes);
+            self.write_terminal_input(idx, &ctrl_bytes);
             self.terminals[idx].scroll_to_bottom();
         }
 
@@ -446,7 +361,7 @@ impl WorkbenchApp {
             if !self.chord_consumed_text_this_frame && !committed.is_empty() {
                 self.terminal_split.dismiss_hint(self.terminals[idx].id);
                 self.cursor_blink.notify_activity();
-                let _ = self.terminals[idx].write_input(committed.as_bytes());
+                self.write_terminal_input(idx, committed.as_bytes());
                 self.terminals[idx].scroll_to_bottom();
             } else if ime.pasted() {
                 paste_requested = true;
@@ -461,11 +376,11 @@ impl WorkbenchApp {
             self.terminal_split.dismiss_hint(self.terminals[idx].id);
             self.cursor_blink.notify_activity();
             if bracketed {
-                let _ = self.terminals[idx].write_input(b"\x1b[200~");
-                let _ = self.terminals[idx].write_input(clip.as_bytes());
-                let _ = self.terminals[idx].write_input(b"\x1b[201~");
+                self.write_terminal_input(idx, b"\x1b[200~");
+                self.write_terminal_input(idx, clip.as_bytes());
+                self.write_terminal_input(idx, b"\x1b[201~");
             } else {
-                let _ = self.terminals[idx].write_input(clip.as_bytes());
+                self.write_terminal_input(idx, clip.as_bytes());
             }
             self.terminals[idx].scroll_to_bottom();
         }
@@ -508,7 +423,7 @@ impl WorkbenchApp {
             {
                 self.terminal_split.dismiss_hint(self.terminals[idx].id);
                 self.cursor_blink.notify_activity();
-                let _ = self.terminals[idx].write_input(&bytes);
+                self.write_terminal_input(idx, &bytes);
                 self.terminals[idx].scroll_to_bottom();
             }
         }

@@ -152,7 +152,7 @@ impl WorkbenchApp {
                             TabKind::Diff { diff_id } => diff_tabs
                                 .get(&diff_id)
                                 .is_some_and(|d| d.source == DiffSource::WorkingTree),
-                            TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor | TabKind::ExtensionDetail { .. } => false,
+                            TabKind::Terminal { .. } | TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor | TabKind::ExtensionDetail { .. } => false,
                         };
                         if !writable {
                             continue;

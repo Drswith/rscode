@@ -58,7 +58,7 @@ impl KeychordMachine {
             ("f9", CommandId::TOGGLE_BREAKPOINT, "editorTextFocus"),
             ("mod+shift+v", CommandId::PREVIEW_MARKDOWN, ""),
             ("mod+\\", CommandId::SPLIT_EDITOR, ""),
-            ("mod+w", CommandId::CLOSE_ACTIVE_EDITOR, "!terminalFocus"),
+            ("mod+w", CommandId::CLOSE_ACTIVE_EDITOR, "!terminalFocus || terminalEditorFocus"),
             ("ctrl+g", CommandId::GOTO_LINE, ""),
             ("mod+,", CommandId::OPEN_SETTINGS, ""),
             ("mod+s", CommandId::SAVE, ""),

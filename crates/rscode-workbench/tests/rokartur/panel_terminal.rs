@@ -98,7 +98,6 @@ fn paste_selection_with_an_empty_selection_clipboard_still_focuses_the_terminal(
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_terminal_tab_changes_its_color_and_icon() {
     let mut h = two();
     let tab = label(&h, panel(&h), "shell");
@@ -117,11 +116,10 @@ fn a_terminal_tab_changes_its_color_and_icon() {
     h.settle();
     assert!(
         h.app.quick_input_open,
-        "[RK-1209] Change Color on a terminal tab does not open a color picker"
+        "Change Color on a terminal tab does not open a color picker"
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_new_terminal_opens_in_the_editor_area_when_that_is_its_default_location() {
     let mut h = sample();
     configure(
@@ -132,7 +130,7 @@ fn a_new_terminal_opens_in_the_editor_area_when_that_is_its_default_location() {
     h.settle();
     assert!(
         h.app.terminal_split_groups().is_empty(),
-        "[RK-1210] terminal.integrated.defaultLocation=editor still creates a panel group"
+        "terminal.integrated.defaultLocation=editor still creates a panel group"
     );
 }
 #[test]

@@ -1,6 +1,17 @@
 use crate::{EditorTab, SplitAxis, TabKind, WorkbenchApp};
 
 impl WorkbenchApp {
+    pub(in crate::app) fn editor_side_axis(&self) -> SplitAxis {
+        if self.resolved_settings()
+            .effective_value("workbench.editor.openSideBySideDirection", None)
+            .is_some_and(|value| value == "down")
+        {
+            SplitAxis::Vertical
+        } else {
+            SplitAxis::Horizontal
+        }
+    }
+
     /// Only implicit opens choose and activate a group. An explicit target can be in the background.
     pub(in crate::app) fn open_grid_tab(
         &mut self,
@@ -22,14 +33,7 @@ impl WorkbenchApp {
             let reveal = settings
                 .effective_value("workbench.editor.revealIfOpen", None)
                 .is_some_and(|value| value.as_bool() == Some(true));
-            let axis = if settings
-                .effective_value("workbench.editor.openSideBySideDirection", None)
-                .is_some_and(|value| value == "down")
-            {
-                SplitAxis::Vertical
-            } else {
-                SplitAxis::Horizontal
-            };
+            let axis = self.editor_side_axis();
             self.editor_groups.implicit_target(&tab, reveal, axis)
         });
         self.editor_group_count = self.editor_groups.leaf_count();
@@ -49,16 +53,21 @@ impl WorkbenchApp {
     pub(in crate::app) fn auto_lock_first_editor(&mut self, id: u64) {
         if self.editor_groups.leaf_count() > 1
             && let Some(group) = self.editor_groups.root.find_group_mut(id)
-            && matches!(
-                group.active_tab_ref().map(|t| t.kind),
-                Some(TabKind::Text | TabKind::Diff { .. })
-            )
-            && self
-                .resolved_settings
-                .effective_value("workbench.editor.autoLockGroups", None)
-                .is_some_and(|value| value["default"].as_bool() == Some(true))
+            && let Some(tab) = group.active_tab_ref()
         {
-            group.is_locked = true;
+            // editorConfiguration.ts enables auto-lock by default for terminalEditor.
+            let (key, default) = match tab.kind {
+                TabKind::Terminal { .. } => ("terminalEditor", true),
+                TabKind::Text | TabKind::Diff { .. } => ("default", false),
+                _ => return,
+            };
+            if self.resolved_settings
+                .effective_value("workbench.editor.autoLockGroups", None)
+                .and_then(|value| value[key].as_bool())
+                .unwrap_or(default)
+            {
+                group.is_locked = true;
+            }
         }
     }
 }

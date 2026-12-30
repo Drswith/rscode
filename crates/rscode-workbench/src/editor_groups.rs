@@ -108,6 +108,11 @@ pub enum TabKind {
         /// Identifier inside `WorkbenchApp::diff_tabs`.
         diff_id: u64,
     },
+    /// Terminal canvas owned by this editor, independent of its group or tab index.
+    Terminal {
+        /// Stable identifier in the running window's terminal sessions.
+        session_id: u64,
+    },
     /// Zero-WebView pure-CPU Markdown live preview backed by `WorkbenchApp::preview`.
     MarkdownPreview,
     /// Zero-WebView pure-CPU SVG image preview backed by `WorkbenchApp::preview`.
@@ -445,20 +450,25 @@ impl EditorGroups {
 
     /// Splits the active group along `axis`, duplicating its active tab into the new pane.
     pub fn split_active(&mut self, axis: SplitAxis) -> u64 {
-        let new_group_id = self.next_group_id;
-        self.next_group_id += 1;
         let cloned_tab = self.root
             .find_group(self.active_group_id)
             .and_then(EditorGroup::active_tab_ref)
+            .filter(|tab| !matches!(tab.kind, TabKind::Terminal { .. }))
             .cloned()
             .map(|mut tab| {
                 tab.id = self.alloc_tab_id();
                 tab
             });
+        self.split_with_tab(axis, cloned_tab)
+    }
+
+    pub(crate) fn split_with_tab(&mut self, axis: SplitAxis, tab: Option<EditorTab>) -> u64 {
+        let new_group_id = self.next_group_id;
+        self.next_group_id += 1;
         let target_id = self.active_group_id;
         if self
             .root
-            .split_group(target_id, axis, new_group_id, cloned_tab)
+            .split_group(target_id, axis, new_group_id, tab)
         {
             self.activate(new_group_id);
         }

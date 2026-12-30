@@ -292,6 +292,37 @@ pub fn render_terminal_tabs_list(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
 ) -> TerminalPanelAction {
+    render_tabs(ui, sessions, settings, active_idx, split_children, split_groups, width,
+        border_on_left, theme, icons, font_kinds, keymap, when_ctx, None)
+}
+
+impl crate::WorkbenchApp {
+    pub(crate) fn panel_terminal_tabs(
+        &self, ui: &mut Ui<'_>, index: usize, width: f32, border_on_left: bool, ctx: WhenContext,
+    ) -> TerminalPanelAction {
+        render_tabs(ui, &self.terminals, &self.terminal_settings, index, &self.terminal_split_pairs,
+            &self.terminal_split.groups, width, border_on_left, &self.active_theme,
+            self.icon_theme(), self.font_kinds, &self.keymap, ctx, Some(&self.terminal_split))
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_tabs(
+    ui: &mut Ui<'_>,
+    sessions: &[TerminalSession],
+    settings: &crate::EffectiveTerminalSettings,
+    active_idx: usize,
+    split_children: &[(u64, u64)],
+    split_groups: &[TerminalSplitGroup],
+    width: f32,
+    border_on_left: bool,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+    state: Option<&super::TerminalSplitState>,
+) -> TerminalPanelAction {
     let fg = to_cpui_color(theme.colors.foreground);
     let inactive = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
     let selected_fg = to_cpui_color(if inactive {
@@ -332,50 +363,40 @@ pub fn render_terminal_tabs_list(
         crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children(ui, |ui| {
             ui.container(Style::column().w_fill().py(4).gap(0))
                 .children(|ui| {
-                    // Emit split-group siblings contiguously so `┌ / ├ / └` connectors line up
-                    // visually even when standalone terminals exist between them.
-                    for (slot_ord, g) in split_groups.iter().enumerate() {
-                        let _ = slot_ord;
-                        for (pos, &sid) in g.session_ids.iter().enumerate() {
-                            let Some(idx) = sessions.iter().position(|s| s.id == sid) else {
-                                continue;
-                            };
-                            let sess = &sessions[idx];
-                            let is_active = idx == active_idx;
-                            let connector_cue = TerminalSplitGroup::tree_connector(pos, g.len());
-                            let row_act = render_terminal_tab_row(
-                                ui, sess, settings, idx, is_active, connector_cue,
-                                if is_active { selected_fg } else { fg }, muted, hover_bg, active_bg, accent,
-                                if is_active { selected_outline } else { to_cpui_color(outline) },
-                                icons, font_kinds, keymap, when_ctx,
-                            );
-                            if row_act != TerminalPanelAction::None {
-                                action = row_act;
-                            }
+                    // Group order is authoritative. Only standalone callers may pass ungrouped rows.
+                    let grouped = split_groups.iter().flat_map(|group| {
+                        group.session_ids.iter().enumerate().filter_map(|(pos, &sid)| {
+                            let idx = sessions.iter().position(|s| s.id == sid)?;
+                            Some((idx, TerminalSplitGroup::tree_connector(pos, group.len())))
+                        })
+                    });
+                    let standalone = sessions.iter().enumerate().filter_map(|(idx, sess)| {
+                        if state.is_some() || split_groups.iter().any(|g| g.contains(sess.id)) {
+                            return None;
                         }
-                    }
-                    // Fallback for any session not tracked inside `split_groups`.
-                    for (idx, sess) in sessions.iter().enumerate() {
-                        if split_groups.iter().any(|g| g.contains(sess.id)) {
-                            continue;
-                        }
-                        let is_active = idx == active_idx;
-                        let connector_cue = if split_children.iter().any(|&(_, child)| child == sess.id) {
+                        let cue = if split_children.iter().any(|&(_, id)| id == sess.id) {
                             Some("└")
-                        } else if split_children.iter().any(|&(parent, _)| parent == sess.id) {
+                        } else if split_children.iter().any(|&(id, _)| id == sess.id) {
                             Some("┌")
                         } else {
                             None
                         };
-                        let row_act = render_terminal_tab_row(
-                            ui, sess, settings, idx, is_active, connector_cue,
-                            if is_active { selected_fg } else { fg }, muted, hover_bg, active_bg, accent,
-                            if is_active { selected_outline } else { to_cpui_color(outline) },
-                            icons, font_kinds, keymap, when_ctx,
+                        Some((idx, cue))
+                    });
+                    for (idx, cue) in grouped.chain(standalone) {
+                        let sess = &sessions[idx];
+                        let active = idx == active_idx;
+                        let text = if active { selected_fg } else { fg };
+                        let icon = state.and_then(|s| s.terminal_icon(sess.id)).unwrap_or("terminal");
+                        let tint = state.and_then(|s| s.terminal_color(sess.id))
+                            .and_then(|i| theme.colors.terminal_ansi.get(i))
+                            .map_or(if active { text } else { muted }, |&c| to_cpui_color(c));
+                        let row = render_terminal_tab_row(
+                            ui, sess, settings, idx, active, cue, text, muted, hover_bg, active_bg, accent,
+                            if active { selected_outline } else { to_cpui_color(outline) },
+                            icon, tint, icons, font_kinds, keymap, when_ctx,
                         );
-                        if row_act != TerminalPanelAction::None {
-                            action = row_act;
-                        }
+                        if row != TerminalPanelAction::None { action = row; }
                     }
                 });
         });
@@ -404,6 +425,8 @@ fn render_terminal_tab_row(
     active_bg: cpui::Color,
     accent: cpui::Color,
     outline: cpui::Color,
+    icon: &str,
+    tint: cpui::Color,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
     keymap: &KeychordMachine,
@@ -460,10 +483,10 @@ fn render_terminal_tab_row(
                                     ui,
                                     icons,
                                     font_kinds,
-                                    "terminal",
+                                    icon,
                                     "$",
                                     16.0,
-                                    if is_active { fg } else { muted },
+                                    tint,
                                 );
                                 // terminalTabsList.ts:387 and style.css:12. Keep the space out of the accessible name.
                                 let font = crate::vsc_ui::system_font::system_font();
@@ -571,10 +594,10 @@ impl TerminalPanelAction {
             "workbench.action.terminal.splitActiveTab" => Self::SplitTerminal(Some(index)),
             "workbench.action.terminal.renameActiveTab" => Self::Rename(index),
             "workbench.action.terminal.sizeToContentWidth" => Self::SizeToContentWidth,
-            "workbench.action.terminal.moveToEditor" => Self::Unavailable("Terminals run in the panel. Use Maximize Panel Size for more space."),
+            "workbench.action.terminal.moveToEditor" => Self::MoveToEditor(index),
             "workbench.action.terminal.moveIntoNewWindow" => Self::Unavailable("Moving a running shell into another window is unavailable. Open a new terminal in that window."),
-            "workbench.action.terminal.changeColorActiveTab" => Self::Unavailable("Individual terminal colors are unavailable. Use Rename to distinguish sessions."),
-            "workbench.action.terminal.changeIconActiveTab" => Self::Unavailable("Individual terminal icons are unavailable. Use Rename to distinguish sessions."),
+            "workbench.action.terminal.changeColorActiveTab" => Self::ChangeColor(index),
+            "workbench.action.terminal.changeIconActiveTab" => Self::ChangeIcon(index),
             "workbench.action.terminal.killActiveTab" => Self::KillSession(index),
             "workbench.action.terminal.unsplit" => Self::Unsplit(index),
             _ => Self::None,

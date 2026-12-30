@@ -448,7 +448,14 @@ impl WorkbenchApp {
             TabContextAction::CatalogCommand(CommandId("workbench.action.reopenWithEditor")) => {
                 if let Some(path) = rel_path { self.open_editor_picker(path); }
             }
-            TabContextAction::CatalogCommand(id) => self.run_catalog_command(id),
+            TabContextAction::CatalogCommand(id) => {
+                if matches!(id, crate::app::terminal::COLOR | crate::app::terminal::ICON)
+                    && let Some(session) = self.terminal_editor_id()
+                {
+                    self.focus_terminal_editor(session);
+                }
+                self.run_catalog_command(id);
+            }
             TabContextAction::ExtensionCommand(cmd) => self.invoke_extension_command(&cmd),
         }
     }
@@ -514,14 +521,12 @@ impl WorkbenchApp {
                     && let Some(sess) = self.terminals.get_mut(self.active_terminal_idx)
                 {
                     self.cursor_blink.notify_activity();
-                    if sess.bracketed_paste() {
-                        let _ = sess.write_input(b"\x1b[200~");
-                        let _ = sess.write_input(clip.as_bytes());
-                        let _ = sess.write_input(b"\x1b[201~");
-                    } else {
-                        let _ = sess.write_input(clip.as_bytes());
-                    }
+                    let bracketed = sess.bracketed_paste();
                     sess.scroll_to_bottom();
+                    let index = self.active_terminal_idx;
+                    if bracketed { self.write_terminal_input(index, b"\x1b[200~"); }
+                    self.write_terminal_input(index, clip.as_bytes());
+                    if bracketed { self.write_terminal_input(index, b"\x1b[201~"); }
                 }
             }
             TerminalContextAction::SelectAll => {
@@ -545,6 +550,7 @@ impl WorkbenchApp {
         self.panel_visible = true;
         self.panel_tab = PanelTab::Terminal;
         self.ensure_terminal_for_panel();
+        self.focus_panel_terminal();
         self.terminal_focused = true;
         self.focus_terminal_pending = true;
         if let Some(root) = self.workspace_index.as_ref().map(WorkspaceIndex::root) {

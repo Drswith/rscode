@@ -54,6 +54,7 @@ impl WorkbenchApp {
         let item_h = metrics.status_bar_item_height();
 
         let tab = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref);
+        let text_status = !matches!(tab.map(|t| t.kind), Some(crate::TabKind::Terminal { .. }));
         let entry = tab.and_then(|t| self.tab_buffer_entry(t));
         let (cursor_line, cursor_col, ending, lang) = tab.map_or(
             (1, 1, self.active_line_ending, self.active_language),
@@ -336,7 +337,7 @@ impl WorkbenchApp {
                             track(ui, StatusBarItemId::ScreenReaderMode, resp.rect());
                             record_ink(ui, key, &resp);
                         }
-                        if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
+                        if text_status && sb_vis.is_visible(StatusBarItemId::EditorSelection) {
                             let cur_hov = ink_hover(ui, 0x5b00_0011_u64, Some(bar));
                             let cur_fg = if cur_hov { hover_fg } else { fg };
                             let (_, cur_resp) = ui.container(entry).hover(|s| s.bg(hover_bg)).active(super::pressed_item)
@@ -361,6 +362,7 @@ impl WorkbenchApp {
                             (StatusBarItemId::EditorEndOfLine, ending_str, nls.lookup_plain(crate::nls::keys::SB_EOL), QuickInputMode::EolPicker),
                             (StatusBarItemId::EditorLanguage, lang.display_name(), nls.lookup_plain(crate::nls::keys::SB_LANGUAGE), QuickInputMode::LanguagePicker),
                         ] {
+                            if !text_status { break; }
                             // languageStatus.ts:199–226,369. Report the active syntax provider.
                             let style = item_style(item_id);
                             if item_id == StatusBarItemId::EditorLanguage

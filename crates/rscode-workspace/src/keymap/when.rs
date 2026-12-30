@@ -49,6 +49,8 @@ bitflags! {
         const IN_KEYBINDINGS_EDITOR      = 1 << 18;
         /// `activeEditorIsPinned` (sticky tab)
         const ACTIVE_EDITOR_IS_PINNED    = 1 << 19;
+        /// A terminal in an editor group owns keyboard focus.
+        const TERMINAL_EDITOR_FOCUS      = 1 << 20;
     }
 }
 
@@ -59,6 +61,7 @@ impl WhenContext {
         let flag = match ident {
             "editorTextFocus" | "editorFocus" => Self::EDITOR_FOCUS,
             "terminalFocus" => Self::TERMINAL_FOCUS,
+            "terminalEditorFocus" => Self::TERMINAL_EDITOR_FOCUS,
             "explorerFocus" | "filesExplorerFocus" => Self::EXPLORER_FOCUS,
             "inQuickOpen" => Self::QUICK_INPUT_OPEN,
             "findWidgetVisible" => Self::FIND_WIDGET_OPEN,

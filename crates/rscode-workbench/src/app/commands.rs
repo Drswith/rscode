@@ -4,6 +4,7 @@ mod layout;
 
 pub(super) use layout::register as register_layout;
 
+use super::terminal;
 use crate::group_modal::CloseTarget;
 use crate::editor_groups::{LOCK_GROUP, TOGGLE_LOCK_GROUP, UNLOCK_GROUP};
 use crate::{
@@ -64,6 +65,7 @@ impl WorkbenchApp {
                     {
                         self.ensure_terminal_for_panel();
                         if self.live_pty_enabled {
+                            self.focus_panel_terminal();
                             self.terminal_focused = true;
                             self.focus_terminal_pending = true;
                         }
@@ -73,6 +75,7 @@ impl WorkbenchApp {
                 }
             }
             CommandId::TOGGLE_TERMINAL => {
+                let editor_terminal = self.active_terminal_is_editor();
                 let slot = self.view_containers.slot_of(&ViewContainerId::Terminal);
                 self.view_containers.collapsed.remove(&ViewContainerId::Terminal);
                 self.view_containers.set_active(&ViewContainerId::Terminal);
@@ -81,7 +84,7 @@ impl WorkbenchApp {
                     ViewSlot::SecondarySideBar => &mut self.auxiliary_bar_visible,
                     ViewSlot::Panel => &mut self.panel_visible,
                 };
-                if !*visible || !self.terminal_focused
+                if !*visible || !self.terminal_focused || editor_terminal
                     || (slot == ViewSlot::Panel && self.panel_tab != PanelTab::Terminal)
                 {
                     *visible = true;
@@ -89,6 +92,7 @@ impl WorkbenchApp {
                         self.panel_tab = PanelTab::Terminal;
                     }
                     self.ensure_terminal_for_panel();
+                    self.focus_panel_terminal();
                     self.terminal_focused = true;
                     self.focus_terminal_pending = true;
                 } else {
@@ -96,8 +100,28 @@ impl WorkbenchApp {
                     self.terminal_focused = false;
                 }
             }
+            terminal::CREATE | terminal::SAME_GROUP => self.new_terminal_editor(None, id == terminal::SAME_GROUP),
+            terminal::CREATE_SIDE => self.new_terminal_editor(Some(self.editor_side_axis()), false),
+            terminal::ICON => self.pick_terminal_icon(),
+            terminal::COLOR => self.pick_terminal_color(),
+            terminal::MOVE_TO_EDITOR => {
+                if let Some(index) = self.panel_terminal_idx() {
+                    self.move_terminal_to_editor(index);
+                }
+            }
+            terminal::MOVE_TO_PANEL => self.move_terminal_to_panel(),
             CommandId::TERMINAL_NEW => {
-                self.new_terminal();
+                // terminalActions.ts resolves defaultLocation only for untargeted requests.
+                if self.resolved_settings().effective_value("terminal.integrated.defaultLocation", None)
+                    .is_some_and(|v| v == "editor")
+                {
+                    self.new_terminal_editor(None, false);
+                } else {
+                    self.new_terminal();
+                }
+            }
+            CommandId::TERMINAL_SPLIT if self.active_terminal_is_editor() => {
+                self.new_terminal_editor(Some(self.editor_side_axis()), false);
             }
             CommandId::TERMINAL_SPLIT => self.split_terminal(None),
             CommandId::TERMINAL_KILL => {
@@ -191,6 +215,10 @@ impl WorkbenchApp {
                 } else {
                     SplitAxis::Horizontal
                 };
+                if self.terminal_editor_id().is_some() {
+                    self.new_terminal_editor(Some(axis), false);
+                    return;
+                }
                 let group_id = self.editor_groups.split_active(axis);
                 self.auto_lock_first_editor(group_id);
                 if let Some(tab) = self

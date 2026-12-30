@@ -436,9 +436,13 @@ pub(crate) fn snapshot_group_node(
                 *active_leaf_index = *leaf_counter;
             }
             *leaf_counter += 1;
-            let tabs = group
+            // Live sessions have no file to reopen in a later process.
+            let restorable = |tab: &&crate::EditorTab| !matches!(tab.kind, crate::TabKind::Terminal { .. });
+            let active_tab = group.tabs.iter().take(group.active_tab).filter(restorable).count();
+            let tabs: Vec<_> = group
                 .tabs
                 .iter()
+                .filter(restorable)
                 .map(|t| SessionTab {
                     rel_path: t.rel_path.clone(),
                     is_preview: t.is_preview,
@@ -448,8 +452,8 @@ pub(crate) fn snapshot_group_node(
                 })
                 .collect();
             SessionGroupNode::Leaf {
+                active_tab: active_tab.min(tabs.len().saturating_sub(1)),
                 tabs,
-                active_tab: group.active_tab,
                 locked: group.is_locked,
             }
         }

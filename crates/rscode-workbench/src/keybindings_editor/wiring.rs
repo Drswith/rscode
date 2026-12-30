@@ -479,8 +479,11 @@ impl WorkbenchApp {
         let zone = current_focus_zone();
         let sidebar = self.side_bar_visible && !self.zen_mode;
         let panel = self.panel_visible && !self.zen_mode;
-        let terminal = self.terminal_focused && !self.zen_mode
-            && self.view_visible(&ViewContainerId::Terminal);
+        let terminal = self.terminal_focused && (if self.active_terminal_is_editor() {
+            self.terminal_editor_id() == self.active_terminal().map(|s| s.id)
+        } else {
+            !self.zen_mode && self.view_visible(&ViewContainerId::Terminal)
+        });
         let explorer = !self.zen_mode && self.view_visible(&ViewContainerId::Explorer)
             && (zone == FocusZone::Explorer || (zone == FocusZone::Editor && tab.is_none()));
         let other_view = (zone == FocusZone::Panel && panel)
@@ -494,6 +497,7 @@ impl WorkbenchApp {
         } else if !self.text_input_owns_focus() {
             if terminal {
                 ctx |= WhenContext::TERMINAL_FOCUS;
+                ctx.set(WhenContext::TERMINAL_EDITOR_FOCUS, self.active_terminal_is_editor());
             } else if explorer {
                 // listCommands.ts:875: list.find and editor Replace share Cmd+Alt+F on macOS.
                 ctx |= WhenContext::EXPLORER_FOCUS;
@@ -559,7 +563,7 @@ impl WorkbenchApp {
                 TabKind::KeybindingsEditor => {
                     ctx |= WhenContext::IN_KEYBINDINGS_EDITOR | WhenContext::EDITOR_READONLY;
                 }
-                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::ExtensionDetail { .. } => {
+                TabKind::Terminal { .. } | TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::ExtensionDetail { .. } => {
                     ctx |= WhenContext::EDITOR_READONLY;
                 }
                 TabKind::Diff { .. } => {
