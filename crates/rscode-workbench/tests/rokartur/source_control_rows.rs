@@ -117,7 +117,6 @@ fn a_merged_changes_view_shows_the_views_submenu_in_its_more_actions() {
     ));
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_title_action_is_hidden_into_more_actions_and_reset() {
     let mut h = single(snap(&["a.txt"]));
     let refresh = icon("refresh");
@@ -130,16 +129,21 @@ fn a_title_action_is_hidden_into_more_actions_and_reset() {
     let (x, y) = by_name(&h, &check);
     h.click_at((x + 24., y));
     h.settle();
-    let moved = menu().iter().any(|s| s == "Refresh");
+    assert!(menu().iter().any(|s| s == "Refresh"));
+    click_menu(&mut h, "Refresh");
+    assert!(active_menu_rect().is_none());
+    assert!(!names(&h).contains(&refresh));
+    h.secondary_click_at((x + 24., y));
+    h.settle();
+    assert_eq!(menu(), ["Hide", "-", "View as Tree", "Commit", "Refresh", "-", "Reset Menu"]);
+    assert!(active_menu_entries().iter().any(|row| matches!(row,
+        VscMenuEntry::Item { label, checked: false, disabled: false, .. } if label == "Refresh"
+    )));
     exit_menu(&mut h);
     h.secondary_click_at(by_name(&h, &check));
     h.settle();
     click_menu(&mut h, "Reset Menu");
     assert!(names(&h).contains(&refresh));
-    assert!(
-        moved,
-        "[RK-622] hiding Refresh removes its toolbar icon without adding it to More Actions"
-    );
 }
 #[test]
 #[ignore = "explicit difference suite"]

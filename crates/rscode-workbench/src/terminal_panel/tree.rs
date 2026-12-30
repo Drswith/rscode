@@ -104,9 +104,11 @@ pub(crate) fn render_terminal_toolbar(
 
     ui.row().gap(4).items_center().children(|ui| {
         let toolbar = action::Toolbar::new(ui, "terminal.title", [
-            CommandId::TERMINAL_NEW.0, CommandId::TERMINAL_SPLIT.0, CommandId::TERMINAL_KILL.0,
-        ]).with_titles(["New Terminal", "Split Terminal", "Kill Terminal"]);
-        if !inline || toolbar.visible(0) {
+            CommandId::TERMINAL_NEW.0,
+            if inline { CommandId::TERMINAL_SPLIT.0 } else { "" },
+            if inline { CommandId::TERMINAL_KILL.0 } else { "" },
+        ]).with_titles(["New Terminal", "Split Terminal", "Kill Terminal"]).with_overflow();
+        if toolbar.visible(0) {
             let (primary, chevron) = ui.row().items_center().children(|ui| {
                 // dropdown.css:38–44. The negative margin moves the shared hit edge
                 // left without shrinking the primary's symmetric paint surface.
@@ -153,49 +155,28 @@ pub(crate) fn render_terminal_toolbar(
                 }
                 (new_r, prof_r)
             });
-            if inline {
-                toolbar.attach(ui, &primary, 0);
-                toolbar.attach(ui, &chevron, 0);
-            } else {
-                action::button(ui, &primary, "terminal.title", true);
-                action::button(ui, &chevron, "terminal.title", true);
-                action::context(ui, &primary, CommandId::TERMINAL_NEW.0);
-                action::context(ui, &chevron, CommandId::TERMINAL_NEW.0);
-            }
+            toolbar.attach(ui, &primary, 0);
+            toolbar.attach(ui, &chevron, 0);
         }
 
-        if inline {
-            for (index, (name, fallback, title, cmd, act)) in [
-                (
-                    "split-horizontal",
-                    "◫",
-                    "Split Terminal",
-                    CommandId::TERMINAL_SPLIT,
-                    TerminalPanelAction::SplitTerminal(None),
-                ),
-                (
-                    "trash",
-                    "🗑",
-                    "Kill Terminal",
-                    CommandId::TERMINAL_KILL,
-                    TerminalPanelAction::KillActive,
-                ),
-            ].into_iter().enumerate() {
-                if !toolbar.visible(index + 1) { continue; }
-                let button = icon(ui, name, fallback);
-                workbench_tooltip(ui, &button, title, Some(cmd), Side::Bottom, keymap, when_ctx);
-                if toolbar.attach(ui, &button, index + 1) {
-                    picked = act;
-                }
+        let actions = [
+            ("split-horizontal", "◫", "Split Terminal", CommandId::TERMINAL_SPLIT, TerminalPanelAction::SplitTerminal(None)),
+            ("trash", "🗑", "Kill Terminal", CommandId::TERMINAL_KILL, TerminalPanelAction::KillActive),
+        ];
+        for (index, &(name, fallback, title, cmd, act)) in actions.iter().enumerate() {
+            if !toolbar.visible(index + 1) { continue; }
+            let button = icon(ui, name, fallback);
+            workbench_tooltip(ui, &button, title, Some(cmd), Side::Bottom, keymap, when_ctx);
+            if toolbar.attach(ui, &button, index + 1) {
+                picked = act;
             }
         }
         let more = VscIconButton::show(ui, hover_bg, |ui, _| {
             render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16.0, crate::vsc_ui::codicon_ink(muted));
         });
-        action::button(ui, &more, "terminal.title", true);
         action::bind(ui, &more, "", "Views and More Actions...");
         let mut clear = None;
-        let chosen = crate::vsc_ui::vsc_dropdown_menu(ui, &more, |menu| {
+        let (hidden, chosen) = toolbar.overflow_menu(ui, &more, keymap, when_ctx, |menu| {
             if let Some(clear_entry) = crate::menus::global_menu_registry()
                 .entries_for(crate::menus::MenuId::ViewTitle)
                 .find(|e| e.command_id == CommandId::TERMINAL_CLEAR.0)
@@ -210,7 +191,9 @@ pub(crate) fn render_terminal_toolbar(
                 ));
             }
         });
-        if chosen.is_some() && chosen == clear {
+        if let Some(index) = hidden {
+            picked = if index == 0 { TerminalPanelAction::NewTerminal } else { actions[index - 1].4 };
+        } else if chosen.is_some() && chosen == clear {
             picked = TerminalPanelAction::ClearTerminal;
         }
     });
