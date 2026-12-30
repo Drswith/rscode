@@ -1,5 +1,4 @@
 //! Quick Open mode guides, recent files and workspace matches.
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::{QuickInputAction, QuickInputItem, parse_file_location_query};
@@ -11,12 +10,10 @@ const MAX_FILE_RESULTS: usize = 512;
 impl WorkbenchApp {
     pub(super) fn quick_input_file_items(&self) -> Vec<QuickInputItem> {
         let parsed = parse_file_location_query(&self.quick_input_query);
-        let path_lower = parsed.path_query.to_ascii_lowercase();
         let mut items = Vec::new();
 
         // The command center adds the quick access mode guide before file history.
-        let history_only = self.quick_input_query.trim().is_empty()
-            && (self.quick_input_from_command_center || self.explorer_panes.ux.compare_picker.is_some());
+        let history_only = parsed.path_query.is_empty();
         if history_only && self.quick_input_from_command_center {
             let platform = self.keymap.platform();
             let key_for = |cmd: rscode_workspace::CommandId| -> String {
@@ -88,74 +85,40 @@ impl WorkbenchApp {
             ));
         }
 
-        // Pin Recently Opened (MRU) files at the top for empty file queries.
-        // For the Command Center initial help, fall back to open tabs in
-        // MRU order (active tab first) if `nav_history.recent_files()` is empty.
-        let mut seen_mru: HashSet<PathBuf> = HashSet::new();
-        if path_lower.is_empty() {
-            let mut mru_candidates: Vec<PathBuf> = self.nav_history.recent_files().to_vec();
-            if mru_candidates.is_empty()
-                && history_only
-                && let Some(group) = self.editor_groups.active_group()
-            {
-                if let Some(active) = group.active_tab_ref() {
-                    mru_candidates.push(active.rel_path.clone());
-                }
-                for tab in &group.tabs {
-                    if !mru_candidates.contains(&tab.rel_path) {
-                        mru_candidates.push(tab.rel_path.clone());
+        // anythingQuickAccess.ts: an empty query only lists editor history.
+        if history_only {
+            let mut recent = self.nav_history.recent_files().to_vec();
+            if recent.is_empty() && let Some(group) = self.editor_groups.active_group() {
+                for tab in group.active_tab_ref().into_iter().chain(&group.tabs) {
+                    if tab.kind == crate::TabKind::Text && !recent.contains(&tab.rel_path) {
+                        recent.push(tab.rel_path.clone());
                     }
                 }
             }
-            for (mru_idx, rel) in mru_candidates.iter().enumerate() {
-                if let Some((label, lang_name)) = self.describe_known_file(rel) {
-                    let lang = rscode_syntax::LanguageId::from_path(rel);
-                    seen_mru.insert(rel.clone());
-                    let detail = if history_only {
-                        rel.parent()
-                            .map(|p| p.to_string_lossy().into_owned())
-                            .unwrap_or_default()
-                    } else {
-                        rel.to_string_lossy().into_owned()
-                    };
-                    let item = QuickInputItem::new(
-                        label,
-                        detail,
-                        if history_only {
-                            String::new()
-                        } else {
-                            lang_name
-                        },
-                        QuickInputAction::OpenFile(rel.clone()),
-                    )
-                    .with_file_icon(rel.clone(), lang)
+            let first = items.len();
+            for rel in recent {
+                let Some(label) = self.known_file_name(&rel) else { continue };
+                let detail = rel.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+                let lang = rscode_syntax::LanguageId::from_path(&rel);
+                let item = QuickInputItem::new(label, detail, "", QuickInputAction::OpenFile(rel.clone()))
+                    .with_file_icon(rel, lang)
                     .with_plain_hint()
                     .allow_open_to_side();
-                    let item = if history_only {
-                        if mru_idx == 0 {
-                            item.with_inline_group("recently opened")
-                        } else {
-                            item
-                        }
-                    } else {
-                        item.with_group("Recently Opened")
-                    };
-                    items.push(item);
-                }
+                items.push(if items.len() == first {
+                    item.with_inline_group("recently opened")
+                } else {
+                    item
+                });
             }
-        }
-
-        // anythingQuickAccess.ts only appends workspace matches for a non-empty file query.
-        if history_only {
             return items;
         }
+
         let location_hint = parsed.line_1.map(|line| {
             parsed.col_1.map_or_else(
                 || format!("Ln {line}"),
                 |col| format!("Ln {line}, Col {col}"),
             )
         });
-        let file_group = (!seen_mru.is_empty()).then_some("Workspace Files");
 
         if self.multi_root.workspace.roots().len() >= 2 {
             for cand in self
@@ -174,42 +137,30 @@ impl WorkbenchApp {
                     .clone()
                     .unwrap_or_else(|| cand.language.display_name().to_owned());
                 let action = make_file_action(abs, parsed.line_1, parsed.col_1);
-                let mut item = QuickInputItem::new(cand.name, detail, hint, action)
+                let item = QuickInputItem::new(cand.name, detail, hint, action)
                     .with_file_icon(cand.rel_path.clone(), cand.language)
                     .with_plain_hint()
                     .allow_open_to_side();
-                if let Some(g) = file_group {
-                    item = item.with_group(g);
-                }
                 items.push(item);
             }
         } else if let Some(index) = &self.workspace_index {
             for cand in index.fuzzy_match_files(parsed.path_query, MAX_FILE_RESULTS) {
-                if seen_mru.contains(&cand.rel_path) {
-                    continue;
-                }
                 let detail = cand.rel_path.to_string_lossy().into_owned();
                 let hint = location_hint
                     .clone()
                     .unwrap_or_else(|| cand.language.display_name().to_owned());
                 let action = make_file_action(cand.rel_path.clone(), parsed.line_1, parsed.col_1);
-                let mut item = QuickInputItem::new(cand.name, detail, hint, action)
+                let item = QuickInputItem::new(cand.name, detail, hint, action)
                     .with_file_icon(cand.rel_path.clone(), cand.language)
                     .with_plain_hint()
                     .allow_open_to_side();
-                if let Some(g) = file_group {
-                    item = item.with_group(g);
-                }
                 items.push(item);
             }
         } else {
+            let path_lower = parsed.path_query.to_ascii_lowercase();
             for f in &self.workspace_files {
                 let rel_str = f.rel_path.to_string_lossy();
-                if seen_mru.contains(&f.rel_path) {
-                    continue;
-                }
-                if !path_lower.is_empty()
-                    && !f.name.to_ascii_lowercase().contains(&path_lower)
+                if !f.name.to_ascii_lowercase().contains(&path_lower)
                     && !rel_str.to_ascii_lowercase().contains(&path_lower)
                 {
                     continue;
@@ -219,38 +170,25 @@ impl WorkbenchApp {
                     .clone()
                     .unwrap_or_else(|| f.language.display_name().to_owned());
                 let action = make_file_action(f.rel_path.clone(), parsed.line_1, parsed.col_1);
-                let mut item = QuickInputItem::new(f.name.clone(), detail, hint, action)
+                let item = QuickInputItem::new(f.name.clone(), detail, hint, action)
                     .with_file_icon(f.rel_path.clone(), f.language)
                     .with_plain_hint()
                     .allow_open_to_side();
-                if let Some(g) = file_group {
-                    item = item.with_group(g);
-                }
                 items.push(item);
             }
         }
         items
     }
 
-    fn describe_known_file(&self, rel: &Path) -> Option<(String, String)> {
+    fn known_file_name(&self, rel: &Path) -> Option<String> {
         if let Some(f) = self.workspace_files.iter().find(|f| f.rel_path == rel) {
-            return Some((f.name.clone(), f.language.display_name().to_owned()));
-        }
-        if let Some(&buf_id) = self.path_to_buffer.get(rel)
-            && let Some(entry) = self.buffers.get(&buf_id)
-        {
-            let name = rel
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("file")
-                .to_owned();
-            return Some((name, entry.language.display_name().to_owned()));
+            return Some(f.name.clone());
         }
         // Navigation history already holds a workspace-relative path. Never stat it in ui().
-        if self.workspace_index.is_some() {
-            let name = rel.file_name()?.to_string_lossy().into_owned();
-            let language = rscode_syntax::LanguageId::from_path(rel);
-            return Some((name, language.display_name().to_owned()));
+        if self.workspace_index.is_some()
+            || self.path_to_buffer.get(rel).is_some_and(|id| self.buffers.contains_key(id))
+        {
+            return Some(rel.file_name()?.to_string_lossy().into_owned());
         }
         None
     }
@@ -288,6 +226,22 @@ fn quick_open_preview_requires_both_settings_and_reuses_only_the_preview() {
         let side = app.editor_groups.active_group().unwrap().active_tab_ref().unwrap();
         assert_eq!(side.title, "README.md");
     }
+}
+
+#[test]
+fn empty_quick_open_skips_terminal_tabs_and_unvisited_files() {
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.editor_groups = crate::EditorGroups::new(Vec::new());
+    app.workspace_index = Some(rscode_workspace::WorkspaceIndex::from_relative_paths(
+        "workspace".into(),
+        vec!["unvisited.rs".into()],
+    ));
+    app.execute_command(rscode_workspace::CommandId("workbench.action.createTerminalEditor"));
+    assert!(app.terminal_editor_id().is_some());
+    assert!(app.nav_history.recent_files().is_empty());
+    assert!(app.quick_input_file_items().is_empty());
+    app.quick_input_query = "  ".into();
+    assert!(app.quick_input_file_items().is_empty());
 }
 
 #[test]

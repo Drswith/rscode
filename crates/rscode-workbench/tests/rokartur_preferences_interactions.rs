@@ -66,10 +66,12 @@ fn has(h: &Desktop, text: &str) -> bool {
         .into_iter()
         .any(|e| e.name().is_some_and(|n| n.contains(text)))
 }
-fn picker(n: usize) -> (Fixture, Desktop) {
+fn picker(n: usize, query: &str) -> (Fixture, Desktop) {
     let (f, mut h) = setup("{}", n, Platform::MacOs);
     shortcut(&mut h, "cmd-p");
     assert!(h.app.quick_input_open);
+    h.type_text(query);
+    h.settle();
     (f, h)
 }
 fn pixel(h: &Desktop, at: (f32, f32)) -> u32 {
@@ -78,7 +80,7 @@ fn pixel(h: &Desktop, at: (f32, f32)) -> u32 {
 }
 #[test]
 fn preferences_interactions_neighbor_hover() {
-    let (_f, mut h) = picker(1);
+    let (_f, mut h) = picker(3, "item");
     let q = h.app.quick_input_rect().unwrap();
     let items = h.app.quick_input_items();
     assert_eq!(items.len(), 3);
@@ -102,7 +104,7 @@ fn preferences_interactions_neighbor_hover() {
 }
 #[test]
 fn preferences_interactions_wheel() {
-    let (_f, mut h) = picker(1000);
+    let (_f, mut h) = picker(1000, "item");
     let q = h.app.quick_input_rect().unwrap();
     let row = h.app.quick_input_items()[6].label.clone();
     let y = |h: &Desktop| center(label(h, q, &row)).1;
@@ -123,7 +125,7 @@ fn preferences_interactions_wheel() {
 #[test]
 #[ignore = "explicit difference suite"]
 fn preferences_interactions_description() {
-    let (_f, mut h) = picker(0);
+    let (_f, mut h) = picker(0, "folder/");
     let q = h.app.quick_input_rect().unwrap();
     let r = label(&h, q, "folder/main.rs");
     assert!((r.y - label(&h, q, "main.rs").y).abs() < 4.);

@@ -69,10 +69,7 @@ impl WorkbenchApp {
                 let key = ("indentation", crate::status_bar::active_buffer_indentation(self));
                 ui.local(key, || Rc::new(self.quick_input_items()))
             }
-            QuickInputMode::Files
-                if (self.quick_input_from_command_center || self.explorer_panes.ux.compare_picker.is_some())
-                    && self.quick_input_query.is_empty() =>
-            {
+            QuickInputMode::Files if self.quick_input_query.trim().is_empty() => {
                 use std::hash::{DefaultHasher, Hash, Hasher};
                 let recent = self.nav_history.recent_files();
                 // files.rs falls back to the active group when history is empty.
@@ -80,6 +77,7 @@ impl WorkbenchApp {
                 if recent.is_empty() && let Some(group) = self.editor_groups.active_group() {
                     group.active_tab.hash(&mut tabs);
                     for tab in &group.tabs {
+                        (tab.kind == crate::TabKind::Text).hash(&mut tabs);
                         tab.rel_path.hash(&mut tabs);
                     }
                 }
@@ -87,6 +85,7 @@ impl WorkbenchApp {
                     "quick-open-guide",
                     self.quick_input_from_command_center,
                     recent,
+                    self.workspace_index.is_some(),
                     tabs.finish(),
                     self.keymap_revision,
                     self.when_context().bits(),

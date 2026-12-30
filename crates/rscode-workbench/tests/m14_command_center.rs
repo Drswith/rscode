@@ -334,8 +334,11 @@ fn mru_ordering_compound_location_jumps_and_open_to_side() {
     harness.shortcut(Shortcut::command('p'));
     harness.frame();
     let items = harness.app.quick_input_items();
-    assert_eq!(items[0].group, Some("Recently Opened"));
+    assert_eq!(items[0].inline_group, Some("recently opened"));
+    assert!(items.iter().all(|item| item.label != "lib.rs"));
     assert_eq!(items[0].label, "beta.rs");
+    assert_eq!(items[0].detail, "src");
+    assert_eq!(items[1].inline_group, None);
     assert_eq!(items[1].label, "alpha.rs");
     harness.key(Key::Escape);
 

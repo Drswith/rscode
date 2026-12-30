@@ -224,7 +224,7 @@ RK-1410	quick_drag_header_repositions_picker	dragging the palette header dismiss
 RK-1411	quick_previous_editor_focuses_second_pick	Quick Open Previous Editor did not open a picker
 RK-1412	quick_previous_editor_typing_selects_first_filtered_pick	missing Quick Open Previous Editor picker before typing ts
 RK-1413	quick_open_view_initially_selects_explorer	Quick Open View did not select Explorer
-RK-1414	quick_file_reference_filters	Quick Open row mismatches (query, actual labels): [("", ["guide.md", "README.md", "notes.txt", "main.ts", "util.ts", "package.json"]), ("md", ["README.md", "guide.md"]), ("zzz", []), ("notes txt", []), ("\"main\"", []), ("docs guide", []), ("ut ts", []), ("./src/main.ts", [])]
+RK-1414	quick_file_reference_filters	Quick Open row mismatches (query, actual labels): [("md", ["README.md", "guide.md"]), ("zzz", []), ("notes txt", []), ("\"main\"", []), ("docs guide", []), ("ut ts", []), ("./src/main.ts", [])]
 RK-1419	quick_document_symbol_accept_moves_to_name	symbol other expected (4, 7), got (4, 1)
 RK-1420	quick_task_template_picker_for_empty_profile	missing Select a Task Template for empty user tasks
 RK-1422	quick_task_picker_pin_and_gear_buttons	task picker rows do not expose pin and gear glyphs

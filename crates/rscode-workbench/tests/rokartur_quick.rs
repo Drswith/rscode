@@ -526,6 +526,7 @@ fn visible(h: &Desktop, label: &str) -> bool {
 fn quick_file_name_path_and_fuzzy_queries() {
     check_files(
         &[
+            ("", &["guide.md"]),
             ("util", &["util.ts"]),
             ("ts", &["main.ts", "util.ts", "notes.txt"]),
             ("main", &["main.ts"]),
@@ -548,7 +549,6 @@ fn quick_file_name_path_and_fuzzy_queries() {
 fn quick_file_reference_filters() {
     check_files(
         &[
-            ("", &["guide.md"]),
             ("md", &["guide.md", "README.md"]),
             ("zzz", &["No matching results"]),
             ("notes txt", &["notes.txt"]),
