@@ -283,6 +283,26 @@ pub(super) fn menu_path(data: &mut Value) {
     data["menuPath"] = json!(path);
 }
 
+// cpui text inputs own a separate edit menu outside VscFloatingMenu.
+pub(super) fn record_input_menu(h: &Harness<ReplayApp>, data: &mut Value) {
+    let Some(panel) = h.all(Role::Menu).pop() else { return };
+    let rect = panel.rect();
+    let mut labels = Vec::new();
+    let mut rows = Vec::new();
+    for item in h.all(Role::MenuItem) {
+        let (x, y) = item.center();
+        if rect.contains(x, y) && let Some(name) = item.name() {
+            labels.push(name.to_owned());
+            rows.push(json!({"name":name, "disabled":item.node.is_disabled(), "checked":false}));
+        }
+    }
+    if !rows.is_empty() {
+        data["menu"] = json!(super::bounds(rect));
+        data["items"] = json!(labels);
+        data["menuRows"] = Value::Array(rows);
+    }
+}
+
 pub(super) fn menu_labels(h: &Harness<ReplayApp>, r: Rect) -> Vec<String> {
     h.all(Role::Label)
         .iter()

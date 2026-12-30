@@ -2,15 +2,43 @@ use super::*;
 use cpui_test::Setup;
 use rscode_workspace::Platform;
 
-#[test]
-fn replay_clipboard_stays_local_across_frames() {
+fn replay_app() -> Harness<desktop::ReplayApp> {
     let app = desktop::ReplayApp {
         workbench: WorkbenchApp::with_platform(vec![], Platform::MacOs),
         clipboard: "fixture-only".into(),
         wheel_point: None,
         wheel_clip: None,
     };
-    let mut h = Harness::with(Setup::new().size(1024, 768), app);
+    Harness::with(Setup::new().size(1024, 768), app)
+}
+
+#[test]
+fn replay_tracks_the_input_menu_until_escape() {
+    let mut h = replay_app();
+    h.settle();
+    h.shortcut(Shortcut::parse("cmd-p").unwrap());
+    h.settle();
+    let point = h.all(Role::TextInput).into_iter().max_by_key(|e| e.rect().w as i32).unwrap().center();
+    h.secondary_click_at(point);
+    h.settle();
+    assert!(menu_open(&h));
+    let mut data = json!({});
+    desktop::record_input_menu(&h, &mut data);
+    assert_eq!(data["items"], json!(["Cut", "Copy", "Paste", "Select All"]));
+    assert_eq!(data["menuRows"][0]["disabled"], true);
+    assert_eq!(data["menuRows"][2]["disabled"], false);
+    h.key(Key::Escape);
+    h.settle();
+    let mut after = json!({});
+    desktop::record_input_menu(&h, &mut after);
+    assert!(after.get("menu").is_none());
+    assert!(!menu_open(&h));
+    assert!(h.app.workbench.quick_input_open);
+}
+
+#[test]
+fn replay_clipboard_stays_local_across_frames() {
+    let mut h = replay_app();
     for _ in 0..2 {
         assert_eq!(h.frame().clipboard.as_deref(), Some("fixture-only"));
     }

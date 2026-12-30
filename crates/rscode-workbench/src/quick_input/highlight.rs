@@ -462,9 +462,12 @@ mod tests {
         assert!(h.find(Role::Label, command_hint).is_some());
         h.secondary_click_at((point.0 + 10., point.1));
         h.settle();
-        assert!(crate::vsc_ui::floating_menu::active_menu_rect().is_some());
+        // The edit popup owns this click, never the title bar behind the picker.
+        assert!(h.find(Role::MenuItem, "Paste").is_some());
+        assert!(crate::vsc_ui::floating_menu::active_menu_rect().is_none());
         h.key(cpui::Key::Escape);
         h.settle();
+        assert!(h.all(Role::MenuItem).is_empty());
         h.advance(dwell);
         h.settle();
         assert!(h.app.quick_input_open);

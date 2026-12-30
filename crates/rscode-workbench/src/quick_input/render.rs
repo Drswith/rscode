@@ -109,7 +109,8 @@ impl WorkbenchApp {
         let mut event = ui.local_mut("quick-input-key", super::keys::PickerKey::default, std::mem::take);
         let keyboard = event.key.is_some() || !ui.input().keys.is_empty() || !ui.input().text.is_empty();
         let (prev, enabled) = ui.local("quick-input-pointer", || (pointer, false));
-        let pointer_enabled = ui.window_focused() && self.picker_in_front();
+        let mut edit_menu = false;
+        let pointer_enabled = ui.window_focused() && self.picker_in_front(ui);
         let opened_by_mouse = self.last_quick_input_rect.is_none() && ui.input().released;
         let hover_enabled = !keyboard && pointer_enabled
             && (enabled || opened_by_mouse || crate::focus_zone::pointer_action(ui, prev));
@@ -276,6 +277,13 @@ impl WorkbenchApp {
                         highlight::filter_input(ui, &mut self.quick_input_query, placeholder)
                     });
                     let input_resp = input_out.response;
+                    // cpui keeps composite focus while the menu owns the keys. Escape and
+                    // edit actions return the text input to the keyboard.
+                    if input_resp.secondary_clicked() {
+                        ui.clear_focus();
+                    }
+                    edit_menu = input_resp.secondary_clicked()
+                        || (input_resp.focused() && ui.ime_on(&input_resp).is_none());
                     // inputBox.ts keeps the placeholder as the mouse tooltip even with a value.
                     if hover_enabled && !input_resp.changed() {
                         hint = Some((input_resp, input_out.outer_rect));
@@ -601,6 +609,7 @@ impl WorkbenchApp {
             QUICK_INPUT_HOVERED_ROW.with(|c| c.set(next_hovered_row));
             ui.request_repaint();
         }
+        ui.local_mut("picker-edit-menu", || false, |open| *open = edit_menu);
         self.last_quick_input_rect = Some(modal_resp.rect());
 
         if let Some(id) = forget_command {

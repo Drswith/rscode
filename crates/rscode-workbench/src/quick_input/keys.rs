@@ -13,8 +13,9 @@ pub(super) struct PickerKey {
 }
 
 impl WorkbenchApp {
-    pub(super) fn picker_in_front(&self) -> bool {
-        !select::dropdown_open()
+    pub(super) fn picker_in_front(&self, ui: &mut Ui<'_>) -> bool {
+        !ui.local("picker-edit-menu", || false)
+            && !select::dropdown_open()
             && !self.settings_editor.modal_open
             && !self.keybindings_editor.modal_open
             && self.keybindings_editor.recording.is_none()
@@ -36,7 +37,7 @@ impl WorkbenchApp {
     pub(super) fn dismiss_outside_picker(&mut self, ui: &mut Ui<'_>) {
         if self.quick_input_open
             && (ui.input().released || ui.input().secondary)
-            && self.picker_in_front()
+            && self.picker_in_front(ui)
             && ui
                 .pointer()
                 .zip(self.last_quick_input_rect)
@@ -62,7 +63,7 @@ impl WorkbenchApp {
             return;
         }
         let mut event = PickerKey::default();
-        if self.picker_in_front() && ui.window_focused() {
+        if self.picker_in_front(ui) && ui.window_focused() {
             event.side =
                 ui.input().command
                     || ui.input().shortcuts.iter().any(|s| {
