@@ -22,10 +22,15 @@ impl WorkbenchApp {
         let mut preedit = String::new();
         let mut preedit_cursor = None;
 
-        let is_active_group = group_id == self.editor_groups.active_group_id;
+        let is_active_group = self.editor_groups.active_group().is_some_and(|g| g.id == group_id);
         let rect = resp.rect();
         if let Some(view) = self.tab_views.get_mut(&tab_id) {
             view.last_rect = rect;
+        }
+        if self.pending_close_group.is_some()
+            || (self.preferences_modal_open() && self.editor_groups.modal.as_ref().is_none_or(|g| g.id != group_id))
+        {
+            return (preedit, preedit_cursor);
         }
         if self.handle_vertical_scrollbar(ui, group_id, tab_id, resp) {
             return (preedit, preedit_cursor);
@@ -36,7 +41,6 @@ impl WorkbenchApp {
             let cell_w = self.last_cell_width.max(1.0);
             let (visual_rows, line_h) = self
                 .editor_groups
-                .root
                 .find_group(group_id)
                 .and_then(EditorGroup::active_tab_ref)
                 .and_then(|t| self.path_to_buffer.get(&t.rel_path))
@@ -91,7 +95,7 @@ impl WorkbenchApp {
         {
             let local_x = px - rect.x;
             let local_y = py - rect.y;
-            if let Some(tab) = self.editor_groups.root.find_group(group_id).and_then(EditorGroup::active_tab_ref)
+            if let Some(tab) = self.editor_groups.find_group(group_id).and_then(EditorGroup::active_tab_ref)
                 && let Some(&buf_id) = self.path_to_buffer.get(&tab.rel_path)
             {
                 let (scroll_x, scroll_y) = self

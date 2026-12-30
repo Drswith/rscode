@@ -243,11 +243,17 @@ fn settings_scroll(query: &str) {
         h.settle();
     }
     assert_eq!(h.app.settings_editor.query, query);
+    let at = (900., 500.);
+    // Accessibility labels can include rows clipped by the header or the table of contents.
+    let list = rscode_workbench::vsc_ui::scroll_area::observe_scroll_viewport(at, || {
+        h.frame();
+    })
+    .expect("scroll input must hit the settings list");
     let first = |h: &Desktop| {
         let rows = &h.app.settings_editor.rows;
         h.all(Role::Label)
             .into_iter()
-            .filter(|el| el.center().0 > 500. && el.center().1 > 270. && el.center().1 < 690.)
+            .filter(|el| list.contains(el.center().0, el.center().1))
             .filter_map(|el| {
                 let name = el.name()?;
                 let index = rows.iter().position(|row| row.title == name)?;
@@ -257,7 +263,7 @@ fn settings_scroll(query: &str) {
             .expect("visible setting with unambiguous title")
     };
     let before = first(&h);
-    let stats = scroll(&mut h, (900., 500.));
+    let stats = scroll(&mut h, at);
     let delta = first(&h) as f32 - before as f32;
     verify(
         if query.is_empty() {

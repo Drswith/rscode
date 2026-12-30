@@ -385,3 +385,139 @@ fn keybindings_modal_rows_have_26px_inset_margins() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn modal_tracks_container_width_and_space_below_the_title_bar() {
+    for (w, h, maximized, expected) in [
+        (1280., 800., false, [128., 94., 1024., 612.]),
+        (1024., 768., false, [102.4, 90.8, 819.2, 586.4]),
+        (2000., 1400., false, [300., 250., 1400., 900.]),
+        (1024., 768., true, [8., 35., 1008., 698.]),
+    ] {
+        let r = preferences_modal_rect(w, h, maximized);
+        for (actual, want) in [r.x, r.y, r.w, r.h].into_iter().zip(expected) {
+            assert!((actual - want).abs() < 0.01, "{r:?} expected {expected:?}");
+        }
+    }
+}
+
+#[test]
+fn modal_json_close_cancel_and_save_keep_the_main_split_intact() {
+    use rscode_workbench::DirtyGroupCloseAction::SaveAllAndClose;
+
+    let (dir, mut app, _, setup) = new_modern_dark_app("json-close");
+    let main = app.open_memory_buffer("main.txt".into(), "unchanged", false);
+    app.execute_command(CommandId::SPLIT_EDITOR);
+    let mut h = Harness::with(setup, app);
+    h.settle();
+    let grid = h.app.snapshot_session();
+    let active = h.app.editor_groups.active_group_id;
+    assert_eq!(h.app.editor_groups.leaf_count(), 2);
+
+    h.app.execute_command(CommandId::OPEN_KEYBINDINGS_JSON);
+    h.settle();
+    let file = dir.join("user/keybindings.json");
+    let original = fs::read_to_string(&file).unwrap();
+    let json = h.app.active_buffer_id().unwrap();
+    assert_ne!(json, main);
+    h.app.execute_command(CommandId::TOGGLE_TERMINAL);
+    h.settle();
+    h.type_text("/* draft */");
+    h.settle();
+    let draft = format!("/* draft */{original}");
+    assert_eq!(h.app.buffer_text_and_dirty(json), Some((draft.clone(), true)));
+    assert_eq!(h.app.snapshot_session().editor_groups, grid.editor_groups);
+    assert_eq!(h.app.editor_groups.active_group_id, active);
+
+    h.key(cpui::Key::Escape);
+    h.settle();
+    assert_eq!(h.app.pending_close_group.as_ref().unwrap().dirty_titles, ["keybindings.json"]);
+    h.type_text("must not be inserted");
+    h.shortcut(cpui::Shortcut::command('s'));
+    h.settle();
+    assert!(!cpui::App::close_requested(&mut h.app, cpui::Window::MAIN));
+    assert_eq!(h.app.buffer_text_and_dirty(json), Some((draft.clone(), true)));
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    h.key(cpui::Key::Escape);
+    h.settle();
+    assert!(h.app.pending_close_group.is_none());
+    assert!(h.app.preferences_modal_open());
+    assert_eq!(h.app.buffer_text_and_dirty(json), Some((draft.clone(), true)));
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+
+    h.shortcut(cpui::Shortcut::command('w'));
+    h.settle();
+    assert!(h.app.pending_close_group.is_some());
+    // Replacing the destination with a directory makes atomic save fail even as root.
+    let backup = dir.join("user/original.json");
+    fs::rename(&file, &backup).unwrap();
+    fs::create_dir(&file).unwrap();
+    h.app.resolve_pending_group_close(SaveAllAndClose);
+    assert!(h.app.pending_close_group.is_some());
+    assert_eq!(h.app.active_buffer_id(), Some(json));
+    assert_eq!(h.app.buffer_text_and_dirty(json), Some((draft.clone(), true)));
+
+    fs::remove_dir(&file).unwrap();
+    fs::rename(backup, &file).unwrap();
+    h.app.resolve_pending_group_close(SaveAllAndClose);
+    assert_eq!(fs::read_to_string(file).unwrap(), draft);
+    assert!(h.app.pending_close_group.is_none());
+    assert!(!h.app.preferences_modal_open());
+    assert_eq!(h.app.active_buffer_id(), Some(main));
+    assert_eq!(h.app.editor_groups.active_group_id, active);
+    assert_eq!(h.app.snapshot_session().editor_groups, grid.editor_groups);
+    drop(h);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn modal_json_dock_and_close_preserve_a_shared_dirty_buffer() {
+    use rscode_theme::IconThemeProvider;
+
+    let (dir, mut app, _, setup) = new_modern_dark_app("json-dock");
+    let main = app.open_memory_buffer("main.txt".into(), "main", false);
+    let file = dir.join("user/settings.json");
+    let original = fs::read_to_string(&file).unwrap();
+    let grid = app.editor_groups.root.clone();
+    app.execute_command(CommandId::OPEN_SETTINGS_JSON);
+    let mut h = Harness::with(setup, app);
+    h.settle();
+    let json = h.app.active_buffer_id().unwrap();
+    h.type_text("/* draft */");
+    h.settle();
+    let draft = format!("/* draft */{original}");
+    assert_eq!(h.app.editor_groups.root, grid);
+    let icon = h.app.icon_theme().codicon_char("link-external").unwrap().to_string();
+    let mut header = preferences_modal_rect(1280., 800., false);
+    header.h = PREFERENCES_MODAL_HEADER_H;
+    let dock = h.all(Role::Label).into_iter()
+        .find(|el| el.name() == Some(icon.as_str()) && header.contains(el.center().0, el.center().1))
+        .expect("Dock to Editor").center();
+    h.click_at(dock);
+    h.settle();
+    assert!(!h.app.preferences_modal_open());
+    assert_eq!(h.app.active_buffer_id(), Some(json));
+    assert_eq!(h.app.buffer_text_and_dirty(json), Some((draft.clone(), true)));
+    assert_eq!(h.app.editor_groups.active_group().unwrap().tabs.len(), 2);
+
+    h.app.execute_command(CommandId::OPEN_SETTINGS);
+    h.app.execute_command(CommandId::OPEN_SETTINGS_JSON);
+    h.settle();
+    assert!(h.app.preferences_modal_open() && !h.app.settings_editor.modal_open);
+    assert_eq!(h.app.active_buffer_id(), Some(json));
+    h.key(cpui::Key::Escape);
+    h.settle();
+    assert!(h.app.pending_close_group.is_none());
+    assert!(h.app.settings_editor.modal_open);
+    h.key(cpui::Key::Escape);
+    h.settle();
+    assert_eq!(h.app.buffer_text_and_dirty(json), Some((draft, true)));
+    h.app.execute_command(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert_eq!(h.app.pending_close_group.as_ref().unwrap().dirty_titles, ["settings.json"]);
+    h.app.resolve_pending_group_close(rscode_workbench::DirtyGroupCloseAction::DontSave);
+    assert_eq!(h.app.active_buffer_id(), Some(main));
+    assert_eq!(h.app.editor_groups.root, grid);
+    assert_eq!(fs::read_to_string(file).unwrap(), original);
+    drop(h);
+    fs::remove_dir_all(dir).unwrap();
+}

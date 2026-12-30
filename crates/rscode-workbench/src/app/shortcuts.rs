@@ -1,5 +1,5 @@
 use crate::{
-    ActivityView, BufferId, ChordOutcome, CommandId, CursorMotion, DirtyGroupCloseAction, EDITOR_TAB_WIDTH,
+    ActivityView, BufferId, ChordOutcome, CommandId, CursorMotion, EDITOR_TAB_WIDTH,
     EditCommand, EditorGroup, Key, KeyMods, KeyStroke, KeyToken, TabKind, Ui, WorkbenchApp,
     is_editor_override_shortcut, is_terminal_passthrough_shortcut, is_text_editing_shortcut,
 };
@@ -7,7 +7,7 @@ use crate::{
 impl WorkbenchApp {
     pub(crate) fn text_input_owns_focus(&self) -> bool {
         self.quick_input_open
-            || self.preferences_modal_open()
+            || (self.preferences_modal_open() && self.editor_groups.modal.is_none())
             || self.terminal_rename_active()
             || (self.rename_popup.open && self.rename_popup.focused)
             || (self.find_widget.open && self.find_widget.input_focused)
@@ -75,10 +75,6 @@ impl WorkbenchApp {
                 return;
             }
             if self.quick_input_open { self.close_quick_input(true); return; }
-            if self.pending_close_group.is_some() {
-                self.resolve_pending_group_close(DirtyGroupCloseAction::Cancel);
-                return;
-            }
             if self.group_more_menu_open.is_some() {
                 self.group_more_menu_open = None;
                 return;

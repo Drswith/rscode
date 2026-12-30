@@ -12,6 +12,7 @@ use rscode_workspace::{
 };
 
 use crate::editor_groups::{EditorGroupNode, EditorTab, TabKind};
+use crate::notifications::{NotificationProgress, NotificationSeverity, NotificationSource};
 use crate::{ActivityView, DiffSource, WorkbenchApp, to_cpui_shortcut};
 
 use super::io::{
@@ -56,6 +57,12 @@ impl WorkbenchApp {
 
     /// Updates the in-memory user `keybindings.json` document and hot-rebuilds the keymap.
     pub fn apply_user_keybindings_jsonc(&mut self, raw_jsonc: Option<String>) {
+        if self.settings_editor.list_json.is_some()
+            && self.settings_editor.list_json == self.keybindings_path
+            && self.user_keybindings_jsonc != raw_jsonc
+        {
+            self.release_list_json();
+        }
         self.user_keybindings_jsonc = raw_jsonc;
         self.rebuild_keymap();
     }
@@ -95,18 +102,11 @@ impl WorkbenchApp {
     /// Opens the floating `1.151.1` `Keyboard Shortcuts` modal (`Cmd/Ctrl+K Cmd/Ctrl+S`),
     /// focusing an existing docked tab if already open.
     pub fn open_keybindings_editor(&mut self) {
-        if let Some((gid, idx)) = find_keybindings_tab(&self.editor_groups.root) {
-            self.settings_editor.modal_open = false;
-            self.keybindings_editor.modal_open = false;
-            self.editor_groups.focus_group(gid);
-            if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
-                group.active_tab = idx;
-            }
-            self.terminal_focused = false;
-            self.focus_editor_pending = false;
-            self.keybindings_editor.focus_search_pending = true;
-            self.keybindings_editor.mark_dirty();
-            self.sync_active_metadata();
+        if !self.prepare_preferences_list(TabKind::KeybindingsEditor) {
+            return;
+        }
+        if !self.use_modal_editors() || find_keybindings_tab(&self.editor_groups.root).is_some() {
+            self.dock_keybindings_editor_to_tab();
             return;
         }
         self.settings_editor.modal_open = false;
@@ -119,6 +119,9 @@ impl WorkbenchApp {
 
     /// Docks the `Keyboard Shortcuts` editor into an editor-group tab and closes the modal.
     pub fn dock_keybindings_editor_to_tab(&mut self) {
+        self.cancel_preferences_json_request();
+        self.release_list_json();
+        self.settings_editor.modal_open = false;
         self.keybindings_editor.modal_open = false;
         if let Some((gid, idx)) = find_keybindings_tab(&self.editor_groups.root) {
             self.editor_groups.focus_group(gid);
@@ -147,7 +150,7 @@ impl WorkbenchApp {
             line_ending: LineEnding::Lf,
             breadcrumbs: vec!["Preferences".to_owned(), "Keyboard Shortcuts".to_owned()],
         };
-        if let Some(group) = self.editor_groups.active_group_mut() {
+        if let Some(group) = self.editor_groups.root.find_group_mut(self.editor_groups.active_group_id) {
             group.open_or_focus(tab, false);
         }
         self.terminal_focused = false;
@@ -164,8 +167,38 @@ impl WorkbenchApp {
         self.keybindings_io_worker.as_ref().expect("just created")
     }
 
+    fn can_write_keybindings(&mut self) -> bool {
+        let dirty = self.keybindings_path.as_deref()
+            .and_then(|path| self.cached_preferences_document(path))
+            .and_then(|(_, id)| self.buffers.get(&id))
+            .is_some_and(|entry| entry.buffer.is_dirty());
+        if dirty {
+            self.notifications.push(
+                NotificationSeverity::Error,
+                "Unable to write because the keybindings configuration file has unsaved changes. \
+                 Please save it first and then try again.".into(),
+                NotificationSource::System("Keyboard Shortcuts".into()),
+                NotificationProgress::None,
+                Vec::new(),
+                Vec::new(),
+                false,
+                None,
+            );
+        }
+        !dirty
+    }
+
     /// Dispatches a mutation against `keybindings.json` off the UI thread.
     pub fn apply_keybindings_editor_action(&mut self, action: KeybindingsEditorAction) {
+        // A single rebind may dispatch both an unbind and an update.
+        if matches!(action,
+            KeybindingsEditorAction::CommitBinding { .. }
+            | KeybindingsEditorAction::RemoveBinding { .. }
+            | KeybindingsEditorAction::ResetBinding { .. }
+            | KeybindingsEditorAction::CommitWhen { .. }
+        ) && !self.can_write_keybindings() {
+            return;
+        }
         match action {
             KeybindingsEditorAction::None => {}
             KeybindingsEditorAction::StartRecord(cmd, prev_chord) => {
@@ -354,6 +387,7 @@ impl WorkbenchApp {
 
     /// Opens User `keybindings.json` in an editable text tab (off-thread when inside `ui()`).
     pub(crate) fn open_keybindings_json_command(&mut self) {
+        self.cancel_preferences_json_request();
         let Some(path) = self.keybindings_path.clone() else {
             self.keybindings_editor.status_banner = Some((
                 true,
@@ -361,12 +395,23 @@ impl WorkbenchApp {
             ));
             return;
         };
+        // preferencesService.ts opens the editable file in the main grid for side-by-side defaults.
+        let beside_defaults = self.resolved_settings
+            .effective_value("workbench.settings.openDefaultKeybindings", None)
+            .and_then(|v| v.as_bool()).unwrap_or(false);
+        let modal = !beside_defaults && self.use_modal_editors()
+            && find_keybindings_tab(&self.editor_groups.root).is_none();
+        if self.open_cached_preferences_json(&path, modal).is_some() {
+            return;
+        }
         let fallback_jsonc = self
             .user_keybindings_jsonc
             .clone()
             .unwrap_or_else(|| "[\n]\n".to_owned());
         if self.in_ui_frame {
+            let buffer_id = self.request_preferences_json(modal);
             self.ensure_kb_io_worker().send(KeybindingsIoRequest::OpenJson {
+                buffer_id,
                 path,
                 fallback_jsonc,
             });
@@ -377,12 +422,15 @@ impl WorkbenchApp {
                 self.keybindings_editor.status_banner = Some((true, err.to_string()));
                 return;
             }
-            let _ = self.open_external_settings_buffer(&path);
+            let _ = self.open_external_settings_buffer(&path, modal);
         }
     }
 
     /// Imports host VS Code `keybindings.json` strictly read-only (off-thread when inside `ui()`).
     pub(crate) fn import_vscode_keybindings_command(&mut self) {
+        if !self.can_write_keybindings() {
+            return;
+        }
         let path = self.keybindings_path.clone();
         let fallback_jsonc = self
             .user_keybindings_jsonc
@@ -402,7 +450,7 @@ impl WorkbenchApp {
                 KeybindingsIoEvent::Error(msg) => {
                     self.keybindings_editor.status_banner = Some((true, msg));
                 }
-                KeybindingsIoEvent::JsonReady(_) => {}
+                KeybindingsIoEvent::JsonReady(..) => {}
             }
         }
     }
@@ -432,8 +480,10 @@ impl WorkbenchApp {
                     self.keybindings_editor.status_banner = status;
                     self.apply_user_keybindings_jsonc(Some(raw_jsonc));
                 }
-                KeybindingsIoEvent::JsonReady(path) => {
-                    let _ = self.open_external_settings_buffer(&path);
+                KeybindingsIoEvent::JsonReady(path, buffer) => {
+                    if self.keybindings_path.as_ref() == Some(&path) && self.finish_preferences_json(&path, *buffer) {
+                        self.keybindings_editor.status_banner = None;
+                    }
                 }
                 KeybindingsIoEvent::Error(msg) => {
                     self.keybindings_editor.status_banner = Some((true, msg));

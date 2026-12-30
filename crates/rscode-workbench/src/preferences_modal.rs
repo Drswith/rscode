@@ -8,6 +8,8 @@
 //! - Clicking outside the modal, clicking `×`, or pressing `Escape` closes the modal
 //!   (when `Define Keybinding` recorder is active, the first `Escape` cancels recording).
 
+mod json;
+
 use cpui::{Key, Place, Rect, Side, Style, Ui};
 use rscode_workspace::CommandId;
 
@@ -27,20 +29,15 @@ pub const PREFERENCES_MODAL_DEFAULT_H: f32 = 612.0;
 /// Computes the exact modal rectangle for `(win_w, win_h)` matching live VS Code `1.151.1`.
 #[must_use]
 pub fn preferences_modal_rect(win_w: f32, win_h: f32, maximized: bool) -> Rect {
-    if maximized {
-        let pad = 16.0_f32;
-        return Rect::new(
-            pad,
-            pad,
-            (win_w - pad * 2.0).max(320.0),
-            (win_h - pad * 2.0).max(240.0),
-        );
-    }
-    let w = PREFERENCES_MODAL_DEFAULT_W.min((win_w - 32.0).max(320.0));
-    let h = PREFERENCES_MODAL_DEFAULT_H.min((win_h - 32.0).max(240.0));
-    let x = ((win_w - w) * 0.5).round();
-    let y = ((win_h - h) * 0.5).round();
-    Rect::new(x, y, w, h)
+    // modalEditorPart.ts centers in the window but sizes against the space below the title.
+    let top = crate::vsc_ui::TITLE_BAR_HEIGHT.min(win_h);
+    let available = win_h - top;
+    let (w, h) = if maximized {
+        ((win_w - 16.).max(0.), (available - top.max(16.)).max(0.))
+    } else {
+        ((win_w * 0.8).min(1400.), (available * 0.8).min(900.))
+    };
+    Rect::new((win_w - w) * 0.5, ((win_h - h) * 0.5).max(top), w, h)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,14 +50,22 @@ enum ModalHeaderAction {
 }
 
 impl WorkbenchApp {
-    /// Returns `true` when either the floating `Settings` or `Keyboard Shortcuts` modal is open.
+    /// Returns `true` for the preferences lists and their floating JSON editor.
     #[must_use]
     pub fn preferences_modal_open(&self) -> bool {
-        self.settings_editor.modal_open || self.keybindings_editor.modal_open
+        self.editor_groups.modal.is_some()
+            || self.settings_editor.modal_open
+            || self.keybindings_editor.modal_open
     }
 
     /// Closes any open floating Preferences modal.
     pub fn close_preferences_modal(&mut self) {
+        self.cancel_preferences_json_request();
+        if self.editor_groups.modal.is_some() {
+            self.close_modal_json();
+            return;
+        }
+        self.release_list_json();
         crate::vsc_ui::reset_select_dropdown_state();
         self.settings_editor.modal_open = false;
         self.keybindings_editor.modal_open = false;
@@ -69,16 +74,16 @@ impl WorkbenchApp {
 
     /// Renders the centered floating `Settings` or `Keyboard Shortcuts` modal overlay (`1.151.1`).
     pub(crate) fn render_preferences_modal(&mut self, ui: &mut Ui<'_>, win_w: f32, win_h: f32) {
-        let is_settings = self.settings_editor.modal_open;
-        let is_keybindings = !is_settings && self.keybindings_editor.modal_open;
-        if !is_settings && !is_keybindings {
+        if !self.preferences_modal_open() {
             return;
         }
+        let is_json = self.editor_groups.modal.is_some();
+        let is_settings = !is_json && self.settings_editor.modal_open;
+        let is_keybindings = !is_json && !is_settings;
 
-        // Highest-priority Escape handling:
-        // - If `Define Keybinding` recorder is active inside the Keybindings modal, let the
-        //   recorder consume the first Escape so the modal itself stays open!
-        if crate::vsc_ui::floating_menu::active_menu_rect().is_none()
+        // A nested prompt, menu or recorder owns the first Escape.
+        if self.pending_close_group.is_none()
+            && crate::vsc_ui::floating_menu::active_menu_rect().is_none()
             && !(is_keybindings && self.keybindings_editor.recording.is_some())
             && ui.take_key(Key::Escape)
         {
@@ -86,11 +91,15 @@ impl WorkbenchApp {
                 ui.request_repaint();
             } else {
                 self.close_preferences_modal();
-                return;
+                if self.editor_groups.modal.is_none() {
+                    return;
+                }
             }
         }
 
-        let maximized = if is_settings {
+        let maximized = if is_json {
+            self.settings_editor.json_maximized
+        } else if is_settings {
             self.settings_editor.modal_maximized
         } else {
             self.keybindings_editor.modal_maximized
@@ -141,11 +150,6 @@ impl WorkbenchApp {
         let mut kb_act = KeybindingsEditorAction::None;
         let icon_name = if is_settings { "settings" } else { "record-keys" };
         let icon_fallback = if is_settings { "⚙" } else { "⌨" };
-        let title = if is_settings {
-            "Settings"
-        } else {
-            "Keyboard Shortcuts"
-        };
         let open_json_tip = if is_settings {
             "Open Settings (JSON)"
         } else {
@@ -182,20 +186,23 @@ impl WorkbenchApp {
                         } else {
                             &self.icon_theme_light
                         };
+                        let tab = self.editor_groups.modal.as_ref().and_then(|g| g.active_tab_ref());
+                        let title = match tab {
+                            Some(tab) => tab.title.as_str(),
+                            None if is_settings => "Settings",
+                            None => "Keyboard Shortcuts",
+                        };
                         // modalEditorPart.css gives the title one of two equal 1fr tracks.
                         let (_, title_response) = ui.container(
                             Style::row().w((rect.w - 18.0) * 0.5).h(PREFERENCES_MODAL_HEADER_H)
                                 .gap(6).items_center().overflow_hidden(),
                         ).children_with_response(|ui| {
-                            render_codicon(
-                                ui,
-                                icons,
-                                self.font_kinds,
-                                icon_name,
-                                icon_fallback,
-                                14.0,
-                                muted,
-                            );
+                            if let Some(tab) = tab {
+                                let icon = crate::file_icon_for_path(icons, &tab.rel_path, tab.language);
+                                crate::render_resolved_icon(ui, icon, self.font_kinds, &self.icon_bitmaps, 16.);
+                            } else {
+                                render_codicon(ui, icons, self.font_kinds, icon_name, icon_fallback, 14., muted);
+                            }
                             ui.text(title)
                                 .text_size(12)
                                 .font_semibold()
@@ -206,13 +213,16 @@ impl WorkbenchApp {
                             let max_icon = if maximized { "screen-normal" } else { "screen-full" };
                             let max_tip = if maximized { "Restore" } else { "Maximize" };
                             // modalEditorPart.css uses a standard action bar with two groups.
-                            for (index, (icon, fallback, size, tip, cmd, action)) in [
+                            for (icon, fallback, size, tip, cmd, action) in [
                                 ("go-to-file", "↗", 14., open_json_tip, Some(open_json_cmd), ModalHeaderAction::OpenJson),
                                 ("link-external", "⧉", 13., "Dock to Editor", None, ModalHeaderAction::DockToEditor),
                                 (max_icon, "□", 13., max_tip, None, ModalHeaderAction::ToggleMaximize),
                                 ("close", "×", 14., "Close", None, ModalHeaderAction::Close),
-                            ].into_iter().enumerate() {
-                                if index == 1 {
+                            ] {
+                                if is_json && action == ModalHeaderAction::OpenJson {
+                                    continue;
+                                }
+                                if !is_json && action == ModalHeaderAction::DockToEditor {
                                     ui.container(Style::row().w(1).h(16).bg(modal_border)).children(|_| {});
                                 }
                                 let button = crate::vsc_ui::VscIconButton::show(ui, hover_bg, |ui, _| {
@@ -231,6 +241,11 @@ impl WorkbenchApp {
                         .children(|_| {});
 
                     // Body region (zero-alloc on settled frames — borrow theme & nls without cloning).
+                    let body = Style::column().fill().px(1).overflow_hidden();
+                    if is_json {
+                        ui.container(body).children(|ui| self.render_modal_json(ui));
+                        return;
+                    }
                     if is_settings {
                         self.sync_settings_editor_for_render();
                     } else {
@@ -243,7 +258,7 @@ impl WorkbenchApp {
                     };
                     let theme_pkg = &self.active_theme;
                     let nls = self.nls_catalog.as_ref();
-                    ui.container(Style::column().fill().px(1).overflow_hidden())
+                    ui.container(body)
                         .children(|ui| {
                             if is_settings {
                                 settings_act = crate::settings_editor::render::render_settings_editor(
@@ -274,22 +289,25 @@ impl WorkbenchApp {
 
         match header_act {
             ModalHeaderAction::OpenJson => {
-                self.close_preferences_modal();
                 if is_settings {
-                    let _ = self.open_settings_json(SettingsScopeTab::User);
+                    self.open_settings_json_async(SettingsScopeTab::User);
                 } else {
-                    self.execute_command(CommandId::OPEN_KEYBINDINGS_JSON);
+                    self.open_keybindings_json_command();
                 }
             }
             ModalHeaderAction::DockToEditor => {
-                if is_settings {
+                if is_json {
+                    self.dock_modal_json();
+                } else if is_settings {
                     self.dock_settings_editor_to_tab();
                 } else {
                     self.dock_keybindings_editor_to_tab();
                 }
             }
             ModalHeaderAction::ToggleMaximize => {
-                if is_settings {
+                if is_json {
+                    self.settings_editor.json_maximized = !maximized;
+                } else if is_settings {
                     self.settings_editor.modal_maximized = !self.settings_editor.modal_maximized;
                 } else {
                     self.keybindings_editor.modal_maximized =

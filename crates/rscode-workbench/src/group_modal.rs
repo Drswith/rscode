@@ -189,8 +189,40 @@ pub(crate) fn render_dirty_group_close_modal(
 }
 
 impl crate::WorkbenchApp {
+    pub(crate) fn close_modal_json(&mut self) {
+        if let Some(group) = &self.editor_groups.modal {
+            self.request_close(&[group.id], CloseTarget::Tab(group.active_tab));
+        }
+    }
+
+    pub(crate) fn dock_modal_json(&mut self) {
+        if self.pending_close_group.is_some() {
+            return;
+        }
+        let groups = &mut self.editor_groups;
+        let Some(main) = groups.root.find_group_mut(groups.active_group_id) else {
+            return;
+        };
+        let Some(modal) = groups.modal.take() else {
+            return;
+        };
+        for tab in modal.tabs {
+            let id = tab.id;
+            main.open_or_focus(tab, false);
+            if main.active_tab_ref().is_some_and(|existing| existing.id != id) {
+                self.tab_views.remove(&id);
+            }
+        }
+        self.sync_active_metadata();
+        self.finish_modal_json(true);
+    }
+
     /// Close Editor without an explicit target respects keyboard protection for sticky tabs.
     pub(crate) fn close_active_editor(&mut self) {
+        if self.editor_groups.modal.is_some() {
+            self.close_modal_json();
+            return;
+        }
         let Some(group) = self.editor_groups.active_group() else {
             return;
         };
@@ -263,7 +295,7 @@ impl crate::WorkbenchApp {
             target,
         };
         for &id in groups {
-            let Some(group) = self.editor_groups.root.find_group(id) else {
+            let Some(group) = self.editor_groups.find_group(id) else {
                 continue;
             };
             for (i, tab) in group.tabs.iter().enumerate() {
@@ -302,8 +334,9 @@ impl crate::WorkbenchApp {
 
     // A dirty working copy only needs confirmation when its last text editor will close.
     fn retains_text_editor(&self, groups: &[u64], target: CloseTarget, path: &std::path::Path) -> bool {
-        self.editor_groups.leaf_ids().into_iter().any(|id| {
-            self.editor_groups.root.find_group(id).is_some_and(|group| {
+        let modal_id = self.editor_groups.modal.as_ref().map(|group| group.id);
+        self.editor_groups.leaf_ids().into_iter().chain(modal_id).any(|id| {
+            self.editor_groups.find_group(id).is_some_and(|group| {
                 group.tabs.iter().any(|tab| {
                     tab.kind == crate::TabKind::Text && tab.rel_path == path
                         && (!groups.contains(&id) || (target == CloseTarget::All && tab.is_sticky))
@@ -315,7 +348,7 @@ impl crate::WorkbenchApp {
     fn finish_close(&mut self, pending: PendingGroupClose) {
         let mut removed = Vec::new();
         for (id, tab_id, path) in pending.tabs.into_iter().rev() {
-            let Some(group) = self.editor_groups.root.find_group(id) else {
+            let Some(group) = self.editor_groups.find_group(id) else {
                 continue;
             };
             let Some(index) = group
@@ -336,9 +369,12 @@ impl crate::WorkbenchApp {
             {
                 continue;
             }
-            if let Some(tab) = self.editor_groups.root.find_group_mut(id)
+            if let Some(tab) = self.editor_groups.find_group_mut(id)
                 .and_then(|group| group.close_tab(index))
             {
+                if self.editor_groups.modal.as_ref().is_some_and(|g| g.id == id) {
+                    self.tab_views.remove(&tab.id);
+                }
                 removed.push(tab);
             }
         }
@@ -354,8 +390,16 @@ impl crate::WorkbenchApp {
                 }
             }
         }
+        let modal_closed = self.editor_groups.modal.take_if(|g| g.tabs.is_empty()).is_some();
+        if modal_closed {
+            removed.retain(|tab| !self.retain_preferences_json(tab));
+        }
         self.release_closed_tabs(removed);
-        self.focus_editor_pending = true;
+        if modal_closed {
+            self.finish_modal_json(false);
+        } else {
+            self.focus_editor_pending = true;
+        }
     }
 
     /// Resolves the dirty-group close confirmation modal (`Save All & Close` / `Don't Save` / `Cancel`).

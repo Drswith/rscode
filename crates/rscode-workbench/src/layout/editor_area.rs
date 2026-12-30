@@ -18,6 +18,55 @@ use crate::{
 };
 
 impl WorkbenchApp {
+    pub(crate) fn handle_canvas(
+        &mut self, ui: &mut Ui<'_>, group_id: u64, tab_id: u64, resp: cpui::Response, focus_moved: bool,
+    ) -> menus::EditorContextAction {
+        let (preedit, preedit_cursor) = self.handle_editor_input(ui, group_id, tab_id, &resp);
+        let tab = self.editor_groups.find_group(group_id).and_then(EditorGroup::active_tab_ref);
+        let buf_id_opt = tab.and_then(|t| self.path_to_buffer.get(&t.rel_path).copied());
+        let has_diagnostics = tab.is_some_and(|t| !self.diagnostics.diagnostics_for_path(
+            &t.rel_path, self.workspace_index.as_ref().map(WorkspaceIndex::root),
+        ).is_empty());
+        let active = self.editor_groups.active_group().is_some_and(|g| g.id == group_id);
+        let ctx_act = menus::builders::render_editor_context_menu(
+            ui,
+            &resp,
+            &self.keymap,
+            self.when_context(),
+            has_diagnostics,
+            Some(&self.extensions),
+            self.nls_catalog.as_ref(),
+        );
+        let rect = resp.rect();
+        if let Some(buf_id) = buf_id_opt {
+            let (scroll_x, scroll_y) = self
+                .tab_views
+                .get(&tab_id)
+                .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
+            let snap = EditorPaintSnapshot {
+                buffer_id: buf_id,
+                tab_id,
+                group_id,
+                is_group_active: active,
+                is_editor_focused: active && resp.focused() && !focus_moved,
+                blink_visible: self.cursor_blink.editor_cursor_visible() && !focus_moved,
+                scroll_x,
+                scroll_y,
+                preedit,
+                preedit_cursor,
+                find_matches: if self.find_widget.open && active {
+                    Some(self.find_widget.matches_arc())
+                } else {
+                    None
+                },
+                active_find_match: self.find_widget.active_match,
+                last_rect: rect,
+            };
+            self.paint_snapshots.insert(group_id as u32, snap);
+        }
+        ctx_act
+    }
+
     /// Renders editor groups, handles tab/canvas/diff inputs, and positions all floating
     /// editor overlays dynamically from captured frame `Rect`s and `layout.overlay_bounds()`.
     pub(crate) fn render_editor_groups_only(
@@ -41,7 +90,7 @@ impl WorkbenchApp {
         group_close_rects.clear();
         let mut group_more_rects = std::mem::take(&mut self.group_more_rects);
         group_more_rects.clear();
-        let active_group_id = self.editor_groups.active_group_id;
+        let active_group_id = self.editor_groups.active_group().map_or(self.editor_groups.active_group_id, |g| g.id);
         let leaf_count = self.editor_groups.leaf_count();
 
         if self.find_widget.open
@@ -194,6 +243,7 @@ impl WorkbenchApp {
             }
         }
         if self.focus_editor_pending
+            && self.editor_groups.modal.is_none()
             && !self.text_input_owns_focus()
             && !self.terminal_focused
             && let Some((_, _, resp)) = canvas_responses
@@ -210,68 +260,13 @@ impl WorkbenchApp {
         let mut pending_editor_ctx: Option<(u64, menus::EditorContextAction)> = None;
 
         for (group_id, tab_id, resp) in canvas_responses.drain(..) {
-            let (preedit, preedit_cursor) = self.handle_editor_input(ui, group_id, tab_id, &resp);
-            let buf_id_opt = self
-                .editor_groups
-                .root
-                .find_group(group_id)
-                .and_then(EditorGroup::active_tab_ref)
-                .and_then(|t| self.path_to_buffer.get(&t.rel_path).copied());
-            let has_diagnostics = self
-                .editor_groups
-                .root
-                .find_group(group_id)
-                .and_then(EditorGroup::active_tab_ref)
-                .is_some_and(|t| {
-                    !self
-                        .diagnostics
-                        .diagnostics_for_path(
-                            &t.rel_path,
-                            self.workspace_index.as_ref().map(WorkspaceIndex::root),
-                        )
-                        .is_empty()
-                });
-            let ctx_act = menus::builders::render_editor_context_menu(
-                ui,
-                &resp,
-                &self.keymap,
-                self.when_context(),
-                has_diagnostics,
-                Some(&self.extensions),
-                self.nls_catalog.as_ref(),
-            );
-            if ctx_act != menus::EditorContextAction::None {
-                pending_editor_ctx = Some((group_id, ctx_act));
-            }
             let rect = resp.rect();
             if group_id == self.editor_groups.active_group_id && rect.w > 0.0 && rect.h > 0.0 {
                 active_anchor_rect = rect;
             }
-            if let Some(buf_id) = buf_id_opt {
-                let (scroll_x, scroll_y) = self
-                    .tab_views
-                    .get(&tab_id)
-                    .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
-                let snap = EditorPaintSnapshot {
-                    buffer_id: buf_id,
-                    tab_id,
-                    group_id,
-                    is_group_active: group_id == self.editor_groups.active_group_id,
-                    is_editor_focused: resp.focused() && !focus_moved,
-                    blink_visible,
-                    scroll_x,
-                    scroll_y,
-                    preedit,
-                    preedit_cursor,
-                    find_matches: if self.find_widget.open && group_id == self.editor_groups.active_group_id {
-                        Some(self.find_widget.matches_arc())
-                    } else {
-                        None
-                    },
-                    active_find_match: self.find_widget.active_match,
-                    last_rect: rect,
-                };
-                self.paint_snapshots.insert(group_id as u32, snap);
+            let act = self.handle_canvas(ui, group_id, tab_id, resp, focus_moved);
+            if act != menus::EditorContextAction::None {
+                pending_editor_ctx = Some((group_id, act));
             }
         }
         self.canvas_responses = canvas_responses;
@@ -300,6 +295,7 @@ impl WorkbenchApp {
         self.conflict_banner_actions = conflict_banner_actions;
 
         if self.focus_diff_pending
+            && self.editor_groups.modal.is_none()
             && !self.text_input_owns_focus()
             && !self.terminal_focused
             && let Some((_, _, _, resp)) = diff_canvas_responses

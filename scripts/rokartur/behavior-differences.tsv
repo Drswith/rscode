@@ -189,7 +189,6 @@ RK-1037	next_theme_is_abyss_at_two_hundred_ms	active theme at 200ms was light-20
 RK-1038	accepting_quiet_light_writes_only_its_setting	accepting quiet left theme and picker ("light-modern", true)
 RK-1039	accepting_default_theme_removes_the_override	default theme wrote {"workbench.colorTheme":"dark-2026"}
 RK-1040	translated_settings_filter_is_checked	first localized filter was Some(("Modified", false))
-RK-1042	removing_a_binding_from_dirty_json_reports_the_error	dirty keybinding errors []
 RK-1043	recorded_chord_appears_in_shortcuts_table	saved binding missing from the shortcut table
 RK-1046	layout_settings_without_named_layout_explain_the_requirement	named layout prerequisite []
 RK-1200	output_draws_its_sgr_styles_with_the_themes_ansi_colors	Debug Console does not strip the bold red SGR codes from the rendered output
@@ -412,13 +411,8 @@ RK-3505	revert_block_edits_the_modified_side_whichever_side_has_the_focus	Before
 RK-3506	a_deleted_first_line_shows_at_the_top_of_line_one	Leading and trailing deletions should place their glyphs at offsets 0px (clipped from -4) and 16px, got [17, 17]
 RK-3511	quick_diff_peek_body_is_an_editor_of_the_model	Next quick diff should render an embedded editor below the modified second line, every pixel below the change remained identical
 RK-3512	closing_the_quick_diff_in_another_group_removes_its_zone	Before moving the editor the peek zone should occupy the old line-three hit area, a click still reached line 3
-RK-3000	keybindings_json_leaves_the_main_group_unchanged	keybindings JSON modal and main groups (false, ([["a.txt", "keybindings.json"]], 0))
-RK-3001	escape_from_keybindings_json_restores_the_main_file	Escape from keybindings.json left (false, "keybindings.json", ([["a.txt", "keybindings.json"]], 0))
-RK-3002	modal_off_preference_tabs_join_the_active_group	modal off preferences (true, ["keybindings.json"])
 RK-3003	default_keyboard_shortcuts_open_beside_the_user_file	default and editable keybinding groups ([["keybindings.json"]], 0)
-RK-3005	settings_json_replaces_the_settings_list_in_the_modal	settings list and main tabs after opening JSON (true, ["settings.json"])
 RK-3007	settings_modal_wheel_scrolls_only_the_list	wheel did not move visible settings rows upward
-RK-3008	maximized_settings_header_preserves_modal_on_json_click	maximized Open JSON removed the modal dock action
 RK-3009	closing_settings_reveals_the_prior_keyboard_shortcuts_search	modal stack after closing settings (true, false, "")
 RK-3010	modal_all_opens_a_file_outside_of_the_main_grid	modal all file routing (false, ["a.txt"])
 RK-3011	modal_all_keeps_the_main_grid_empty_for_a_diff	modal all diff routing (false, ["a.txt", "b.txt (History)"])
@@ -592,8 +586,8 @@ RK-4623	diagnostics_limit_warning_follows_visibility_setting	diagnostic limit ba
 RK-4700	changes_beside_wrapped_editor_scroll_frame_time	scroll frame time above original 8ms budget
 RK-4701	wrapped_editor_beside_changes_scroll_frame_time	scroll frame time above original 8ms budget
 RK-4702	problems_scroll_frame_time	scroll frame time above original 8ms budget
-RK-4703	settings_scroll_frame_time	scroll moved 60, expected more than 100
-RK-4704	settings_search_scroll_frame_time	scroll moved 43, expected more than 100
+RK-4703	settings_scroll_frame_time	scroll moved 59, expected more than 100
+RK-4704	settings_search_scroll_frame_time	scroll moved 42, expected more than 100
 RK-5407	no_folder_gitignore_warns	gitignore with no folder: []
 RK-5408	project_gitignore_offers_rust_template	no Rust template in Add Gitignore picker
 RK-5409	built_in_new_file_creates_untitled	expected untitled editor, got None

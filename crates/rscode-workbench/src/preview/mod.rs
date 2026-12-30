@@ -627,7 +627,7 @@ impl WorkbenchApp {
                 line_ending: active_tab.line_ending,
                 breadcrumbs: active_tab.breadcrumbs,
             };
-            if let Some(group) = self.editor_groups.active_group_mut() {
+            if let Some(group) = self.editor_groups.active_grid_group_mut() {
                 group.open_or_focus(preview_tab, false);
             }
         }

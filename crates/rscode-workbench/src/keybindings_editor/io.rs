@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::thread;
 
+use rscode_core::{BufferId, TextBuffer};
 use rscode_workspace::{
     KeybindingMutation, mutate_keybindings_jsonc, read_vscode_user_keybindings,
 };
@@ -24,6 +25,7 @@ pub(crate) enum KeybindingsIoRequest {
         fallback_jsonc: String,
     },
     OpenJson {
+        buffer_id: BufferId,
         path: PathBuf,
         fallback_jsonc: String,
     },
@@ -36,7 +38,7 @@ pub(crate) enum KeybindingsIoEvent {
         raw_jsonc: String,
         status: Option<(bool, String)>,
     },
-    JsonReady(PathBuf),
+    JsonReady(PathBuf, Box<TextBuffer>),
     Error(String),
 }
 
@@ -88,18 +90,22 @@ impl KeybindingsIoWorker {
                             fallback_jsonc,
                         } => handle_import_vscode(path.as_deref(), &fallback_jsonc),
                         KeybindingsIoRequest::OpenJson {
+                            buffer_id,
                             path,
                             fallback_jsonc,
                         } => {
-                            if !path.is_file() {
-                                let initial = ensure_array_doc(&fallback_jsonc);
-                                if let Err(err) = write_atomic(&path, &initial) {
-                                    KeybindingsIoEvent::Error(err.to_string())
-                                } else {
-                                    KeybindingsIoEvent::JsonReady(path)
+                            let read = || {
+                                if !path.is_file() {
+                                    write_atomic(&path, &ensure_array_doc(&fallback_jsonc))?;
                                 }
-                            } else {
-                                KeybindingsIoEvent::JsonReady(path)
+                                fs::read(&path)
+                            };
+                            match read() {
+                                Ok(bytes) => {
+                                    let buf = TextBuffer::from_bytes_auto_detect(buffer_id, Some(path.clone()), &bytes);
+                                    KeybindingsIoEvent::JsonReady(path, Box::new(buf))
+                                }
+                                Err(err) => KeybindingsIoEvent::Error(err.to_string()),
                             }
                         }
                         KeybindingsIoRequest::Shutdown => break,

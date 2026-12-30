@@ -272,6 +272,12 @@ impl WorkbenchApp {
             self.show_initial_hint(ui, session_idx, resp.rect(), cell_w);
         }
 
+        // Keep resizing the PTY behind overlays without sending it their input.
+        if self.preferences_modal_open() || self.pending_close_group.is_some() {
+            self.terminal_focused = false;
+            self.focus_terminal_pending = false;
+            return;
+        }
         // Mouse wheel scrolls display history of whichever pane is hovered.
         if resp.hovered() && ui.input().scroll != 0.0 {
             let lines = (ui.input().scroll / line_height).round() as i32;

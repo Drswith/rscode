@@ -75,7 +75,7 @@ impl WorkbenchApp {
             .filter(|_| env.is_filesystem_resource)
             .map(|t| t.language);
         env.editor_buffer = entry.is_some()
-            && !self.preferences_modal_open()
+            && (!self.preferences_modal_open() || self.editor_groups.modal.is_some())
             && tab.is_some_and(|t| t.kind == TabKind::Text || env.side_by_side_active);
         env.editor_writable = env.editor_buffer && !env.editor_read_only;
         env.empty_selection_clipboard = entry
