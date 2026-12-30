@@ -296,7 +296,8 @@ fn quick_open_lists_history_and_files_and_opens_at_the_line() {
     assert_eq!((tab.cursor_line, tab.cursor_col), (2, 3));
     shortcut(&mut h, "cmd-p");
     let items = h.app.quick_input_items();
-    assert_eq!(items[0].group, Some("Recently Opened"));
+    assert_eq!(items[0].inline_group, Some("recently opened"));
+    assert!(items.iter().all(|item| item.label != "b.txt"));
     assert_eq!(items[0].label, "a.txt");
     h.type_text("b.txt");
     h.settle();

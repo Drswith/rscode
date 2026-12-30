@@ -642,18 +642,17 @@ fn quick_files() -> (Fixture, Desktop) {
     (ws, h)
 }
 fn recent_filenames(h: &Desktop) -> Vec<String> {
-    let start = row(h, "Recently Opened");
-    // The filename column starts to the left of the description. Only
-    // consider labels drawn by the picker, after its first section header.
-    labels(h, picker(h))
+    let group = row(h, "recently opened");
+    let area = picker(h);
+    // Ignore tabs and breadcrumbs drawn behind the picker.
+    let mut files = labels(h, area)
         .into_iter()
-        .skip_while(|(_, r)| *r != start)
-        .take_while(|(s, _)| s != "Workspace Files")
         .filter(|(s, r)| {
-            r.x < start.x + 55. && ["README.md", "main.ts", "guide.md"].contains(&s.as_str())
+            r.x < area.x + 55. && ["README.md", "main.ts", "guide.md"].contains(&s.as_str())
         })
-        .map(|(s, _)| s)
-        .collect()
+        .peekable();
+    assert!(same_row(group, files.peek().unwrap().1));
+    files.map(|(s, _)| s).collect()
 }
 #[test]
 fn quick_open_delayed_file_appearance_preserves_the_highlighted_command() {
@@ -677,6 +676,8 @@ fn quick_open_delayed_file_appearance_preserves_the_highlighted_command() {
     assert_eq!(selected(&h), before);
     key(&mut h, Key::Escape);
     shortcut(&mut h, "cmd-p");
+    assert!(find(&h, picker(&h), "late.ts").is_none());
+    input(&mut h, "late.ts");
     row(&h, "late.ts");
 }
 fn reorder() -> (Fixture, Desktop) {
