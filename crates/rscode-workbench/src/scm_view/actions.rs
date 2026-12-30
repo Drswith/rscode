@@ -20,41 +20,40 @@ pub(super) fn render_changes_actions(
     when_ctx: WhenContext,
     state: &mut ScmViewState,
 ) -> ScmAction {
-    let mut act = ScmAction::None;
     let icon_fg = to_cpui_color(theme.colors.icon_fg);
-    let (view_cmd, view_label) = if state.view_as_tree {
-        ("workbench.scm.action.setListViewMode", "View as List")
-    } else {
-        ("workbench.scm.action.setTreeViewMode", "View as Tree")
-    };
-    let mut more_resp = None;
-    let mut show_view = false;
-    ui.row().gap(4).items_center().children(|ui| {
-        let actions = [
-            (
-                "check",
-                "✓",
-                "Commit",
-                Some(CommandId::GIT_COMMIT),
-                ScmAction::Commit,
-            ),
-            (
-                "refresh",
-                "↻",
-                "Refresh",
-                Some(CommandId::GIT_REFRESH),
-                ScmAction::Refresh,
-            ),
-        ];
-        let toolbar = crate::vsc_ui::action::Toolbar::new(
-            ui,
-            "scm.changes",
-            [view_cmd, CommandId::GIT_COMMIT.0, CommandId::GIT_REFRESH.0],
+    // scmViewPane.ts:1268–1314 places the next view mode in More by default.
+    let view = if state.view_as_tree {
+        (
+            "list-tree",
+            "≡",
+            "View as List",
+            CommandId("workbench.scm.action.setListViewMode"),
         )
-        .with_titles([view_label, actions[0].2, actions[1].2]);
-        show_view = toolbar.visible(0);
-        for (index, (icon, fallback, tip, cmd, emit)) in actions.into_iter().enumerate() {
-            let index = index + 1;
+    } else {
+        (
+            "list-flat",
+            "≡",
+            "View as Tree",
+            CommandId("workbench.scm.action.setTreeViewMode"),
+        )
+    };
+    let actions = [
+        view,
+        ("check", "✓", "Commit", CommandId::GIT_COMMIT),
+        ("refresh", "↻", "Refresh", CommandId::GIT_REFRESH),
+    ];
+    let toolbar = crate::vsc_ui::action::Toolbar::new(
+        ui,
+        "scm.changes",
+        actions.map(|(.., cmd)| cmd.0),
+    )
+    .with_titles(actions.map(|a| a.2))
+    .with_hidden_by_default([true, false, false])
+    .with_overflow();
+    let mut more_resp = None;
+    let mut selected = None;
+    ui.row().gap(4).items_center().children(|ui| {
+        for (index, (icon, fallback, tip, cmd)) in actions.into_iter().enumerate() {
             if !toolbar.visible(index) {
                 continue;
             }
@@ -67,9 +66,9 @@ pub(super) fn render_changes_actions(
             if btn.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
-            workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
+            workbench_tooltip(ui, &btn, tip, Some(cmd), Side::Bottom, keymap, when_ctx);
             if toolbar.attach(ui, &btn, index) {
-                act = emit;
+                selected = Some(index);
             }
         }
         let (_, resp) = ui
@@ -90,18 +89,12 @@ pub(super) fn render_changes_actions(
             keymap,
             when_ctx,
         );
-        crate::vsc_ui::action::button(ui, &resp, "scm.changes", true);
         more_resp = Some(resp);
     });
 
     if let Some(resp) = &more_resp {
         let mut routes = Vec::new();
-        let mut toggle_view = None;
-        let chosen = vsc_dropdown_menu(ui, resp, |menu| {
-            if show_view {
-                toggle_view = Some(menu.item(view_label).id());
-                menu.separator();
-            }
+        let (hidden, chosen) = toolbar.overflow_menu(ui, resp, keymap, when_ctx, |menu| {
             append_declared_commands(
                 menu,
                 MenuId::ScmTitle,
@@ -110,20 +103,23 @@ pub(super) fn render_changes_actions(
                 &mut routes,
             );
         });
-        if let Some(id) = chosen {
-            if Some(id) == toggle_view {
-                state.select_view(!state.view_as_tree, None);
-            }
-            for (rid, ract) in routes {
-                if rid == id {
-                    act = state.apply_overflow_action(ract);
-                    break;
-                }
-            }
+        if let Some(id) = chosen
+            && let Some((_, action)) = routes.into_iter().find(|(rid, _)| *rid == id)
+        {
+            return state.apply_overflow_action(action);
         }
+        selected = hidden.or(selected);
     }
 
-    act
+    if let Some(index) = selected {
+        let command = actions[index].3;
+        if command == view.3 {
+            state.select_view(!state.view_as_tree, None);
+        } else if let Some((action, true)) = git_action(command.0) {
+            return action;
+        }
+    }
+    ScmAction::None
 }
 
 pub(super) fn render_split_commit_button(

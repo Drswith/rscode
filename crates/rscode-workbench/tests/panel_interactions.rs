@@ -178,6 +178,42 @@ fn hide_and_restore_the_whole_split_button_from_either_half() {
 }
 
 #[test]
+fn terminal_overflow_shares_hidden_commands_with_the_action_bar() {
+    use rscode_workbench::vsc_ui::{VscMenuEntry, floating_menu::active_menu_entries};
+    let mut h = panel();
+    let more = |h: &Harness<WorkbenchApp>| {
+        let (max, y) = icon(h, "screen-full");
+        let glyph = VsCodeIconTheme::builtin().codicon_char("ellipsis").unwrap().to_string();
+        h.all(Role::Label).into_iter()
+            .filter(|e| e.name() == Some(&glyph) && (e.center().1 - y).abs() < 2. && e.center().0 < max)
+            .map(|e| e.center()).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap()
+    };
+    let plus = icon(&h, "add");
+    let button = more(&h);
+    h.secondary_click_at(button);
+    h.settle();
+    let rows = active_menu_entries();
+    assert!(matches!(rows.first(), Some(VscMenuEntry::Item { label, disabled: true, .. }) if label == "Hide"));
+    assert!(h.find(Role::Label, "Configure Keybinding").is_none());
+    h.click(Role::Label, "Split Terminal");
+    h.settle();
+    let count = h.app.terminals().len();
+    h.click_at(more(&h));
+    h.settle();
+    assert!(h.find(Role::Label, "Clear Terminal").is_some());
+    h.click(Role::Label, "Split Terminal");
+    h.settle();
+    assert_eq!(h.app.terminals().len(), count + 1);
+    assert_eq!(h.app.last_terminal_pane_count(), 2);
+    h.secondary_click_at(more(&h));
+    h.settle();
+    h.click(Role::Label, "Reset Menu");
+    h.settle();
+    assert_eq!(more(&h), button);
+    assert_eq!(icon(&h, "add"), plus);
+}
+
+#[test]
 fn panel_divider_only_claims_secondary_clicks_with_a_toolbar_menu() {
     let mut h = panel();
     for tab in ["Terminal", "Problems", "Output", "Debug Console"] {

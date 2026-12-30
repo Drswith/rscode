@@ -141,7 +141,6 @@ RK-618	the_tree_puts_folders_first_and_compresses_single_folders	SCM tree does n
 RK-619	the_list_sorts_by_path_then_by_name	SCM path order should place b.txt before a/c.txt, got ["c.txt", "b.txt", "a.txt"]
 RK-620	scm_tree_indentation_aligns_folder_and_file_icons_and_respects_tree_indent	workbench.tree.indent=16 gives 8px between SCM file label levels
 RK-621	the_more_actions_menu_shows_view_and_sort	View & Sort lists all five actions but leaves the default Sort Changes by Path unchecked
-RK-622	a_title_action_is_hidden_into_more_actions_and_reset	hiding Refresh removes its toolbar icon without adding it to More Actions
 RK-623	another_repositorys_scm_input_scrolls_with_the_wheel	wheel over the second repository six-line input moves the outer list before the last three lines
 RK-624	revealing_an_scm_resource_in_many_repositories_keeps_virtualization	the final resource of 24 repositories with 50 files each already has an offscreen label before reveal
 RK-805	files_revert_reloads_without_writing_and_is_undoable	revert did not reload clean disk contents, got ("xone\ntwo", true)

@@ -159,14 +159,22 @@ pub(super) fn render_single_repo(
                             remote,
                             ("workbench.scm.action.graph.refresh", "Refresh", "refresh"),
                         ];
+                        // Only Refresh has a Graph handler, including when moved to More.
                         let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "scm.history", actions.map(|a| a.0))
-                            .with_titles(actions.map(|a| a.1));
+                            .with_titles(actions.map(|a| a.1))
+                            .with_enabled(actions.map(|a| a.0 == "workbench.scm.action.graph.refresh"))
+                            .with_overflow();
+                        let mut has_hidden = false;
                         for (index, (command, tip, name)) in actions.into_iter().enumerate() {
-                            if command.is_empty() || !toolbar.visible(index) {
+                            if command.is_empty() {
+                                continue;
+                            }
+                            if !toolbar.visible(index) {
+                                has_hidden = true;
                                 continue;
                             }
                             let picker = name == "git-branch";
-                            let cmd = (name == "refresh").then_some(CommandId::GIT_REFRESH);
+                            let cmd = toolbar.enabled(index).then_some(CommandId::GIT_REFRESH);
                             let style = if picker {
                                 Style::row().h(20).pr(4).items_center()
                             } else {
@@ -190,7 +198,7 @@ pub(super) fn render_single_repo(
                             } else {
                                 super::graph::record_graph_toolbar_button(name, btn.rect());
                             }
-                            let activated = toolbar.attach_enabled(ui, &btn, index, cmd.is_some());
+                            let activated = toolbar.attach(ui, &btn, index);
                             if cmd.is_some() {
                                 workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
                                 if activated {
@@ -202,10 +210,23 @@ pub(super) fn render_single_repo(
                                 );
                             }
                         }
-                        let (_, more) = ui.container(Style::row().size(20, 20).center())
+                        let (_, more) = ui.container(Style::row().size(20, 20).rounded(4).center())
+                            .hover(|s| if has_hidden { s.bg(hover_bg) } else { s })
                             .children_with_response(|ui| super::render_toolbar_more(ui, icons, font_kinds, icon));
                         super::graph::record_graph_toolbar_button("more", more.rect());
-                        crate::vsc_ui::action::bind(ui, &more, "", "More Actions (unavailable)");
+                        if has_hidden {
+                            if more.hovered() {
+                                ui.set_cursor(cpui::CursorIcon::Pointer);
+                            }
+                            workbench_tooltip(ui, &more, "More Actions...", None, Side::Bottom, keymap, when_ctx);
+                            let (hidden, _) = toolbar.overflow_menu(ui, &more, keymap, when_ctx, |_| {});
+                            if hidden.is_some_and(|index| toolbar.enabled(index)) {
+                                header_action = ScmAction::Refresh;
+                            }
+                        } else {
+                            toolbar.attach_overflow(ui, &more);
+                            crate::vsc_ui::action::bind(ui, &more, "", "More Actions (unavailable)");
+                        }
                     });
                 }
             },

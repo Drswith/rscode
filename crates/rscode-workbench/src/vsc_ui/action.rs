@@ -8,6 +8,7 @@ pub(crate) use navigation::{
 use std::cell::RefCell;
 
 use cpui::{Response, Side, Ui};
+use rscode_workspace::{KeychordMachine, WhenContext};
 
 use super::{VscHoverTooltip, floating_menu};
 use crate::{CommandId, WorkbenchApp, menus::MenuWhenEnv};
@@ -97,7 +98,7 @@ impl<const N: usize> Toolbar<N> {
     }
 
     pub(crate) fn visible(&self, index: usize) -> bool {
-        ACTIONS.with_borrow(|s| {
+        !self.commands[index].is_empty() && ACTIONS.with_borrow(|s| {
             self.default_hidden[index] == s.toggled.contains(&(self.group, self.commands[index]))
         })
     }
@@ -136,21 +137,62 @@ impl<const N: usize> Toolbar<N> {
         button(ui, resp, self.group, true);
     }
 
+    pub(crate) fn with_enabled(mut self, enabled: [bool; N]) -> Self {
+        for (item, allowed) in self.enabled.iter_mut().zip(enabled) {
+            *item &= allowed;
+        }
+        self
+    }
+
+    fn hidden_items(
+        &self,
+        menu: &mut super::VscMenuBuilder,
+        bindings: Option<(&KeychordMachine, WhenContext)>,
+    ) -> [Option<usize>; N] {
+        std::array::from_fn(|i| {
+            let label = self.labels?[i];
+            if self.commands[i].is_empty() || self.visible(i) {
+                return None;
+            }
+            let enabled = self.enabled(i);
+            let id = match bindings {
+                Some((keymap, ctx)) => crate::menus::vsc_menu_item_for_cmd(
+                    menu, label, Some(CommandId(self.commands[i])), keymap, ctx, enabled,
+                ),
+                None => menu.item(label).disabled(!enabled).id(),
+            };
+            enabled.then_some(id)
+        })
+    }
+
     pub(crate) fn hidden_menu(&self, ui: &mut Ui<'_>, more: &Response) -> Option<&'static str> {
-        let titles = self.labels?;
         self.attach_overflow(ui, more);
         let mut routes = [None; N];
         let chosen = floating_menu::vsc_dropdown_menu_on_press(ui, more, |menu| {
-            for (i, title) in titles.into_iter().enumerate() {
-                if !self.visible(i) {
-                    let row = menu.item(title).disabled(!self.enabled(i));
-                    if self.enabled(i) {
-                        routes[i] = Some(row.id());
-                    }
-                }
-            }
+            routes = self.hidden_items(menu, None);
         })?;
         routes.iter().position(|id| *id == Some(chosen)).map(|i| self.commands[i])
+    }
+
+    // toolbar.ts:181–218. Hidden primary actions precede the ordinary secondary menu.
+    // Return a toolbar index or a secondary menu id, never both.
+    pub(crate) fn overflow_menu(
+        &self,
+        ui: &mut Ui<'_>,
+        more: &Response,
+        keymap: &KeychordMachine,
+        ctx: WhenContext,
+        secondary: impl FnOnce(&mut super::VscMenuBuilder),
+    ) -> (Option<usize>, Option<usize>) {
+        self.attach_overflow(ui, more);
+        let mut routes = [None; N];
+        let chosen = floating_menu::vsc_dropdown_menu(ui, more, |menu| {
+            routes = self.hidden_items(menu, Some((keymap, ctx)));
+            menu.separator();
+            secondary(menu);
+        });
+        let hidden = chosen.and_then(|id| routes.iter().position(|route| *route == Some(id)));
+        (hidden, chosen.filter(|_| hidden.is_none()))
     }
 
     // WorkbenchToolBar.getItemAction walks up from nested inputs and selects.
