@@ -301,6 +301,10 @@ impl WorkbenchApp {
 
     /// Opens a workspace file, respecting group locks (`preview = true` for single-click).
     pub fn open_file(&mut self, rel_path: &Path, preview: bool) -> bool {
+        self.open_file_at(rel_path, preview, None)
+    }
+
+    pub(crate) fn open_file_at(&mut self, rel_path: &Path, preview: bool, target: Option<u64>) -> bool {
         if rel_path
             .extension()
             .and_then(|e| e.to_str())
@@ -314,14 +318,15 @@ impl WorkbenchApp {
             }
             return self.open_workspace_file(rel_path).is_ok();
         }
-        self.open_file_with_history(rel_path, preview, true)
+        self.open_file_with_history(rel_path, preview, true, target)
     }
 
-    pub(crate) fn open_file_with_history(
+    pub(super) fn open_file_with_history(
         &mut self,
         rel_path: &Path,
         preview: bool,
         record_nav: bool,
+        target: Option<u64>,
     ) -> bool {
         let preview = preview && self.workbench_enable_preview;
         if self.auto_save.mode() == AutoSaveMode::OnFocusChange
@@ -333,7 +338,7 @@ impl WorkbenchApp {
         let Some(buf_id) = self.load_buffer_if_needed(rel_path) else {
             return false;
         };
-        self.show_loaded_document(rel_path, buf_id, preview, record_nav)
+        self.show_loaded_document_at(rel_path, buf_id, preview, record_nav, target)
     }
 
     pub(crate) fn show_loaded_document(
@@ -401,13 +406,15 @@ impl WorkbenchApp {
             line_ending,
             breadcrumbs: crumbs,
         };
-        let Some(group_id) = self.open_grid_tab(tab, preview, target) else {
+        let Some(group_id) = self.place_text_tab(tab, preview, target) else {
             return false;
         };
-        if group_id != self.editor_groups.active_group_id {
+        if self.editor_groups.active_group().is_none_or(|g| g.id != group_id) {
             return true;
         }
-        self.auto_reveal_in_explorer(rel_path);
+        if self.editor_groups.modal.is_none() {
+            self.auto_reveal_in_explorer(rel_path);
+        }
         self.nav_history.record_opened_file(rel_path);
         self.find_widget.mark_dirty();
         self.terminal_focused = false;

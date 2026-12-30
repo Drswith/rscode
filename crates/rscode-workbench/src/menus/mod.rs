@@ -604,9 +604,8 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn open_file_to_side(&mut self, rel_path: &Path) {
-        let split_id = self.editor_groups.split_active(crate::SplitAxis::Horizontal);
-        self.editor_groups.focus_group(split_id);
-        let _ = self.open_file(rel_path, false);
-        self.editor_group_count = self.editor_groups.leaf_count();
+        if let Some(split_id) = self.split_for_side_editor() {
+            self.open_file_at(rel_path, false, Some(split_id));
+        }
     }
 }

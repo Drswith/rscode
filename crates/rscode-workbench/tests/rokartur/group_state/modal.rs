@@ -305,15 +305,33 @@ fn closing_settings_reveals_the_prior_keyboard_shortcuts_search() {
 }
 const ALL: &str = r#"{"workbench.editor.useModal":"all"}"#;
 #[test]
-#[ignore = "explicit difference suite"]
 fn modal_all_opens_a_file_outside_of_the_main_grid() {
     let (_ws, mut h) = preferences(ALL);
     open(&mut h, "a.txt", false);
-    let actual = (h.app.preferences_modal_open(), names(&h));
-    assert!(
-        actual.0 && actual.1.is_empty(),
-        "[RK-3010] modal all file routing {actual:?}"
-    );
+    assert!(h.app.preferences_modal_open());
+    assert_eq!(names(&h), ["a.txt"]);
+    assert_eq!(grid(&h), (vec![vec![]], 0));
+    let id = h.app.active_buffer_id().unwrap();
+    open(&mut h, "a.txt", false);
+    assert_eq!(h.app.active_buffer_id(), Some(id));
+    assert_eq!(grid(&h), (vec![vec![]], 0));
+    shortcut(&mut h, "cmd-p");
+    assert!(h.app.quick_input_open);
+    h.key(Key::Escape);
+    h.settle();
+    assert!(!h.app.quick_input_open);
+    assert_eq!(h.app.active_buffer_id(), Some(id));
+    shortcut(&mut h, "cmd-p");
+    h.type_text("b.txt");
+    h.settle();
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(names(&h), ["b.txt"]);
+    assert_eq!(grid(&h), (vec![vec![]], 0));
+    h.key(Key::Escape);
+    h.settle();
+    assert!(!h.app.preferences_modal_open());
+    assert!(h.app.active_buffer_id().is_none());
 }
 #[test]
 #[ignore = "explicit difference suite"]
@@ -334,7 +352,8 @@ fn modal_all_keeps_the_main_grid_empty_for_a_diff() {
         .unwrap();
     h.settle();
     assert!(h.app.active_diff_tab().is_some());
-    let actual = (h.app.preferences_modal_open(), names(&h));
+    let main_tabs = grid(&h).0.into_iter().flatten().collect::<Vec<_>>();
+    let actual = (h.app.preferences_modal_open(), main_tabs);
     assert!(
         actual.0 && actual.1.is_empty(),
         "[RK-3011] modal all diff routing {actual:?}"

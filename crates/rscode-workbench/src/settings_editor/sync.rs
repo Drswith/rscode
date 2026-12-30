@@ -677,7 +677,7 @@ impl WorkbenchApp {
             line_ending: entry.buffer.line_ending(),
         };
         if modal {
-            return self.show_preferences_json(tab);
+            return self.show_modal_text(tab);
         }
         if let Some(group) = self.editor_groups.root.find_group_mut(group_id) {
             group.open_or_focus(tab, false);

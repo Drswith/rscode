@@ -52,6 +52,32 @@ impl EditorGroups {
         self.active_group_id = id;
     }
 
+    fn recent_groups(&self) -> impl Iterator<Item = &EditorGroup> {
+        let active = self.active_group_id;
+        std::iter::once(active)
+            .chain(
+                self.group_mru
+                    .iter()
+                    .rev()
+                    .copied()
+                    .filter(move |&id| id != active),
+            )
+            .filter_map(|id| self.root.find_group(id))
+    }
+
+    pub(crate) fn opened_group(&self, tab: &EditorTab) -> Option<u64> {
+        let mut opened = None;
+        for group in self.recent_groups() {
+            if let Some(index) = group.index_of(tab) {
+                if index == group.active_tab {
+                    return Some(group.id);
+                }
+                opened.get_or_insert(group.id);
+            }
+        }
+        opened
+    }
+
     // editorGroupFinder.ts:184–267. A locked group may still reveal its own editor.
     pub(crate) fn implicit_target(
         &mut self,
@@ -59,47 +85,23 @@ impl EditorGroups {
         reveal: bool,
         axis: SplitAxis,
     ) -> u64 {
-        let active = self.active_group_id;
-        let mut recent = std::iter::once(active)
-            .chain(
-                self.group_mru
-                    .iter()
-                    .rev()
-                    .copied()
-                    .filter(|&id| id != active),
-            )
-            .filter_map(|id| self.root.find_group(id));
-        let target = if reveal {
-            let mut opened = None;
-            for group in recent.clone() {
-                if let Some(index) = group.index_of(tab) {
-                    if index == group.active_tab {
-                        opened = Some(group.id);
-                        break;
-                    }
-                    opened.get_or_insert(group.id);
-                }
+        let opened = if reveal { self.opened_group(tab) } else { None };
+        let available = opened.or_else(|| {
+            self.recent_groups()
+                .find(|group| !group.is_locked || group.index_of(tab).is_some())
+                .map(|group| group.id)
+        });
+        let id = available.unwrap_or_else(|| {
+            // A normal split clones the current tab. A lock fallback starts empty.
+            let active = self.active_group_id;
+            let id = self.next_group_id;
+            self.next_group_id += 1;
+            if self.root.split_group(active, axis, id, None) {
+                id
+            } else {
+                active
             }
-            opened
-        } else {
-            None
-        };
-        let id = target
-            .or_else(|| {
-                recent
-                    .find(|group| !group.is_locked || group.index_of(tab).is_some())
-                    .map(|group| group.id)
-            })
-            .unwrap_or_else(|| {
-                // A normal split clones the current tab. A lock fallback starts empty.
-                let id = self.next_group_id;
-                self.next_group_id += 1;
-                if self.root.split_group(active, axis, id, None) {
-                    id
-                } else {
-                    active
-                }
-            });
+        });
         self.activate(id);
         id
     }

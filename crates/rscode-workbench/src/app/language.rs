@@ -201,7 +201,7 @@ impl WorkbenchApp {
         let Some(target) = self.nav_history.go_back(current) else {
             return;
         };
-        if self.open_file_with_history(&target.path, false, false) {
+        if self.open_file_with_history(&target.path, false, false, None) {
             self.goto_line_in_active_tab(target.line_1, Some(target.col_1));
         }
     }
@@ -212,7 +212,7 @@ impl WorkbenchApp {
         let Some(target) = self.nav_history.go_forward(current) else {
             return;
         };
-        if self.open_file_with_history(&target.path, false, false) {
+        if self.open_file_with_history(&target.path, false, false, None) {
             self.goto_line_in_active_tab(target.line_1, Some(target.col_1));
         }
     }
@@ -346,9 +346,15 @@ impl WorkbenchApp {
         {
             self.nav_history.record_jump(cur);
         }
+        self.jump_to_location_in_group(path, line_0, col_utf16, None);
+    }
+
+    pub(crate) fn jump_to_location_in_group(
+        &mut self, path: &Path, line_0: u32, col_utf16: u32, target: Option<u64>,
+    ) {
         let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         let rel = relativize_path(path, root);
-        if !self.open_file_with_history(&rel, false, false) {
+        if !self.open_file_with_history(&rel, false, false, target) {
             return;
         }
         let col_1 = if let Some(entry) = self.active_buffer_entry() {

@@ -96,11 +96,6 @@ impl WorkbenchApp {
                 }
                 continue;
             }
-            if self.editor_groups.modal.as_ref().is_some_and(|group| {
-                group.tabs.iter().any(|open| open.rel_path == tab.rel_path)
-            }) {
-                continue;
-            }
             self.close_buffer_if_unreferenced(&tab.rel_path);
         }
         self.sync_active_metadata();

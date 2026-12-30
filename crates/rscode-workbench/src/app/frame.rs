@@ -30,7 +30,7 @@ impl WorkbenchApp {
             self.poll_shortcuts(ui);
             return;
         }
-        if self.preferences_modal_open() {
+        if self.preferences_modal_open() && !(self.quick_input_open && self.editor_groups.modal.is_some()) {
             if !action::navigate_in(ui, self.editor_groups.modal.is_none(), "preferences.title") && !ui.key_pressed(Key::Escape) {
                 self.poll_shortcuts(ui);
             }
@@ -127,13 +127,21 @@ impl App for WorkbenchApp {
         crate::vsc_ui::tooltip::with_hover_delay(hover_delay, || {
             self.render_six_zones(ui, win_w, win_h);
 
-            // Floating Quick Input overlay (top-centered 600px wide, y = 36)
+            // Quick Open belongs above a text editor, including a floating one.
+            let text_modal = self.editor_groups.modal.is_some();
+            let render_modal = |app: &mut Self, ui: &mut Ui<'_>| {
+                let _scope = enter_hover_group(HoverGroup::Preferences);
+                app.render_preferences_modal(ui, win_w, win_h);
+            };
+            if text_modal {
+                render_modal(self, ui);
+            }
             crate::vsc_ui::tooltip::with_hover_group(HoverGroup::QuickInput, || {
                 self.render_quick_input(ui);
             });
-            crate::vsc_ui::tooltip::with_hover_group(HoverGroup::Preferences, || {
-                self.render_preferences_modal(ui, win_w, win_h);
-            });
+            if !text_modal {
+                render_modal(self, ui);
+            }
             crate::vsc_ui::tooltip::with_hover_group(HoverGroup::Notifications, || {
                 self.render_notifications_overlay(ui, win_w, win_h);
             });
