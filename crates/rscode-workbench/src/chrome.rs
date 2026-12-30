@@ -440,9 +440,8 @@ impl WorkbenchApp {
             });
 
         let menu_bar_visible = self.menu_bar_visibility != MenuBarVisibility::Hidden;
-        let tb_secondary = !child_secondary_clicked
-            && ui.input().secondary
-            && ui.pointer().is_some_and(|(px, py)| tb_resp.rect().contains(px, py));
+        // A floating picker may cover the title bar. Only delegate hits on its own layer.
+        let tb_secondary = !child_secondary_clicked && ui.input().secondary && tb_resp.hovered();
         let tb_ctx_action = if !child_secondary_clicked {
             render_title_bar_context_menu(
                 ui,

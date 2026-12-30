@@ -18,6 +18,89 @@ fn desktop() -> Harness<WorkbenchApp> {
     h
 }
 
+fn open_picker_text_menu(h: &mut Harness<WorkbenchApp>, shortcut: &str, query: &str) -> cpui::Rect {
+    h.shortcut(Shortcut::parse(shortcut).unwrap());
+    h.settle();
+    if !query.is_empty() {
+        h.type_text(query);
+        h.settle();
+    }
+    let input = h.all(Role::TextInput).into_iter().max_by_key(|e| e.rect().w as i32).unwrap();
+    let (rect, point) = (input.rect(), input.center());
+    assert!(point.1 < 35.);
+    h.secondary_click_at(point);
+    h.settle();
+    rect
+}
+
+#[test]
+fn picker_text_menu_owns_secondary_click_and_the_first_escape() {
+    for shortcut in ["cmd-p", "cmd-shift-p"] {
+        let mut h = desktop();
+        open_picker_text_menu(&mut h, shortcut, "");
+        let paste = h.get(Role::MenuItem, "Paste");
+        let menus = h.all(Role::Menu);
+        assert_eq!(menus.len(), 1);
+        assert!(menus[0].rect().contains(paste.center().0, paste.center().1));
+        assert!(active_menu_rect().is_none(), "title bar also opened behind {shortcut}");
+
+        h.key(Key::Escape);
+        h.settle();
+        assert!(h.all(Role::MenuItem).is_empty());
+        assert!(h.app.quick_input_open);
+        h.key(Key::Escape);
+        h.settle();
+        assert!(!h.app.quick_input_open);
+    }
+}
+
+#[test]
+fn picker_defers_navigation_and_acceptance_to_the_input_menu() {
+    let mut h = desktop();
+    open_picker_text_menu(&mut h, "cmd-shift-p", "File: ");
+    let selection = h.app.quick_input_selected;
+    h.key(Key::Enter);
+    h.settle();
+    assert!(h.app.quick_input_open);
+    assert!(h.find(Role::MenuItem, "Select All").is_some());
+    h.key(Key::Down);
+    h.settle();
+    assert_eq!(h.app.quick_input_selected, selection);
+    h.key(Key::Up);
+    h.settle();
+    assert_eq!(h.focused().unwrap().name(), Some("Select All"));
+    h.key(Key::Enter);
+    h.settle();
+    assert!(h.all(Role::MenuItem).is_empty());
+    assert!(h.app.quick_input_open);
+    h.key(Key::Down);
+    h.settle();
+    assert_eq!(h.app.quick_input_selected, selection + 1);
+    h.type_text(">Save");
+    h.settle();
+    assert_eq!(h.app.quick_input_query, ">Save");
+}
+
+#[test]
+fn picker_text_menu_ignores_disabled_clicks_and_releases_keys_on_outside_click() {
+    let mut h = desktop();
+    let input = open_picker_text_menu(&mut h, "cmd-p", "");
+    let cut = h.get(Role::MenuItem, "Cut");
+    assert!(cut.node.is_disabled());
+    h.click_at(cut.center());
+    h.settle();
+    h.key(Key::Down);
+    h.settle();
+    assert_eq!(h.focused().unwrap().name(), Some("Paste"));
+    h.click_at((input.x + 8., input.y + input.h / 2.));
+    h.settle();
+    assert!(h.all(Role::Menu).is_empty());
+    assert!(h.app.quick_input_open);
+    h.key(Key::Escape);
+    h.settle();
+    assert!(!h.app.quick_input_open);
+}
+
 #[test]
 fn overlaid_action_owns_the_input_hover_even_when_disabled() {
     let mut h = desktop();

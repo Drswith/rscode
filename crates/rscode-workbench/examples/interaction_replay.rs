@@ -109,6 +109,10 @@ fn bounds(r: Rect) -> [f32; 4] {
     [r.x, r.y, r.w, r.h]
 }
 
+fn menu_open(h: &Harness<desktop::ReplayApp>) -> bool {
+    active_menu_rect().is_some() || !h.all(Role::Menu).is_empty()
+}
+
 fn run(root: &Path, dir: &Path) -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(dir.join("baseline.json"))?)?;
     let ws = root.join("workspace");
@@ -160,6 +164,7 @@ fn run(root: &Path, dir: &Path) -> Result<()> {
     let mut window_inputs = Vec::new();
     let mut origin: Option<[i32; 4]> = None;
     let mut context = false;
+    let mut sent_escape = false;
     let added = ws.join("audit-added.txt");
     let mut created = false;
     let mut armed = None;
@@ -193,17 +198,16 @@ fn run(root: &Path, dir: &Path) -> Result<()> {
             point[1] += dy;
         }
         let pos = (point[0] as f32, point[1] as f32);
-        // Independently dismiss menus. A missing RSCode menu must not make Escape
-        // close the settings editor, or leave an unexpected menu over the next row.
-        if context && step.op != "key" {
+        // Honor recorded dismissals. An extra Escape before a backdrop click
+        // or after a recorded Escape can close the window underneath the menu.
+        if step.op != "key" && std::mem::take(&mut context) && !sent_escape && step.phase != "backdrop" {
             for _ in 0..3 {
-                if active_menu_rect().is_none() {
+                if !menu_open(&h) {
                     break;
                 }
                 h.key(Key::Escape);
                 h.frame();
             }
-            context = false;
         }
         let before = (step.phase == "context").then(|| h.snapshot().pixels.clone());
         if raw && matches!(step.op.as_str(), "move" | "down") {
@@ -254,7 +258,8 @@ fn run(root: &Path, dir: &Path) -> Result<()> {
                 opens += h.frame().open_windows.len();
             }
             "key" if step.key == "Escape" => {
-                if !context || active_menu_rect().is_some() {
+                sent_escape = true;
+                if !context || menu_open(&h) {
                     opens += h.key(Key::Escape).open_windows.len();
                 }
             }
@@ -289,6 +294,7 @@ fn run(root: &Path, dir: &Path) -> Result<()> {
                 h.move_to(pos);
                 h.secondary_click_at(pos);
                 context = !raw && step.phase == "context";
+                sent_escape = false;
             }
             "middle" => {
                 h.move_to(pos);
@@ -418,6 +424,9 @@ fn run(root: &Path, dir: &Path) -> Result<()> {
         if shot || (menu.is_some() && matches!(step.phase.as_str(), "base" | "context" | "release"))
         {
             data["menuRows"] = desktop::menu_rows(&active_menu_entries());
+        }
+        if menu.is_none() {
+            desktop::record_input_menu(&h, &mut data);
         }
         if reference.get("menuPath").is_some() {
             desktop::menu_path(&mut data);
