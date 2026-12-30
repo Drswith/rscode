@@ -247,7 +247,8 @@ pub(super) fn update_submenu_hover_state(
                 .is_some_and(|(prev, rect)| prev != cur && point_in_safe_triangle(cur, prev, rect));
             if diagonal {
                 now + SUBMENU_HOVER_DELAY
-            } else if tel.hovered_idx.is_some() {
+            } else if tel.over_parent_row {
+                // Disabled actions still occupy a row. Separators and padding do not.
                 now + SUBMENU_HIDE_DELAY
             } else {
                 now

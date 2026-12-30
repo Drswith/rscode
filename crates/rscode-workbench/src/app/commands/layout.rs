@@ -1,7 +1,14 @@
 //! VS Code panelActions.ts and layoutActions.ts expose the same actions in F1 and menus.
 use crate::menus::ChromeContextAction::{self, MoveSideBar, SetPanelAlignment, SetPanelLocation};
-use crate::{PanelAlignment as Align, PanelLocation as Dock};
+use crate::{
+    PanelAlignment as Align, PanelLocation as Dock, ViewContainerId, ViewSlot, WorkbenchApp,
+};
 use rscode_workspace::{CommandDescriptor, CommandId, CommandRegistry};
+
+pub(super) const MOVE_VIEW: CommandId = CommandId("workbench.action.moveView");
+pub(super) const MOVE_PANEL: CommandId = CommandId("workbench.action.movePanelToSecondarySideBar");
+pub(super) const MOVE_SECONDARY: CommandId =
+    CommandId("workbench.action.moveSecondarySideBarToPanel");
 
 const ACTIONS: &[(&str, &str, ChromeContextAction)] = &[
     (
@@ -52,9 +59,17 @@ const ACTIONS: &[(&str, &str, ChromeContextAction)] = &[
 ];
 
 pub(in crate::app) fn register(commands: &mut CommandRegistry) {
-    for &(id, title, _) in ACTIONS {
+    for (id, title) in ACTIONS
+        .iter()
+        .map(|&(id, title, _)| (CommandId(id), title))
+        .chain([
+            (MOVE_VIEW, "Move View"),
+            (MOVE_PANEL, "Move Panel Views To Secondary Side Bar"),
+            (MOVE_SECONDARY, "Move Secondary Side Bar Views To Panel"),
+        ])
+    {
         commands.register(CommandDescriptor {
-            id: CommandId(id),
+            id,
             category: "View",
             title,
         });
@@ -66,6 +81,68 @@ pub(super) fn action(id: CommandId) -> Option<ChromeContextAction> {
         .iter()
         .find(|entry| entry.0 == id.0)
         .map(|entry| entry.2.clone())
+}
+
+impl WorkbenchApp {
+    // panelActions.ts: MoveViewsBetweenPanelsAction moves containers, preserving their children.
+    pub(super) fn move_panel_views(&mut self, from: ViewSlot, to: ViewSlot) {
+        let registry = &self.view_containers;
+        let containers: Vec<_> = registry
+            .views_in(from)
+            .iter()
+            .filter(|id| **id != ViewContainerId::Preview && registry.is_container(id))
+            .cloned()
+            .collect();
+        let Some(first) = containers.first() else {
+            return;
+        };
+        let active = [to, from]
+            .into_iter()
+            .filter_map(|slot| registry.active_view(slot))
+            .find(|id| **id != ViewContainerId::Preview)
+            .unwrap_or(first)
+            .clone();
+        for id in containers {
+            self.view_containers.move_to_slot(id, to);
+        }
+        let secondary = to == ViewSlot::SecondarySideBar;
+        self.view_containers.ports_in_secondary = secondary;
+        self.panel_visible = !secondary;
+        self.auxiliary_bar_visible = secondary;
+        self.reveal_view_slot(&active);
+        self.sync_legacy_view_fields_from_registry();
+    }
+}
+
+#[test]
+fn moving_panel_containers_preserves_groups_and_existing_selection() {
+    use crate::ViewContainerId::{Output, Preview, Problems, Timeline};
+    use ViewSlot::{Panel, SecondarySideBar};
+
+    let mut app = WorkbenchApp::default();
+    app.dock_view_in(Timeline, Problems);
+    app.execute_command(MOVE_PANEL);
+    assert!(app.auxiliary_bar_visible && !app.panel_visible);
+    assert!(app.view_containers.ports_in_secondary);
+    assert_eq!(
+        app.view_containers.active_view(SecondarySideBar),
+        Some(&Problems)
+    );
+    app.execute_command(MOVE_SECONDARY);
+    assert!(app.panel_visible && !app.auxiliary_bar_visible);
+    app.move_view_to_slot(Output, SecondarySideBar);
+    app.execute_command(MOVE_PANEL);
+    assert!(app.view_containers.panel.is_empty());
+    assert_eq!(
+        app.view_containers.active_view(SecondarySideBar),
+        Some(&Output)
+    );
+    app.execute_command(MOVE_SECONDARY);
+    assert_eq!(app.view_containers.secondary, [Preview]);
+    assert!(!app.view_containers.ports_in_secondary);
+    assert_eq!(app.view_containers.active_view(Panel), Some(&Output));
+    assert_eq!(app.view_containers.container_of(&Timeline), &Problems);
+    assert_eq!(app.view_containers.slot_of(&Timeline), Panel);
 }
 
 #[test]

@@ -14,6 +14,8 @@ use std::{fs, time::Duration};
 use support::{Desktop, Fixture, center, desktop, fixture, icon, shortcut, wait_for};
 
 type Point = (f32, f32);
+const EMPTY_OUTLINE: &str = "The active editor cannot provide outline information.";
+
 fn start(tmp: &Fixture, session: &str) -> Desktop {
     let mut app = WorkbenchApp::with_options(
         vec![tmp.0.join("project")],
@@ -276,7 +278,7 @@ fn move_outline_to_panel(h: &mut Desktop) {
     click(h, dest);
     let r = panel(h);
     assert!(tabs(h, r).iter().any(|name| name == "outline"));
-    assert!(shown(h, r, "No active editor.") && !shown(h, primary(h), "Outline"));
+    assert!(shown(h, r, EMPTY_OUTLINE) && !shown(h, primary(h), "Outline"));
 }
 
 fn return_outline(h: &mut Desktop) {
@@ -289,9 +291,15 @@ fn return_outline(h: &mut Desktop) {
 fn outline_panel_entry_round_trip() {
     let (_f, mut h) = window();
     move_outline_to_panel(&mut h);
-    return_outline(&mut h);
-    let exp = activity(&h, "files");
-    click(&mut h, exp);
+    // Moving back to Explorer is distinct from creating a standalone side bar entry.
+    run(&mut h, CommandId("workbench.action.moveView"));
+    for query in ["Outline", "Explorer"] {
+        h.type_text(query);
+        h.settle();
+        h.key(cpui::Key::Enter);
+        h.settle();
+    }
+    assert!(!h.app.quick_input_open);
     let r = primary(&h);
     assert!(
         shown(&h, r, "visible.txt") && shown(&h, r, "Outline") && !shown(&h, panel(&h), "Outline")
@@ -299,19 +307,17 @@ fn outline_panel_entry_round_trip() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn outline_is_last_panel_tab() {
     let (_f, mut h) = window();
     move_outline_to_panel(&mut h);
     let actual = tabs(&h, panel(&h));
     assert!(
         actual.last().is_some_and(|s| s == "outline"),
-        "[RK-9603] The new Outline tab should be last in the panel, saw {actual:?}"
+        "The new Outline tab should be last in the panel, saw {actual:?}"
     );
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn panel_to_secondary_keeps_problems_active() {
     let (_f, mut h) = window();
     problems(&mut h);
@@ -331,7 +337,7 @@ fn panel_to_secondary_keeps_problems_active() {
                 secondary(&h),
                 "No problems have been detected in the workspace."
             ),
-        "[RK-9605] Move Panel to Secondary Side Bar should transfer all tabs and keep Problems visible, got {actual:?}"
+        "Move Panel to Secondary Side Bar should transfer all tabs and keep Problems visible, got {actual:?}"
     );
     run(
         &mut h,
@@ -464,7 +470,6 @@ fn source_control_location_follows_user_session() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn secondary_to_panel_returns_problems() {
     let (_f, mut h) = window();
     problems(&mut h);
@@ -484,13 +489,13 @@ fn secondary_to_panel_returns_problems() {
     let actual = tabs(&h, panel(&h));
     assert!(
         actual == expected,
-        "[RK-9604] Moving the secondary side bar back to the panel should restore the Problems tab in its previous order, saw {actual:?}"
+        "Moving the secondary side bar back to the panel should restore the Problems tab in its previous order, saw {actual:?}"
     );
 }
 
 fn standalone_outline(h: &Desktop) -> bool {
     let r = primary(h);
-    shown(h, r, "Outline") && shown(h, r, "No active editor.") && !shown(h, r, "visible.txt")
+    shown(h, r, "Outline") && shown(h, r, EMPTY_OUTLINE) && !shown(h, r, "visible.txt")
 }
 
 #[test]
@@ -509,5 +514,5 @@ fn standalone_outline_active_in_reopened_primary() {
     let h = start(&f, "session.jsonc");
     let r = primary(&h);
     assert!(shown(&h, r, "Explorer") && shown(&h, r, "visible.txt") && !shown(&h, r, "Outline"));
-    assert!(shown(&h, panel(&h), "Outline") && shown(&h, panel(&h), "No active editor."));
+    assert!(shown(&h, panel(&h), "Outline") && shown(&h, panel(&h), EMPTY_OUTLINE));
 }

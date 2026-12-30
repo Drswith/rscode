@@ -109,7 +109,6 @@ fn timeline_select_older_then_newer_exposes_compare_selected() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn timeline_without_provider_after_last_editor_closes() {
     let t = project();
     let mut h = history(&t);
@@ -141,6 +140,6 @@ fn timeline_without_provider_after_last_editor_closes() {
         messages
             .iter()
             .any(|s| s == "The active editor cannot provide timeline information."),
-        "[RK-8409] Without a workspace provider closing the last editor should explain that the active editor cannot provide timeline information, got {messages:?}"
+        "Without a workspace provider closing the last editor should explain that the active editor cannot provide timeline information, got {messages:?}"
     );
 }

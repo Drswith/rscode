@@ -141,11 +141,14 @@ impl WorkbenchApp {
         let max_h = (win_h * 0.4 / 44.0).floor() * 44.0 + 6.0;
         let raw_h = items.len() as f32 * row_h + group_header_count as f32 * group_h;
         let list_h = raw_h.max(row_h).min(max_h);
+        // quickInput.css: title line, vertical padding and Modern titlebar inset.
+        let title_h = 13.0 * 1.4 + 6.0 + if modern_ui { 2.0 } else { 0.0 };
+        let move_title_h = if controller == QuickInputMode::MoveViewDestination { title_h } else { 0.0 };
         let header_h = if is_customize_layout {
             // title line + padding + hidden-input margin + Modern titlebar inset + border
-            13.0 * 1.4 + 6.0 + 4.0 + if modern_ui { 3.0 } else { 1.0 }
+            title_h + 5.0
         } else {
-            39.0
+            39.0 + move_title_h
         };
         let bottom = if is_customize_layout { 12.0 } else { 8.0 };
         let modal_h = header_h + list_h + bottom;
@@ -200,7 +203,15 @@ impl WorkbenchApp {
                 }
 
                 let header_px = if is_customize_layout { 0.0 } else { 6.0 };
-                ui.container(Style::column().w_fill().px(header_px).pt(header_px + 1.0))
+                if let Some(view) = &self.view_containers.moving_view {
+                    ui.container(Style::row().absolute().top(1).left(1).right(1).h(title_h).center()
+                        .rounded_t(modal_radius).bg(to_cpui_color(self.colors.quick_input_title_bg)))
+                        .children(|ui| {
+                            ui.text(format_args!("View: Move {}", Self::move_view_label(view, &nls)))
+                                .text_size(13).text_color(fg);
+                        });
+                }
+                ui.container(Style::column().w_fill().px(header_px).pt(header_px + 1.0 + move_title_h))
                     .children(|ui| {
                 if is_customize_layout {
                     // `hide_input = true` title bar (`quickInput.css:113`: centered title, right buttons).
@@ -306,7 +317,10 @@ impl WorkbenchApp {
                                 }
                                 last_group = item.group;
 
-                                let inline_sep_label = item.inline_group.filter(|_| item.inline_group != last_inline_group);
+                                let view_group = controller == QuickInputMode::MoveView && !item.hint.is_empty();
+                                let inline_sep_label = if view_group { Some(item.hint.as_str()) } else {
+                                    item.inline_group.filter(|_| item.inline_group != last_inline_group)
+                                };
                                 let show_sep_border = inline_sep_label.is_some() && idx > 0;
                                 if item.inline_group.is_some() {
                                     last_inline_group = item.inline_group;
@@ -465,7 +479,7 @@ impl WorkbenchApp {
                                                             }
                                                         },
                                                     );
-                                                } else if !item.hint.is_empty() {
+                                                } else if !view_group && !item.hint.is_empty() {
                                                     ui.text(&item.hint)
                                                         .text_size(11.0)
                                                         .text_color(row_sep_fg);

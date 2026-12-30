@@ -425,17 +425,17 @@ impl WorkbenchApp {
     }
 
     fn secondary_has_view(&self) -> bool {
+        self.view_containers.secondary.iter().any(|id| self.secondary_tab_visible(id))
+    }
+
+    pub(crate) fn secondary_tab_visible(&self, id: &ViewContainerId) -> bool {
         // paneCompositePart.ts:280. The built-in preview contributes content only for Markdown.
-        match self.view_containers.secondary.as_slice() {
-            [] => false,
-            [ViewContainerId::Preview] => self
-                .editor_groups
-                .active_group()
-                .and_then(|g| g.active_tab_ref())
-                .and_then(|tab| self.preview.markdown_doc(&tab.rel_path))
-                .is_some(),
-            _ => true,
-        }
+        self.view_containers.is_container(id) && (*id != ViewContainerId::Preview || self
+            .editor_groups
+            .active_group()
+            .and_then(|g| g.active_tab_ref())
+            .and_then(|tab| self.preview.markdown_doc(&tab.rel_path))
+            .is_some())
     }
 
     fn render_empty_secondary(&mut self, ui: &mut Ui<'_>, maximized: &mut bool) {

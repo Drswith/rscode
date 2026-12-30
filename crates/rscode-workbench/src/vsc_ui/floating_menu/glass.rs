@@ -74,7 +74,11 @@ fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32,
         } else {
             STROKE_THICKNESS / 2.0
         };
-    for id in &app.view_containers.panel {
+    for entry in app.view_containers.panel_entries() {
+        let Some((_, id)) = entry else {
+            left += super::text_width(ui, app.shell_metrics.header_label("PORTS", "Ports")) + 2.0 * pad;
+            continue;
+        };
         if id.to_panel_tab().is_some_and(|t| {
             (t == crate::PanelTab::Problems && !app.problems_visibility)
                 || (bar.unpinned[t as usize] && *id != app.view_containers.active_panel)
@@ -443,7 +447,7 @@ fn list_ink(app: &WorkbenchApp, ui: &Ui<'_>, mut add: impl FnMut(f32, f32, f32, 
             .view_containers
             .primary
             .iter()
-            .filter(|id| id.show_in_activity_bar())
+            .filter(|id| app.view_containers.activity_icon(id))
         {
             add(
                 x,

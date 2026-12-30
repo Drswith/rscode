@@ -195,6 +195,131 @@ fn relocating_outline_and_scm_persists_4col_session_and_resets_defaults() {
 }
 
 #[test]
+fn docked_views_render_once_survive_restart_and_reset_to_their_default_containers() {
+    use ViewContainerId::{Explorer, Outline, Problems, Search, Timeline};
+    use ViewSlot::{Panel, PrimarySideBar, SecondarySideBar};
+    use cpui_test::Role;
+
+    let dir = temp_path("docked");
+    let workspace = dir.join("project");
+    fs::create_dir(&workspace).unwrap();
+    fs::write(workspace.join("visible.txt"), "hello").unwrap();
+    let start = || {
+        let (setup, kinds) = make_setup(1440, 900);
+        let mut app = WorkbenchApp::with_options(
+            vec![workspace.clone()],
+            Platform::host(),
+            None,
+            Some(dir.join("session.jsonc")),
+            false,
+        );
+        app.set_font_kinds(kinds);
+        let mut h = Harness::with(setup, app);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while h.app.workspace_index.as_ref().is_none_or(|i| i.file_count() != 1) {
+            assert!(Instant::now() < deadline, "workspace index timed out");
+            h.frame();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        h.settle();
+        h
+    };
+    let labels = |h: &Harness<WorkbenchApp>, area: cpui::Rect, name: &str| {
+        h.all(Role::Label)
+            .into_iter()
+            .filter(|e| area.contains(e.center().0, e.center().1))
+            .filter(|e| e.name().is_some_and(|s| s.eq_ignore_ascii_case(name)))
+            .count()
+    };
+    let has_search_input = |h: &Harness<WorkbenchApp>, side: cpui::Rect| {
+        h.all(Role::TextInput)
+            .into_iter()
+            .any(|e| side.contains(e.center().0, e.center().1))
+    };
+    let mut h = start();
+    h.app.move_view_to_slot(Outline, Panel);
+    h.settle();
+    assert!(labels(&h, h.app.last_layout.panel_rect.unwrap(), "Outline") > 0);
+    assert_eq!(labels(&h, h.app.last_layout.side_bar_rect.unwrap(), "Outline"), 0);
+
+    h.app.detach_view_to_slot(Timeline, PrimarySideBar);
+    h.settle();
+    let side = h.app.last_layout.side_bar_rect.unwrap();
+    assert_eq!(h.app.view_containers.container_of(&Timeline), &Timeline);
+    assert!(labels(&h, side, "Timeline") > 0);
+    assert_eq!(labels(&h, side, "visible.txt"), 0);
+
+    h.app.dock_view_in(Timeline, Problems);
+    h.app.dock_view_in(Search, Explorer);
+    h.settle();
+    let check_docked = |h: &Harness<WorkbenchApp>| {
+        let views = &h.app.view_containers;
+        for (id, owner, slot) in [
+            (Outline, Outline, Panel),
+            (Timeline, Problems, Panel),
+            (Search, Explorer, PrimarySideBar),
+        ] {
+            assert_eq!(views.container_of(&id), &owner);
+            assert_eq!(views.slot_of(&id), slot);
+            let count = [PrimarySideBar, SecondarySideBar, Panel]
+                .into_iter()
+                .flat_map(|s| views.views_in(s))
+                .filter(|view| **view == id)
+                .count();
+            assert_eq!(count, 1, "{id:?} must have a single location");
+        }
+        let side = h.app.last_layout.side_bar_rect.unwrap();
+        let panel = h.app.last_layout.panel_rect.unwrap();
+        assert_eq!(labels(h, side, "visible.txt"), 1);
+        assert_eq!(labels(h, side, "Timeline"), 0);
+        assert_eq!(labels(h, side, "Outline"), 0);
+        assert!(labels(h, panel, "Problems") > 0);
+        assert_eq!(labels(h, panel, "Timeline"), 1);
+        assert_eq!(labels(h, panel, "Outline"), 1);
+        assert!(has_search_input(h, side));
+    };
+    check_docked(&h);
+    let side = h.app.last_layout.side_bar_rect.unwrap();
+    let header = h.all(Role::Label).into_iter()
+        .find(|e| e.name() == Some("Search") && side.contains(e.center().0, e.center().1))
+        .unwrap().rect();
+    h.click_at((header.x + 2., header.y + header.h / 2.));
+    h.settle();
+    assert!(!has_search_input(&h, side));
+    h.app.execute_command(CommandId::VIEW_SEARCH);
+    h.settle();
+    check_docked(&h);
+    h.app.save_session_now().unwrap();
+    drop(h);
+    let mut h = start();
+    check_docked(&h);
+
+    h.app.execute_command(CommandId("workbench.action.movePanelToSecondarySideBar"));
+    h.settle();
+    assert!(h.app.last_layout.panel_rect.is_none());
+    h.app.execute_command(CommandId::TOGGLE_PANEL);
+    h.settle();
+    let empty = h.app.last_layout.panel_rect.unwrap();
+    assert_eq!(labels(&h, empty, "Drag a view here to display."), 1);
+    assert_eq!(labels(&h, empty, "Timeline"), 0);
+    h.app.execute_command(CommandId("workbench.action.moveSecondarySideBarToPanel"));
+    h.settle();
+    check_docked(&h);
+
+    h.app.execute_command(CommandId::RESET_VIEW_LOCATIONS);
+    h.settle();
+    let side = h.app.last_layout.side_bar_rect.unwrap();
+    for id in [Outline, Timeline] {
+        assert_eq!(h.app.view_containers.container_of(&id), &Explorer);
+        assert_eq!(labels(&h, side, id.title()), 1);
+    }
+    assert_eq!(h.app.view_containers.container_of(&Search), &Search);
+    assert!(!has_search_input(&h, side));
+    drop(h);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn customize_layout_popover_reflows_and_persists_lossless_jsonc_via_worker() {
     let dir = temp_path("popover");
     let settings_path = dir.join("settings.json");

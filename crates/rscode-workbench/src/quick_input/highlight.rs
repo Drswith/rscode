@@ -305,6 +305,7 @@ pub(super) fn placeholder(
         QuickInputMode::EditorPicker => "Select editor...",
         QuickInputMode::RemoveRootFolder => "Select workspace folder",
         QuickInputMode::Profiles => "Select a profile action",
+        QuickInputMode::Snippets => "Select a snippet action",
         QuickInputMode::Commands => "Type a command...",
         QuickInputMode::Symbols => "Search symbols in active file...",
         QuickInputMode::CategorizedSymbols => {
@@ -314,6 +315,8 @@ pub(super) fn placeholder(
         QuickInputMode::WorkspaceSymbols => "Search symbols in workspace (#)...",
         QuickInputMode::Help => "Select a Quick Open prefix...",
         QuickInputMode::Views => "Open a workbench view (view )...",
+        QuickInputMode::MoveView => "Select a View to Move",
+        QuickInputMode::MoveViewDestination => "Select a Destination for the View",
         QuickInputMode::Terminals => "Switch to or create a terminal (term )...",
         QuickInputMode::Tasks | QuickInputMode::TaskPicker => "Select a workspace task to run...",
         QuickInputMode::Extensions => "Filter installed extensions (ext )...",

@@ -1,31 +1,43 @@
 use super::{ViewContainerId, ViewRelocationAction, ViewSlot};
-use crate::{PanelTab, WorkbenchApp};
+use crate::WorkbenchApp;
 
 impl WorkbenchApp {
     /// Relocates `id` to `target`, opens `target`, and syncs legacy `activity_view`/`panel_tab`.
     pub fn move_view_to_slot(&mut self, id: ViewContainerId, target: ViewSlot) {
         self.view_containers.move_to_slot(id.clone(), target);
-        match target {
-            ViewSlot::PrimarySideBar => {
-                self.side_bar_visible = true;
-                if let Some(av) = id.to_activity_view() {
-                    self.activity_view = av;
-                }
-            }
-            ViewSlot::SecondarySideBar => {
-                self.auxiliary_bar_visible = true;
-            }
-            ViewSlot::Panel => {
-                self.panel_visible = true;
-                if let Some(pt) = id.to_panel_tab() {
-                    self.panel_tab = pt;
-                    self.terminal_focused = pt == PanelTab::Terminal;
-                    if pt == PanelTab::Terminal {
-                        self.ensure_terminal_for_panel();
-                        self.focus_terminal_pending = true;
-                    }
-                }
-            }
+        self.finish_view_move(id);
+    }
+
+    /// Move a single pane, keeping any siblings in the original slot.
+    pub fn detach_view_to_slot(&mut self, id: ViewContainerId, target: ViewSlot) {
+        self.view_containers.detach(&id);
+        self.move_view_to_slot(id, target);
+    }
+
+    /// Move a single pane into an existing container, including within the same slot.
+    pub fn dock_view_in(&mut self, id: ViewContainerId, parent: ViewContainerId) {
+        let target = self.view_containers.slot_of(&parent);
+        if !self.view_containers.views_in(target).contains(&parent)
+            || !self.view_containers.is_container(&parent)
+            || self.view_containers.container_of(&id) == &parent
+        {
+            return;
+        }
+        self.view_containers.detach(&id);
+        self.view_containers.move_to_slot(id.clone(), target);
+        self.view_containers.children.push((id.clone(), parent));
+        self.finish_view_move(id);
+    }
+
+    fn finish_view_move(&mut self, id: ViewContainerId) {
+        self.reveal_view_slot(&id);
+        self.terminal_focused = id == ViewContainerId::Terminal;
+        if self.terminal_focused {
+            self.ensure_terminal_for_panel();
+            self.focus_terminal_pending = true;
+        }
+        if id == ViewContainerId::Search {
+            self.search_view.focus_query_pending = true;
         }
         self.sync_legacy_view_fields_from_registry();
     }
@@ -38,12 +50,49 @@ impl WorkbenchApp {
 
     /// Activates `id` and ensures whichever slot currently owns it is visible.
     pub(crate) fn reveal_view_slot(&mut self, id: &ViewContainerId) {
+        if self.view_containers.container_of(id) == &ViewContainerId::Explorer {
+            use crate::ExplorerPaneId;
+            let pane = match id {
+                ViewContainerId::Outline => Some(ExplorerPaneId::Outline),
+                ViewContainerId::Timeline => Some(ExplorerPaneId::Timeline),
+                _ => None,
+            };
+            if let Some(pane) = pane {
+                self.explorer_panes.set_visible(pane, true);
+                self.explorer_panes.set_expanded(pane, true);
+            }
+        }
+        self.view_containers.collapsed.remove(id);
         self.view_containers.set_active(id);
         match self.view_containers.slot_of(id) {
             ViewSlot::PrimarySideBar => self.side_bar_visible = true,
             ViewSlot::SecondarySideBar => self.auxiliary_bar_visible = true,
             ViewSlot::Panel => self.panel_visible = true,
         }
+    }
+
+    pub(crate) fn view_visible(&self, id: &ViewContainerId) -> bool {
+        let views = &self.view_containers;
+        let slot = views.slot_of(id);
+        let visible = match slot {
+            ViewSlot::PrimarySideBar => self.side_bar_visible,
+            ViewSlot::SecondarySideBar => self.auxiliary_bar_visible,
+            ViewSlot::Panel => self.panel_visible,
+        };
+        if !visible || views.collapsed.contains(id) {
+            return false;
+        }
+        // Commands can query WhenContext before the next frame syncs legacy selections.
+        let pending = [
+            (views.last_synced_panel != Some(self.panel_tab))
+                .then(|| ViewContainerId::from_panel_tab(self.panel_tab)),
+            (views.last_synced_activity != Some(self.activity_view))
+                .then(|| ViewContainerId::from_activity_view(self.activity_view)),
+        ];
+        let active = pending.iter().flatten().find(|view| views.slot_of(view) == slot)
+            .map(|view| views.container_of(view))
+            .or_else(|| views.active_view(slot));
+        active == Some(views.container_of(id))
     }
 
     /// Keeps legacy `activity_view` and `panel_tab` synchronized with `view_containers`.

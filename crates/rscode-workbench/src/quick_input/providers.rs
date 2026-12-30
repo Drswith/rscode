@@ -8,7 +8,13 @@ use crate::quick_input::{
     QuickInputAction, QuickInputItem, QuickInputMode, SYMBOL_CATEGORY_ORDER,
     parse_goto_line, strip_mode_prefix, symbol_category,
 };
-use crate::view_containers::ViewSlot;
+use crate::view_containers::{ViewContainerId as View, ViewSlot};
+
+const MOVE_SLOTS: [(ViewSlot, &str); 3] = [
+    (ViewSlot::PrimarySideBar, "Side Bar"),
+    (ViewSlot::Panel, "Panel"),
+    (ViewSlot::SecondarySideBar, "Secondary Side Bar"),
+];
 
 struct RawSymbol {
     name: String,
@@ -26,13 +32,24 @@ impl WorkbenchApp {
 
         Some(match self.quick_input_mode {
             QuickInputMode::Commands => self.palette_picks(ui),
+            QuickInputMode::MoveView | QuickInputMode::MoveViewDestination => {
+                use crate::explorer::ExplorerPaneId as Pane;
+                let registry = &self.view_containers;
+                let visible = [Pane::Folders, Pane::Outline, Pane::Timeline]
+                    .map(|pane| self.explorer_panes.is_visible(pane));
+                let key = ("move-view", &self.quick_input_query, &registry.moving_view,
+                    (&registry.primary, &registry.panel, &registry.secondary, &registry.children),
+                    visible, registry.panel_bar.unpinned, self.problems_visibility, self.nls().locale());
+                ui.local(key, || Rc::new(self.quick_input_items()))
+            }
             QuickInputMode::Tasks | QuickInputMode::TaskPicker => {
                 let tasks = &self.tasks_ui;
                 let key = ("task-picker", tasks.task_generation, tasks.tasks.len(), &self.quick_input_query);
                 ui.local(key, || Rc::new(self.quick_input_items()))
             }
-            QuickInputMode::Profiles => {
-                let key = ("profile-actions", &self.quick_input_query, self.nls().locale());
+            QuickInputMode::Profiles | QuickInputMode::Snippets => {
+                let key = ("manage-actions", self.quick_input_mode == QuickInputMode::Snippets,
+                    &self.quick_input_query, self.nls().locale());
                 ui.local(key, || Rc::new(self.quick_input_items()))
             }
             QuickInputMode::RemoveRootFolder => {
@@ -94,6 +111,7 @@ impl WorkbenchApp {
                 }).collect()
             }
             QuickInputMode::Commands => self.command_items(&needle_lower),
+            QuickInputMode::Snippets => self.snippet_action_items(),
             QuickInputMode::Profiles => {
                 use rscode_workspace::CommandId;
                 let query = self.quick_input_query.trim().to_lowercase();
@@ -141,6 +159,9 @@ impl WorkbenchApp {
             }
             QuickInputMode::Help => quick_input_help_items(&needle_lower, self.nls()),
             QuickInputMode::Views => self.quick_input_view_items(&needle_lower),
+            QuickInputMode::MoveView | QuickInputMode::MoveViewDestination => {
+                self.move_view_items(&self.quick_input_query.trim().to_lowercase())
+            }
             QuickInputMode::Terminals => self.quick_input_terminal_items(&needle_lower),
             QuickInputMode::Tasks | QuickInputMode::TaskPicker => {
                 self.m6_quick_input_items(QuickInputMode::TaskPicker, needle)
@@ -312,6 +333,75 @@ impl WorkbenchApp {
                 .collect()
         })
         .unwrap_or_default()
+    }
+
+    // layoutActions.ts: Move View groups visible views by container, destinations by slot.
+    fn move_view_items(&self, query: &str) -> Vec<QuickInputItem> {
+        use crate::explorer::ExplorerPaneId as Pane;
+        let registry = &self.view_containers;
+        let mut items = Vec::new();
+        let source = registry.moving_view.as_ref().map(|view| registry.container_of(view));
+        if let Some(container) = source {
+            let current = registry.slot_of(container);
+            let solo = !registry.has_children(container);
+            for (slot, label) in [
+                (ViewSlot::Panel, "New Panel Entry"),
+                (ViewSlot::PrimarySideBar, "New Side Bar Entry"),
+                (ViewSlot::SecondarySideBar, "New Secondary Side Bar Entry"),
+            ] {
+                if !(solo && slot == current) && label.to_lowercase().contains(query) {
+                    items.push(QuickInputItem::new(label, "", "", QuickInputAction::NewViewEntry(slot)));
+                }
+            }
+        }
+        for (slot, group) in MOVE_SLOTS {
+            let views = registry.views_in(slot);
+            for container in views {
+                if !registry.is_container(container)
+                    || matches!(container, View::Extensions | View::Preview)
+                    || source == Some(container)
+                    || (slot == ViewSlot::Panel && container.to_panel_tab()
+                        .is_some_and(|tab| registry.panel_bar.unpinned[tab as usize]))
+                    || (container == &View::Problems && !self.problems_visibility)
+                {
+                    continue;
+                }
+                let title = container.localized_title(self.nls());
+                if source.is_some() {
+                    if title.to_lowercase().contains(query) {
+                        items.push(QuickInputItem::new(title, "", "", QuickInputAction::DockView(container.clone()))
+                            .with_inline_group(group));
+                    }
+                    continue;
+                }
+                let mut first = true;
+                for view in views.iter().filter(|id| registry.container_of(id) == container) {
+                    let visible = match view {
+                        View::Explorer => self.explorer_panes.is_visible(Pane::Folders),
+                        View::Outline if container == &View::Explorer => self.explorer_panes.is_visible(Pane::Outline),
+                        View::Timeline if container == &View::Explorer => self.explorer_panes.is_visible(Pane::Timeline),
+                        View::RunAndDebug | View::Extensions | View::Preview => false,
+                        _ => true,
+                    };
+                    let name = Self::move_view_label(view, self.nls());
+                    if visible && name.to_lowercase().contains(query) {
+                        let hint = if first { format!("{group} / {title}") } else { String::new() };
+                        first = false;
+                        items.push(QuickInputItem::new(name, "", hint, QuickInputAction::MoveView(view.clone()))
+                            .with_plain_hint());
+                    }
+                }
+            }
+        }
+        items
+    }
+
+    pub(super) fn move_view_label<'a>(view: &'a View, nls: &'a rscode_workspace::nls::NlsCatalog) -> &'a str {
+        match view {
+            View::Explorer => "Folders",
+            View::SourceControl => "Changes",
+            _ => view.localized_title(nls),
+        }
     }
 
     fn quick_input_view_items(&self, needle_lower: &str) -> Vec<QuickInputItem> {

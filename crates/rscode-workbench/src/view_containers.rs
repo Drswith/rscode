@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ActivityView, PanelTab};
 
+mod grouping;
 mod relocation;
 
 /// Host workbench slot capable of docking any [`ViewContainerId`].
@@ -270,6 +271,14 @@ pub struct ViewContainerRegistry {
     pub active_secondary: Option<ViewContainerId>,
     /// Currently active view inside Panel.
     pub active_panel: ViewContainerId,
+    #[serde(default)]
+    pub(crate) ports_in_secondary: bool,
+    #[serde(default = "grouping::explorer_children")]
+    pub(crate) children: Vec<(ViewContainerId, ViewContainerId)>,
+    #[serde(skip)]
+    pub(crate) moving_view: Option<ViewContainerId>,
+    #[serde(skip)]
+    pub(crate) collapsed: std::collections::HashSet<ViewContainerId>,
     /// Last synced legacy `ActivityView` (detects direct field writes like `app.activity_view = ...`).
     #[serde(skip)]
     last_synced_activity: Option<ActivityView>,
@@ -323,6 +332,10 @@ impl ViewContainerRegistry {
             active_primary: ViewContainerId::Explorer,
             active_secondary: Some(ViewContainerId::Preview),
             active_panel: ViewContainerId::Terminal,
+            ports_in_secondary: false,
+            children: grouping::explorer_children(),
+            moving_view: None,
+            collapsed: Default::default(),
             last_synced_activity: Some(ActivityView::Explorer),
             last_synced_panel: Some(PanelTab::Terminal),
             panel_bar: PanelBar::default(),
@@ -374,69 +387,20 @@ impl ViewContainerRegistry {
                 .contains(&self.active_panel)
                 .then_some(&self.active_panel)
                 .or_else(|| self.panel.first()),
-        }
+        }.map(|id| self.container_of(id))
     }
 
     /// Activates `id` inside whichever slot currently owns it.
     pub fn set_active(&mut self, id: &ViewContainerId) {
-        match self.slot_of(id) {
-            ViewSlot::PrimarySideBar => {
-                if self.primary.contains(id) {
-                    self.active_primary = id.clone();
-                }
-            }
-            ViewSlot::SecondarySideBar => {
-                if self.secondary.contains(id) {
-                    self.active_secondary = Some(id.clone());
-                }
-            }
-            ViewSlot::Panel => {
-                if self.panel.contains(id) {
-                    self.active_panel = id.clone();
-                }
-            }
+        let slot = self.slot_of(id);
+        if !self.views_in(slot).contains(id) {
+            return;
         }
-    }
-
-    /// Relocates `id` to `target`, updating active view selections on both source and target.
-    pub fn move_to_slot(&mut self, id: ViewContainerId, target: ViewSlot) {
-        let prev_slot = self.slot_of(&id);
-        self.primary.retain(|v| v != &id);
-        self.secondary.retain(|v| v != &id);
-        self.panel.retain(|v| v != &id);
-
-        match target {
-            ViewSlot::PrimarySideBar => {
-                self.primary.push(id.clone());
-                self.active_primary = id.clone();
-            }
-            ViewSlot::SecondarySideBar => {
-                self.secondary.push(id.clone());
-                self.active_secondary = Some(id.clone());
-            }
-            ViewSlot::Panel => {
-                self.panel.push(id.clone());
-                self.active_panel = id.clone();
-            }
-        }
-
-        if prev_slot != target {
-            match prev_slot {
-                ViewSlot::PrimarySideBar if self.active_primary == id => {
-                    if let Some(first) = self.primary.first() {
-                        self.active_primary = first.clone();
-                    }
-                }
-                ViewSlot::SecondarySideBar if self.active_secondary.as_ref() == Some(&id) => {
-                    self.active_secondary = self.secondary.first().cloned();
-                }
-                ViewSlot::Panel if self.active_panel == id => {
-                    if let Some(first) = self.panel.first() {
-                        self.active_panel = first.clone();
-                    }
-                }
-                _ => {}
-            }
+        let owner = self.container_of(id).clone();
+        match slot {
+            ViewSlot::PrimarySideBar => self.active_primary = owner,
+            ViewSlot::SecondarySideBar => self.active_secondary = Some(owner),
+            ViewSlot::Panel => self.active_panel = owner,
         }
     }
 
@@ -507,6 +471,7 @@ impl ViewContainerRegistry {
                 }
             }
         }
+        self.normalize_groups();
         if !self.primary.contains(&self.active_primary) && let Some(first) = self.primary.first() {
             self.active_primary = first.clone();
         }

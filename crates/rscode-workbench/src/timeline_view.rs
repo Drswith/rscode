@@ -346,7 +346,7 @@ pub fn render_timeline_rows(
     let accent = to_cpui_color(colors.activity_bar_active_border);
 
     let empty_msg = if !has_active_file {
-        Some("No active editor.")
+        Some("The active editor cannot provide timeline information.")
     } else if state.loading && state.commits.is_empty() {
         Some("Loading history...")
     } else if let Some(err) = state.error.as_deref() {
@@ -357,8 +357,11 @@ pub fn render_timeline_rows(
         None
     };
     if let Some(msg) = empty_msg {
-        ui.container(Style::column().fill().p(12)).children(|ui| {
-            ui.text(msg).text_sm().text_color(muted);
+        // timelinePane.css:10–16
+        let font = crate::vsc_ui::system_font::system_font();
+        ui.container(Style::column().fill().px(22).pt(10).overflow_hidden()).children(|ui| {
+            ui.text(msg).font(font.kind).letter_spacing(font.letter_spacing).text_size(font.size)
+                .line_height(font.size * 1.4).text_color(fg.alpha(0.5));
         });
         return TimelineAction::None;
     }
@@ -483,22 +486,6 @@ pub(crate) fn render_timeline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     }
 }
 
-/// Renders the standalone `Timeline` view (with header + refresh button) inside a relocated slot.
-pub(crate) fn render_timeline_view(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
-    let mut refresh = false;
-    ui.container(Style::column().fill().overflow_hidden()).children(|ui| {
-        ui.container(Style::row().w_fill().h(22).px(8).items_center().justify_between()).children(|ui| {
-            ui.text("TIMELINE").text_size(11).font_semibold().text_color(to_cpui_color(app.colors.tab_inactive_fg));
-            let icons = if app.is_dark_theme { &app.icon_theme_dark } else { &app.icon_theme_light };
-            refresh = render_timeline_toolbar(ui, &app.colors, icons, app.font_kinds);
-        });
-        render_timeline_pane(app, ui);
-    });
-    if refresh {
-        app.refresh_timeline_history();
-    }
-}
-
 /// Resolves `(repo_root, root_rel_path)` for `file_path` without borrowing `timeline_state`.
 fn resolve_timeline_pair<'a>(
     multi_root: &'a rscode_workspace::MultiRootWorkspace,
@@ -518,16 +505,11 @@ fn resolve_timeline_pair<'a>(
 
 impl WorkbenchApp {
     pub(crate) fn open_explorer_timeline(&mut self, mut path: PathBuf, folder: bool) {
-        use crate::{explorer::ExplorerPaneId, view_containers::{ViewContainerId, ViewSlot}};
+        use crate::view_containers::ViewContainerId;
         if path.as_os_str().is_empty() { path.push("."); }
         let tab = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.id);
         self.explorer_panes.ux.timeline_target = Some((path, folder, tab));
-        if self.view_containers.slot_of(&ViewContainerId::Timeline) == ViewSlot::PrimarySideBar {
-            self.explorer_panes.set_visible(ExplorerPaneId::Timeline, true);
-            self.explorer_panes.set_expanded(ExplorerPaneId::Timeline, true);
-        } else {
-            self.reveal_view_slot(&ViewContainerId::Timeline);
-        }
+        self.reveal_view_slot(&ViewContainerId::Timeline);
     }
 
     /// Forces a background `git log --follow` refresh for the active editor file.

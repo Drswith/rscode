@@ -48,11 +48,9 @@ impl WorkbenchApp {
         let tab_divider = to_cpui_color(self.colors.tab_divider);
 
         let when_ctx = self.when_context();
-        let active_panel_id = self
-            .view_containers
-            .active_view(ViewSlot::Panel)
-            .cloned()
-            .unwrap_or_else(|| ViewContainerId::from_panel_tab(self.panel_tab));
+        let Some(active_panel_id) = self.view_containers.active_view(ViewSlot::Panel).cloned() else {
+            return self.empty_view_slot(ui);
+        };
         if active_panel_id == ViewContainerId::Terminal {
             self.discover_terminal_profiles();
         }
@@ -86,6 +84,7 @@ impl WorkbenchApp {
         let shell_metrics = self.shell_metrics;
         let bar = self.view_containers.panel_bar;
         let mut toggle_badge = None;
+        let mut refresh_timeline = false;
         let visible = |id: &ViewContainerId| {
             (*id != ViewContainerId::Problems || self.problems_visibility)
                 && (*id == active_panel_id || id.to_panel_tab().is_none_or(|t| !bar.unpinned[t as usize]))
@@ -94,9 +93,10 @@ impl WorkbenchApp {
         let problems_total = diag_counts.errors + diag_counts.warnings;
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let panel_hover_pill_bg = to_cpui_color(self.colors.modern_tab_hover_bg);
-        let idle_output = active_panel_id == ViewContainerId::Output && idle_panel::idle_tasks(&self.tasks_ui);
-        let idle_debug = active_panel_id == ViewContainerId::DebugConsole && idle_panel::idle_console(&self.debug);
-        let is_problems_panel = active_panel_id == ViewContainerId::Problems;
+        let solo = !self.view_containers.has_children(&active_panel_id);
+        let idle_output = solo && active_panel_id == ViewContainerId::Output && idle_panel::idle_tasks(&self.tasks_ui);
+        let idle_debug = solo && active_panel_id == ViewContainerId::DebugConsole && idle_panel::idle_console(&self.debug);
+        let is_problems_panel = solo && active_panel_id == ViewContainerId::Problems;
         let icons = if self.is_dark_theme {
             &self.icon_theme_dark
         } else {
@@ -135,7 +135,8 @@ impl WorkbenchApp {
                         .justify_between(),
                 )
                 .children_with_response(|ui| {
-                    let candidates = panel_ids.iter().enumerate().filter(|(_, id)| visible(id));
+                    let candidates = self.view_containers.panel_entries()
+                        .filter(|item| item.is_none_or(|(_, id)| visible(id)));
                     let label_for = |idx: usize| {
                         let id = &panel_ids[idx];
                         if nls.is_empty() {
@@ -164,26 +165,90 @@ impl WorkbenchApp {
                             // already consumed their width. Account for the remaining padding.
                             let padding = if is_modern { 1. + 5. } else { 8. + 8. };
                             let available = (ui.available_width() + padding - 16. - 8.).max(50.);
-                            let active = candidates.clone().position(|(_, id)| *id == active_panel_id);
+                            let active = candidates.clone().position(|item| item.is_some_and(|(_, id)| *id == active_panel_id));
                             let widths = candidates.clone()
-                                .map(|(idx, id)| (label_for(idx), badge(id)))
-                                .chain((!bar.ports_hidden).then_some((ports_label, 0)))
+                                .map(|item| item.map_or((ports_label, 0), |(idx, id)| (label_for(idx), badge(id))))
                                 .map(|(label, count)| panel_slot_width(ui, is_modern, bar.icons, label, count));
                             // panelPart.ts:152 reserves 44px even for the narrower overflow icon.
                             let slots = crate::vsc_ui::tabs::fitting_tabs(widths, active, available, 44.);
                             let active_vis_pos = active.and_then(|i| slots.position(i));
-                            let visible_tab_count = candidates.clone().count();
-                            let total = visible_tab_count + usize::from(!bar.ports_hidden);
+                            let total = candidates.clone().count();
                             let overflow = (0..total).any(|i| slots.position(i).is_none());
                             let mut carry = 0.0;
                             let mut prev_is_hovered = false;
-                            for (pos, (idx, id)) in candidates.clone().enumerate() {
+                            for (pos, entry) in candidates.clone().enumerate() {
                                 let Some(my_vis) = slots.position(pos) else { continue; };
+                                let prev_is_active = active_vis_pos.is_some_and(|a| my_vis > 0 && a + 1 == my_vis);
+                                let next_is_active = active_vis_pos.is_some_and(|a| a == my_vis + 1);
+                                let Some((idx, id)) = entry else {
+                                    let ports_key = 0x7a00_00ff_u64;
+                                    let ports_hovered = crate::vsc_ui::hit::ink_hover(ui, ports_key, None);
+                                    let ports_left_divider = my_vis > 0
+                                        && !prev_is_active
+                                        && !ports_hovered
+                                        && !prev_is_hovered;
+                                    let ports_resp = if is_modern {
+                                        render_modern_connected_panel_tab(
+                                            ui,
+                                            ports_key,
+                                            ports_hovered,
+                                            &mut carry,
+                                            ports_label,
+                                            bar.icons.then_some("plug"),
+                                            false,
+                                            prev_is_active,
+                                            next_is_active,
+                                            ports_left_divider,
+                                            tab_h,
+                                            bg,
+                                            rail_bg,
+                                            card_border,
+                                            tab_divider,
+                                            panel_hover_pill_bg,
+                                            active_fg,
+                                            panel_hover_fg,
+                                            inactive_fg,
+                                            false,
+                                            0,
+                                            badge_bg,
+                                            badge_fg,
+                                        ).1
+                                    } else {
+                                        ui.container(
+                                            Style::column()
+                                                .h(tab_h)
+                                                .px(10).py(2)
+                                                .justify_between()
+                                                .items_center(),
+                                        )
+                                        .children_with_response(|ui| {
+                                            ui.container(Style::row().h(1)).children(|_| {});
+                                            ui.row().gap(4).items_center().children(|ui| {
+                                                panel_label(ui, ports_label, bar.icons.then_some("plug"), inactive_fg, None);
+                                            });
+                                            ui.container(Style::row().w_fill().h(1).bg(transparent()))
+                                                .children(|_| {});
+                                        }).1
+                                    };
+                                    tooltip::workbench_tooltip(
+                                        ui,
+                                        &ports_resp,
+                                        "Ports",
+                                        None,
+                                        Side::Top,
+                                        keymap,
+                                        when_ctx,
+                                    );
+                                    crate::vsc_ui::hit::record_ink(ui, ports_key, &ports_resp);
+                                    if ports_resp.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    prev_is_hovered = ports_hovered;
+                                    continue;
+                                };
                                 let label = label_for(idx);
                                 let icon = bar.icons.then(|| id.codicon());
                                 let active = *id == active_panel_id;
-                                let prev_is_active = active_vis_pos.is_some_and(|a| my_vis > 0 && a + 1 == my_vis);
-                                let next_is_active = active_vis_pos.is_some_and(|a| a == my_vis + 1);
                                 let tab_key = 0x7a00_0000_u64 + idx as u64;
                                 let tab_hovered = crate::vsc_ui::hit::ink_hover(ui, tab_key, None);
                                 let show_left_divider = my_vis > 0
@@ -280,7 +345,7 @@ impl WorkbenchApp {
                                     id,
                                     nls.as_ref(),
                                     id.to_panel_tab().is_some_and(|t| bar.badge_hidden[t as usize]),
-                                    panel_ids.iter().filter_map(ViewContainerId::to_panel_tab)
+                                    self.view_containers.panel_entries().flatten().filter_map(|(_, v)| v.to_panel_tab())
                                         .any(|t| Some(t) != id.to_panel_tab() && !bar.unpinned[t as usize]
                                             && (t != PanelTab::Problems || self.problems_visibility)),
                                 );
@@ -290,73 +355,6 @@ impl WorkbenchApp {
                                     PanelTitleMenuAction::Relocate(reloc) => pending_reloc = Some((idx, reloc)),
                                     PanelTitleMenuAction::Chrome(action) => chrome_action = action,
                                     PanelTitleMenuAction::ToggleBadge => toggle_badge = id.to_panel_tab(),
-                                }
-                            }
-
-                            if !bar.ports_hidden && !overflow {
-                                let ports_prev_active =
-                                    active_vis_pos.is_some_and(|a| a + 1 == visible_tab_count);
-                                let ports_key = 0x7a00_00ff_u64;
-                                let ports_hovered = crate::vsc_ui::hit::ink_hover(ui, ports_key, None);
-                                let ports_left_divider = visible_tab_count > 0
-                                    && !ports_prev_active
-                                    && !ports_hovered
-                                    && !prev_is_hovered;
-                                let ports_resp = if is_modern {
-                                    render_modern_connected_panel_tab(
-                                        ui,
-                                        ports_key,
-                                        ports_hovered,
-                                        &mut carry,
-                                        ports_label,
-                                        bar.icons.then_some("plug"),
-                                        false,
-                                        ports_prev_active,
-                                        false,
-                                        ports_left_divider,
-                                        tab_h,
-                                        bg,
-                                        rail_bg,
-                                        card_border,
-                                        tab_divider,
-                                        panel_hover_pill_bg,
-                                        active_fg,
-                                        panel_hover_fg,
-                                        inactive_fg,
-                                        false,
-                                        0,
-                                        badge_bg,
-                                        badge_fg,
-                                    ).1
-                                } else {
-                                    ui.container(
-                                        Style::column()
-                                            .h(tab_h)
-                                            .px(10).py(2)
-                                            .justify_between()
-                                            .items_center(),
-                                    )
-                                    .children_with_response(|ui| {
-                                        ui.container(Style::row().h(1)).children(|_| {});
-                                        ui.row().gap(4).items_center().children(|ui| {
-                                            panel_label(ui, ports_label, bar.icons.then_some("plug"), inactive_fg, None);
-                                        });
-                                        ui.container(Style::row().w_fill().h(1).bg(transparent()))
-                                            .children(|_| {});
-                                    }).1
-                                };
-                                tooltip::workbench_tooltip(
-                                    ui,
-                                    &ports_resp,
-                                    "Ports",
-                                    None,
-                                    Side::Top,
-                                    keymap,
-                                    when_ctx,
-                                );
-                                crate::vsc_ui::hit::record_ink(ui, ports_key, &ports_resp);
-                                if ports_resp.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
                                 }
                             }
 
@@ -375,17 +373,18 @@ impl WorkbenchApp {
                                 crate::vsc_ui::action::button(ui, &more, "panel.tabs", true);
                                 let hidden = candidates.clone().enumerate().filter(|(pos, _)| slots.position(*pos).is_none());
                                 let choice = crate::vsc_ui::vsc_dropdown_menu(ui, &more, |menu| {
-                                    for (_, (_, id)) in hidden.clone() {
+                                    for (_, entry) in hidden.clone() {
+                                        let Some((_, id)) = entry else {
+                                            menu.item("Ports").disabled(true);
+                                            continue;
+                                        };
                                         let label = id.localized_title(nls.as_ref());
                                         let count = badge(id);
                                         let row = if count == 0 { menu.item(label) } else { menu.item(format!("{label} ({count})")) };
                                         row.checked(*id == active_panel_id);
                                     }
-                                    if !bar.ports_hidden {
-                                        menu.item("Ports").disabled(true);
-                                    }
                                 });
-                                if let Some((_, (idx, _))) = choice.and_then(|n| hidden.clone().nth(n)) {
+                                if let Some((_, Some((idx, _)))) = choice.and_then(|n| hidden.clone().nth(n)) {
                                     clicked_idx = Some(idx);
                                 }
                             }
@@ -465,6 +464,12 @@ impl WorkbenchApp {
                                     term_bar_action = ta;
                                 }
                                 render_panel_action_divider(ui);
+                            } else if solo && active_panel_id == ViewContainerId::Outline {
+                                crate::outline_view::render_outline_toolbar(
+                                    ui, &mut self.outline_state, &self.colors, icons, font_kinds, keymap, when_ctx,
+                                );
+                            } else if solo && active_panel_id == ViewContainerId::Timeline {
+                                refresh_timeline = crate::timeline_view::render_timeline_toolbar(ui, &self.colors, icons, font_kinds);
                             } else if idle_output || idle_debug {
                                 panel_filter = Some(idle_panel::render_actions(
                                     ui, idle_output.then_some(&mut self.tasks_ui), &mut self.debug,
@@ -583,6 +588,9 @@ impl WorkbenchApp {
             });
         }
 
+        if refresh_timeline {
+            self.refresh_timeline_history();
+        }
         if let Some(tab) = toggle_badge {
             self.view_containers.panel_bar.badge_hidden[tab as usize] = !bar.badge_hidden[tab as usize];
         }

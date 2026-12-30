@@ -13,7 +13,7 @@ use rscode_workspace::{
 
 use crate::editor_groups::{EditorGroupNode, EditorTab, TabKind};
 use crate::notifications::{NotificationProgress, NotificationSeverity, NotificationSource};
-use crate::{ActivityView, DiffSource, WorkbenchApp, to_cpui_shortcut};
+use crate::{DiffSource, WorkbenchApp, to_cpui_shortcut};
 
 use super::io::{
     KeybindingsIoEvent, KeybindingsIoRequest, KeybindingsIoWorker, handle_import_vscode,
@@ -522,7 +522,7 @@ impl WorkbenchApp {
     ) -> WhenContext {
         let mut ctx = WhenContext::empty();
         use crate::focus_zone::{FocusZone, current_focus_zone};
-        use crate::{PanelTab, ViewContainerId, ViewSlot};
+        use crate::ViewContainerId;
         let diff = tab.and_then(|t| match t.kind {
             TabKind::Diff { diff_id } => self.diff_tabs.get(&diff_id),
             _ => None,
@@ -531,16 +531,15 @@ impl WorkbenchApp {
         let sidebar = self.side_bar_visible && !self.zen_mode;
         let panel = self.panel_visible && !self.zen_mode;
         let terminal = self.terminal_focused && !self.zen_mode
-            && match self.view_containers.slot_of(&ViewContainerId::Terminal) {
-                ViewSlot::Panel => panel && self.panel_tab == PanelTab::Terminal,
-                slot => self.view_containers.active_view(slot) == Some(&ViewContainerId::Terminal)
-                    && if slot == ViewSlot::PrimarySideBar { sidebar } else { self.auxiliary_bar_visible },
-            };
-        let explorer = sidebar && self.activity_view == ActivityView::Explorer
+            && self.view_visible(&ViewContainerId::Terminal);
+        let explorer = !self.zen_mode && self.view_visible(&ViewContainerId::Explorer)
             && (zone == FocusZone::Explorer || (zone == FocusZone::Editor && tab.is_none()));
         let other_view = (zone == FocusZone::Panel && panel)
-            || (sidebar && matches!((zone, self.activity_view),
-                (FocusZone::Search, ActivityView::Search) | (FocusZone::Scm, ActivityView::SourceControl)));
+            || (!self.zen_mode && match zone {
+                FocusZone::Search => self.view_visible(&ViewContainerId::Search),
+                FocusZone::Scm => self.view_visible(&ViewContainerId::SourceControl),
+                _ => false,
+            });
         if self.quick_input_open {
             ctx |= WhenContext::QUICK_INPUT_OPEN;
         } else if !self.text_input_owns_focus() {
@@ -569,11 +568,11 @@ impl WorkbenchApp {
         if self.code_action_menu.open {
             ctx |= WhenContext::CODE_ACTION_OPEN;
         }
-        if self.side_bar_visible && !self.zen_mode {
+        if sidebar {
             ctx |= WhenContext::SIDEBAR_VISIBLE;
-            if self.activity_view == ActivityView::Search {
-                ctx |= WhenContext::SEARCH_VIEWLET_VISIBLE;
-            }
+        }
+        if !self.zen_mode && self.view_visible(&ViewContainerId::Search) {
+            ctx |= WhenContext::SEARCH_VIEWLET_VISIBLE;
         }
         if self.panel_visible && !self.zen_mode {
             ctx |= WhenContext::PANEL_VISIBLE;

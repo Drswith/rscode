@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use cpui::{Response, Ui};
 
-use crate::view_containers::{ViewContainerId, ViewContainerRegistry, ViewSlot};
+use crate::view_containers::{ViewContainerId, ViewContainerRegistry};
 use crate::vsc_ui::{VscMenuBuilder, VscPaneStackState, vsc_dropdown_menu};
 
 /// Canonical panes hosted inside the Explorer Primary Side Bar accordion stack.
@@ -289,7 +289,7 @@ impl ExplorerPaneState {
         use ExplorerPaneId::Folders;
         let docked = ExplorerPaneId::ALL.into_iter().filter(|p| {
             p.view_container_id()
-                .is_none_or(|id| views.slot_of(&id) == ViewSlot::PrimarySideBar)
+                .is_none_or(|id| views.container_of(&id) == &ViewContainerId::Explorer)
         });
         let single = docked.clone().filter(|&p| self.is_visible(p)).count() <= 1;
         let label = |pane: ExplorerPaneId| {

@@ -229,6 +229,14 @@ pub fn load_registry_with_fallbacks(
                 .and_then(Value::as_str)
                 .map(str::to_owned);
 
+            // userDataSync.ts:770–784 checks sync state. Manage disables the entry without a service.
+            if menu_id == MenuId::GlobalActivity
+                && command_id == "workbench.userDataSync.actions.turnOn"
+                && when_expr.as_deref() == Some("sessionsViewPane.filter.showArchived")
+            {
+                when_expr = None;
+            }
+
             // scmViewPane.ts:1550, computed context not present in the AST dump.
             if menu_id == MenuId::ScmResourceGroupContext && command_id == "workbench.scm.action.collapseAll" {
                 when_expr = Some("scmViewMode == tree".into());

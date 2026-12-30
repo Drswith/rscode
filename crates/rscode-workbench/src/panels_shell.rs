@@ -24,6 +24,13 @@ impl WorkbenchApp {
         self.shell_metrics
     }
 
+    fn empty_view_slot(&self, ui: &mut Ui<'_>) {
+        ui.container(Style::column().fill().center()).children(|ui| {
+            ui.text("Drag a view here to display.").text_size(12)
+                .text_color(to_cpui_color(self.colors.tab_inactive_fg));
+        });
+    }
+
     pub(crate) fn render_side_bar(&mut self, ui: &mut Ui<'_>) {
         let editor = self.editor_groups.active_group().and_then(|g| g.active_tab_ref());
         // scm.contribution.ts gates Graph on a provider, not just a status snapshot.
@@ -36,11 +43,9 @@ impl WorkbenchApp {
         let border = to_cpui_color(self.colors.side_bar_border);
         let is_modern = self.shell_metrics.is_modern();
 
-        let active_id = self
-            .view_containers
-            .active_view(ViewSlot::PrimarySideBar)
-            .cloned()
-            .unwrap_or_else(|| ViewContainerId::from_activity_view(self.activity_view));
+        let Some(active_id) = self.view_containers.active_view(ViewSlot::PrimarySideBar).cloned() else {
+            return self.empty_view_slot(ui);
+        };
         let nls = self.nls_catalog.as_ref();
         let header = if nls.is_empty() {
             self.shell_metrics
@@ -79,9 +84,7 @@ impl WorkbenchApp {
         } else {
             header
         };
-        let search_has_query = !self.search_view.query.is_empty();
-        let search_has_results = self.search_view.results.total_files() > 0;
-        let search_view_as_tree = self.search_view.view_as_tree;
+        let mut refresh_timeline = false;
         let is_dark = self.is_dark_theme;
         let side_bar_fg = to_cpui_color(self.colors.side_bar_fg);
         let side_bar_location = self.side_bar_location;
@@ -139,45 +142,11 @@ impl WorkbenchApp {
                         crate::vsc_ui::action::button(ui, &resp, "explorer.title", true);
                         more_btn_resp = Some(resp);
                     } else if is_search {
-                        let icon_fg = to_cpui_color(self.colors.icon_fg);
-                        // searchActionsTopBar.ts displays the current layout and names the next one.
-                        let tree_icon = if search_view_as_tree { "list-tree" } else { "list-flat" };
-                        let tree_tip = if search_view_as_tree { "View as List" } else { "View as Tree" };
-                        ui.row().gap(4).items_center().children(|ui| {
-                            let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "search.title", [
-                                "search.action.refreshSearchResults", "search.action.clearSearchResults",
-                                "search.action.openNewEditorFromView",
-                                if search_view_as_tree { "search.action.viewAsList" } else { "search.action.viewAsTree" },
-                                "search.action.collapseSearchResults",
-                            ]);
-                            for (index, (icon, fallback, tip, enabled)) in [
-                                ("refresh", "↻", "Refresh", search_has_query),
-                                ("clear-all", "✕", "Clear Search Results", search_has_query || search_has_results),
-                                ("new-file", "▤", "Open New Search Editor", true),
-                                (tree_icon, "☰", tree_tip, search_has_results),
-                                ("collapse-all", "⊟", "Collapse All", search_has_results),
-                            ].into_iter().enumerate() {
-                                if !toolbar.visible(index) { continue; }
-                                let tint = if enabled { icon_fg } else { icon_fg.alpha(0.35) };
-                                let (_, r) = ui
-                                    .container(Style::row().size(22, 22).rounded(4).center())
-                                    .hover(|s| if enabled { s.bg(hover_bg) } else { s })
-                                    .children_with_response(|ui| {
-                                        render_codicon(
-                                            ui, icons, font_kinds, icon, fallback, 16.0, tint,
-                                        );
-                                    });
-                                if enabled && r.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
-                                tooltip::workbench_tooltip(
-                                    ui, &r, tip, None, Side::Bottom, keymap, when_ctx,
-                                );
-                                if toolbar.attach_enabled(ui, &r, index, enabled) {
-                                    search_hdr_action = Some(icon);
-                                }
-                            }
-                        });
+                        search_hdr_action = search_actions(ui, &self.search_view, &self.colors, icons, font_kinds, keymap, when_ctx);
+                    } else if active_id == ViewContainerId::Timeline {
+                        refresh_timeline = crate::timeline_view::render_timeline_toolbar(ui, &self.colors, icons, font_kinds);
+                    } else if active_id == ViewContainerId::Outline {
+                        crate::outline_view::render_outline_toolbar(ui, &mut self.outline_state, &self.colors, icons, font_kinds, keymap, when_ctx);
                     } else if is_scm || is_debug {
                         // Live Electron `08_02` (SCM) & `08_04` (Debug) title bars show `...` only.
                         let more_fg = if is_modern { muted.alpha(0.83) } else { classic_more_fg };
@@ -354,33 +323,10 @@ impl WorkbenchApp {
             self.sidebar_context(ui, header, Some(&active_id));
         }
         if let Some(act) = search_hdr_action {
-            match act {
-                "clear-all" => {
-                    self.search_view.query.clear();
-                    self.search_view.replace_text.clear();
-                    self.start_project_search();
-                }
-                "refresh" if !self.search_view.query.is_empty() => {
-                    self.start_project_search();
-                }
-                "list-tree" | "list-flat" => {
-                    self.search_view.view_as_tree = !self.search_view.view_as_tree;
-                }
-                "collapse-all" => {
-                    let expanded_paths: Vec<std::path::PathBuf> = self
-                        .search_view
-                        .results
-                        .groups()
-                        .iter()
-                        .filter(|g| !g.collapsed)
-                        .map(|g| g.rel_path.clone())
-                        .collect();
-                    for p in expanded_paths {
-                        self.search_view.results.toggle_file_collapsed(&p);
-                    }
-                }
-                _ => {}
-            }
+            self.apply_search_header_action(act);
+        }
+        if refresh_timeline {
+            self.refresh_timeline_history();
         }
         if let Some(act) = scm_hdr_action {
             match act {
@@ -440,5 +386,94 @@ impl WorkbenchApp {
         });
 
         self.apply_view_relocation_action(&active_id, header_reloc);
+    }
+}
+
+
+pub(crate) fn search_actions(
+    ui: &mut Ui<'_>,
+    search: &crate::search_view::SearchViewState,
+    colors: &rscode_theme::WorkbenchColors,
+    icons: &rscode_theme::VsCodeIconTheme,
+    font_kinds: crate::WorkbenchFontKinds,
+    keymap: &rscode_workspace::KeychordMachine,
+    when_ctx: rscode_workspace::WhenContext,
+) -> Option<&'static str> {
+    let mut search_hdr_action = None;
+    let hover_bg = to_cpui_color(colors.list_hover_bg);
+    let search_has_query = !search.query.is_empty();
+    let search_has_results = search.results.total_files() > 0;
+    let search_view_as_tree = search.view_as_tree;
+    let icon_fg = to_cpui_color(colors.icon_fg);
+    // searchActionsTopBar.ts displays the current layout and names the next one.
+    let tree_icon = if search_view_as_tree { "list-tree" } else { "list-flat" };
+    let tree_tip = if search_view_as_tree { "View as List" } else { "View as Tree" };
+    ui.row().gap(4).items_center().children(|ui| {
+        let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "search.title", [
+            "search.action.refreshSearchResults", "search.action.clearSearchResults",
+            "search.action.openNewEditorFromView",
+            if search_view_as_tree { "search.action.viewAsList" } else { "search.action.viewAsTree" },
+            "search.action.collapseSearchResults",
+        ]);
+        for (index, (icon, fallback, tip, enabled)) in [
+            ("refresh", "↻", "Refresh", search_has_query),
+            ("clear-all", "✕", "Clear Search Results", search_has_query || search_has_results),
+            ("new-file", "▤", "Open New Search Editor", true),
+            (tree_icon, "☰", tree_tip, search_has_results),
+            ("collapse-all", "⊟", "Collapse All", search_has_results),
+        ].into_iter().enumerate() {
+            if !toolbar.visible(index) { continue; }
+            let tint = if enabled { icon_fg } else { icon_fg.alpha(0.35) };
+            let (_, r) = ui
+                .container(Style::row().size(22, 22).rounded(4).center())
+                .hover(|s| if enabled { s.bg(hover_bg) } else { s })
+                .children_with_response(|ui| {
+                    render_codicon(
+                        ui, icons, font_kinds, icon, fallback, 16.0, tint,
+                    );
+                });
+            if enabled && r.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            tooltip::workbench_tooltip(
+                ui, &r, tip, None, Side::Bottom, keymap, when_ctx,
+            );
+            if toolbar.attach_enabled(ui, &r, index, enabled) {
+                search_hdr_action = Some(icon);
+            }
+        }
+    });
+    search_hdr_action
+}
+
+impl WorkbenchApp {
+    pub(crate) fn apply_search_header_action(&mut self, act: &str) {
+        match act {
+            "clear-all" => {
+                self.search_view.query.clear();
+                self.search_view.replace_text.clear();
+                self.start_project_search();
+            }
+            "refresh" if !self.search_view.query.is_empty() => {
+                self.start_project_search();
+            }
+            "list-tree" | "list-flat" => {
+                self.search_view.view_as_tree = !self.search_view.view_as_tree;
+            }
+            "collapse-all" => {
+                let expanded_paths: Vec<std::path::PathBuf> = self
+                    .search_view
+                    .results
+                    .groups()
+                    .iter()
+                    .filter(|g| !g.collapsed)
+                    .map(|g| g.rel_path.clone())
+                    .collect();
+                for p in expanded_paths {
+                    self.search_view.results.toggle_file_collapsed(&p);
+                }
+            }
+            _ => {}
+        }
     }
 }

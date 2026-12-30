@@ -58,7 +58,9 @@ impl WorkbenchApp {
             CommandId::TOGGLE_PANEL => {
                 self.panel_visible = !self.panel_visible;
                 if self.panel_visible {
-                    if self.panel_tab == PanelTab::Terminal {
+                    if self.view_containers.slot_of(&ViewContainerId::Terminal) == ViewSlot::Panel
+                        && self.view_visible(&ViewContainerId::Terminal)
+                    {
                         self.ensure_terminal_for_panel();
                         if self.live_pty_enabled {
                             self.terminal_focused = true;
@@ -71,6 +73,7 @@ impl WorkbenchApp {
             }
             CommandId::TOGGLE_TERMINAL => {
                 let slot = self.view_containers.slot_of(&ViewContainerId::Terminal);
+                self.view_containers.collapsed.remove(&ViewContainerId::Terminal);
                 self.view_containers.set_active(&ViewContainerId::Terminal);
                 let visible = match slot {
                     ViewSlot::PrimarySideBar => &mut self.side_bar_visible,
@@ -281,6 +284,9 @@ impl WorkbenchApp {
                     self.open_quick_input(QuickInputMode::CustomizeLayout, String::new());
                 }
             }
+            layout::MOVE_VIEW => self.open_quick_input(QuickInputMode::MoveView, String::new()),
+            layout::MOVE_PANEL => self.move_panel_views(ViewSlot::Panel, ViewSlot::SecondarySideBar),
+            layout::MOVE_SECONDARY => self.move_panel_views(ViewSlot::SecondarySideBar, ViewSlot::Panel),
             CommandId::RESET_VIEW_LOCATIONS => self.reset_view_locations(),
             CommandId::CENTERED_LAYOUT => self.centered_layout = !self.centered_layout,
             CommandId::ADD_ROOT_FOLDER
@@ -416,7 +422,9 @@ impl WorkbenchApp {
                     ViewSlot::SecondarySideBar => &mut self.auxiliary_bar_visible,
                     ViewSlot::Panel => &mut self.panel_visible,
                 };
-                if *visible && self.view_containers.active_view(slot) == Some(&id) {
+                if *visible && self.view_containers.active_view(slot) == Some(self.view_containers.container_of(&id))
+                    && !self.view_containers.collapsed.contains(&id)
+                {
                     *visible = false;
                 } else {
                     self.reveal_view_slot(&id);

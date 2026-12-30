@@ -45,6 +45,7 @@ const ROW_OUTER_INSET_X: f32 = FLOATING_MENU_ROW_PAD_X + STROKE_THICKNESS;
 pub(super) struct MenuRenderTelemetry {
     pub(super) highlighted: [Option<usize>; 2],
     pub(crate) hovered_idx: Option<usize>,
+    pub(super) over_parent_row: bool,
     pub(crate) clicked_submenu_idx: Option<usize>,
     pub(crate) pointer_in_submenu: bool,
     pub(crate) child_hovered: Option<usize>,
@@ -95,6 +96,7 @@ impl VscFloatingMenu {
         let mut first_row_highlighted = false;
         let mut submenu_rect: Option<Rect> = None;
         let mut hovered_idx: Option<usize> = None;
+        let mut over_parent_row = false;
         let mut clicked_submenu_idx: Option<usize> = None;
         let mut pointer_in_submenu = false;
         let mut child_hovered = None;
@@ -167,6 +169,7 @@ impl VscFloatingMenu {
                             }
                             continue;
                         }
+                        over_parent_row |= out.hit;
                         if out.hovered {
                             hovered_idx = Some(idx);
                         }
@@ -238,6 +241,7 @@ impl VscFloatingMenu {
             MenuRenderTelemetry {
                 highlighted,
                 hovered_idx,
+                over_parent_row,
                 clicked_submenu_idx,
                 pointer_in_submenu,
                 child_hovered,
@@ -299,6 +303,7 @@ struct RowRenderOutcome {
     activated_id: Option<usize>,
     row_rect: Option<Rect>,
     gutter_rect: Option<Rect>,
+    hit: bool,
     hovered: bool,
     clicked_submenu: bool,
     highlighted: bool,
@@ -494,12 +499,14 @@ fn render_menu_entry(
         prehit_rect.inset(-FLOATING_MENU_ROW_PAD_X, 0.)
     };
     let hit = visible_bounds(actual, clip);
-    let hovered = !disabled && pointer.is_some_and(|(x, y)| hit.contains(x, y));
+    let inside = pointer.is_some_and(|(x, y)| hit.contains(x, y));
+    let hovered = !disabled && inside;
     let clicked = hovered && resp.clicked();
     RowRenderOutcome {
         activated_id: item.filter(|_| clicked).map(|(id, ..)| id),
         row_rect: (hit.h > 0.).then(|| actual.inset(FLOATING_MENU_ROW_PAD_X, 0.)),
         gutter_rect: (!use_list_focus_bg).then(|| super::floating_menu_check_gutter_rect(hit)),
+        hit: inside,
         hovered,
         clicked_submenu: item.is_none() && clicked,
         highlighted,

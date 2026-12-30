@@ -12,7 +12,7 @@ use cpui_test::{Harness, Role};
 use desktop::{launch_paths, physical_size, start};
 use pixeldiff::{changed, picture};
 use rscode_workbench::{
-    WorkbenchApp,
+    ViewSlot, WorkbenchApp,
     focus_zone::{current_focus_zone, reset_focus_zone_state},
     vsc_ui::{
         active_tooltip_id,
@@ -387,14 +387,16 @@ fn run(root: &Path, dir: &Path) -> Result<()> {
         }
         let menu = active_menu_rect();
         let keys = &app.keybindings_editor;
+        // Detached panes have no corresponding legacy ActivityView or PanelTab.
+        let current = |slot| app.view_containers.active_view(slot).map(|view| format!("{view:?}"));
         let mut data = json!({
             "startupViewport":launch,
             "seq":step.seq,"point":point,"cursor":format!("{:?}",frame.cursor),
             "menu":menu.map(bounds),"submenu":active_submenu_rect().map(bounds),
             "items":menu.map(|r|desktop::menu_labels(&h,r)).unwrap_or_default(),
             "tooltip":active_tooltip_id().is_some(),
-            "panel":panel.map(bounds),"side":app.side_bar_visible.then(||format!("{:?}",app.activity_view)),
-            "tab":app.panel_visible.then(||format!("{:?}",app.panel_tab)),
+            "panel":panel.map(bounds),"side":app.side_bar_visible.then(||current(ViewSlot::PrimarySideBar)),
+            "tab":app.panel_visible.then(||current(ViewSlot::Panel)),
             "auxiliary":app.auxiliary_bar_visible,"quick":app.quick_input_open,"find":app.find_widget.open,
             "groups":app.editor_groups.leaf_count(),"modal":app.preferences_modal_open(),
             "activeFile":app.editor_groups.active_group().and_then(|g|g.active_tab_ref()).map(|t|&t.title),
