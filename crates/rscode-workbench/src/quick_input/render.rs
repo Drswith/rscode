@@ -50,6 +50,16 @@ impl WorkbenchApp {
         self.last_quick_input_rect
     }
 
+    pub(super) fn quick_input_top(&self, window_h: f32, picker_h: f32) -> f32 {
+        // quickInputController.ts snaps the top edge to 25% regardless of list length.
+        if self.quick_input_centered {
+            // Match cpui's Place::At inset so glass and hit testing use the drawn origin.
+            (window_h * 0.25).round().clamp(4.0, (window_h - picker_h - 4.0).max(4.0))
+        } else {
+            6.0
+        }
+    }
+
     pub(crate) fn render_quick_input(&mut self, ui: &mut Ui<'_>) {
         self.dismiss_outside_picker(ui);
         if !self.quick_input_open {
@@ -157,12 +167,7 @@ impl WorkbenchApp {
         };
         let bottom = if is_customize_layout { 12.0 } else { 8.0 };
         let modal_h = header_h + list_h + bottom;
-        // Live Electron `1.151.1` anchors `.quick-input-widget` at `y = 6px` overlapping Title Bar.
-        let modal_y = if self.quick_input_centered {
-            ((win_h - modal_h) * 0.5).max(8.0)
-        } else {
-            6.0
-        };
+        let modal_y = self.quick_input_top(win_h, modal_h);
 
         // quickInput.css clips the partial last row at the outer edge of the list padding.
         let padding = 7.0;

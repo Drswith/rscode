@@ -44,11 +44,7 @@ impl WorkbenchApp {
         let title_h = 13. * 1.4 + 6. + if pal.modern_ui { 2. } else { 0. };
         let height = (2. + title_h + 30. + SEARCH_HEIGHT + SCROLL_HEIGHT).min(win_h - 8.);
         let x = ((win_w - inner) * 0.5).round();
-        let y = if self.quick_input_centered {
-            ((win_h - height) * 0.5).max(8.)
-        } else {
-            6.
-        };
+        let y = self.quick_input_top(win_h, height);
         let items = self
             .cached_quick_input_items(ui)
             .expect("cached terminal icons");

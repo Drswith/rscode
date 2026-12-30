@@ -243,6 +243,47 @@ fn status_bar_git_branch_picker_checks_out_real_branch() {
 }
 
 #[test]
+fn centered_quick_input_keeps_its_top_when_the_list_height_changes() {
+    let mut h = make_harness(WorkbenchApp::new(Vec::new()), 1024, 768);
+    h.app.execute_command(CommandId::CUSTOMIZE_LAYOUT);
+    h.settle();
+    assert_eq!(h.app.quick_input_rect().unwrap().y, 6.0);
+    let center = QuickInputAction::CustomizeLayout(CustomizeLayoutAction::QuickInputCentered);
+    let index = h.app.quick_input_items().iter().position(|i| i.action == center).unwrap();
+    for _ in 0..index {
+        h.key(Key::Down);
+    }
+    h.key(Key::Space);
+    h.settle();
+    let layout = h.app.quick_input_rect().unwrap();
+    assert_eq!(layout.y, 192.0);
+    h.key(Key::Escape);
+    h.app.execute_command(CommandId::QUICK_OPEN);
+    h.settle();
+    let files = h.app.quick_input_rect().unwrap();
+    assert!(files.h < layout.h);
+    assert_eq!(files.y, layout.y);
+}
+
+#[test]
+fn centered_terminal_icons_round_the_anchor_and_fit_short_windows() {
+    for height in [771, 420] {
+        let mut h = make_harness(WorkbenchApp::new(Vec::new()), 1024, height);
+        h.app.quick_input_centered = true;
+        h.app.execute_command(CommandId("workbench.action.createTerminalEditor"));
+        h.settle();
+        h.app.execute_command(CommandId("workbench.action.terminal.changeIcon"));
+        h.settle();
+        let rect = h.app.quick_input_rect().unwrap();
+        if height == 771 {
+            assert_eq!(rect.y, 193.0);
+        } else {
+            assert!((rect.bottom() - 416.0).abs() < 0.1, "{rect:?}");
+        }
+    }
+}
+
+#[test]
 fn customize_layout_centered_scrollable_in_short_420px_window() {
     let app = WorkbenchApp::new(Vec::new());
     let mut h = make_harness(app, 1024, 420);
