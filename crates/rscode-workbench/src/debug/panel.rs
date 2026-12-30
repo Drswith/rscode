@@ -93,12 +93,9 @@ pub fn render_debug_sidebar(
     };
     let stop_fg = to_cpui_color(theme.colors.editor_error_fg);
 
-    let is_active = state.is_session_active();
-    let show_welcome = state.launch_configs.is_empty() && !is_active;
-
     let mut action = DebugSidebarAction::None;
 
-            if show_welcome {
+    if state.shows_welcome() {
         ui.container(Style::column().fill().justify_between().overflow_hidden())
             .children(|ui| {
                 ui.container(

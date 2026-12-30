@@ -2,6 +2,8 @@
 //! the current container's view actions. Title buttons take precedence.
 use crate::{
     SideBarLocation, WorkbenchApp,
+    debug::DebugSessionStatus,
+    nls::keys,
     menus::{ChromeContextAction, MenuId, SubmenuId, global_menu_registry},
     view_containers::{self, ViewContainerId, ViewSlot},
     vsc_ui::vsc_context_menu_with_extra_trigger,
@@ -25,13 +27,24 @@ impl WorkbenchApp {
         let mut sections = Vec::new();
         let mut reloc = Vec::new();
         let chosen = vsc_context_menu_with_extra_trigger(ui, header, inside, |menu| {
-            if view == Some(&ViewContainerId::Explorer) {
+            // viewDescriptorService.ts keeps the last visible view checked and disabled.
+            let single = match view {
+                Some(ViewContainerId::Search) => Some(keys::VIEW_SEARCH),
+                Some(ViewContainerId::RunAndDebug)
+                    if self.debug.shows_welcome()
+                        && self.debug.status == DebugSessionStatus::Idle
+                        && self.debug.breakpoints.is_empty() => Some(keys::DEBUG_RUN),
+                _ => None,
+            };
+            if let Some(key) = single {
+                menu.item(self.nls_catalog.lookup_plain(key)).checked(true).disabled(true);
+                menu.separator();
+            } else if view == Some(&ViewContainerId::Explorer) {
                 panes = self.explorer_panes.visibility_entries(
                     menu, &self.view_containers, self.explorer_has_folders(), None,
                 );
                 menu.separator();
-            }
-            if view == Some(&ViewContainerId::Extensions) && self.extensions.search_query.trim().is_empty() {
+            } else if view == Some(&ViewContainerId::Extensions) && self.extensions.search_query.trim().is_empty() {
                 self.extensions.section_menu(menu, None, &mut sections);
                 menu.separator();
             }

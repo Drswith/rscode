@@ -210,6 +210,10 @@ impl DebugState {
         )
     }
 
+    pub(crate) fn shows_welcome(&self) -> bool {
+        self.launch_configs.is_empty() && !self.is_session_active()
+    }
+
     /// Returns the currently selected launch configuration, if any.
     #[must_use]
     pub fn selected_config(&self) -> Option<&DapLaunchConfig> {
