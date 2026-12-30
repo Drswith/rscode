@@ -232,6 +232,19 @@ impl Default for KeybindingsEditorState {
 }
 
 impl KeybindingsEditorState {
+    pub(crate) fn close_modal(&mut self) {
+        if !self.modal_open {
+            return;
+        }
+        self.modal_open = false;
+        self.recording = None;
+        self.last_record_modal_rect = None;
+        self.edit_target = None;
+        self.editing_when = None;
+        self.has_selection = false;
+        self.selected_row = 0;
+    }
+
     /// Creates an empty, un-synced `KeybindingsEditorState`.
     #[must_use]
     pub fn new() -> Self {

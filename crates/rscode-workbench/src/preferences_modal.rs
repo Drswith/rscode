@@ -6,7 +6,7 @@
 //! - Backdrop scrim: `#000000` at `50%` alpha across all 3 modes.
 //! - `35px` header bar: left icon + bold `13px` title; right `[Open JSON | Dock to Editor | Maximize | ×]`.
 //! - Clicking outside the modal, clicking `×`, or pressing `Escape` closes the modal
-//!   (when `Define Keybinding` recorder is active, the first `Escape` cancels recording).
+//!   together with its `Define Keybinding` recorder.
 
 mod json;
 
@@ -68,8 +68,7 @@ impl WorkbenchApp {
         self.release_list_json();
         crate::vsc_ui::reset_select_dropdown_state();
         self.settings_editor.modal_open = false;
-        self.keybindings_editor.modal_open = false;
-        self.keybindings_editor.recording = None;
+        self.keybindings_editor.close_modal();
     }
 
     /// Renders the centered floating `Settings` or `Keyboard Shortcuts` modal overlay (`1.151.1`).
@@ -81,12 +80,10 @@ impl WorkbenchApp {
         let is_settings = !is_json && self.settings_editor.modal_open;
         let is_keybindings = !is_json && !is_settings;
 
-        // A nested prompt, menu or recorder owns the first Escape.
+        // modalEditorPart.ts captures Escape before the Define Keybinding recorder.
         if self.pending_close_group.is_none()
             && crate::vsc_ui::floating_menu::active_menu_rect().is_none()
-            && !(is_keybindings
-                && (self.keybindings_editor.recording.is_some()
-                    || self.keybindings_editor.editing_when.is_some()))
+            && !(is_keybindings && self.keybindings_editor.editing_when.is_some())
             && ui.take_key(Key::Escape)
         {
             if is_settings && crate::vsc_ui::select::dismiss_dropdown() {

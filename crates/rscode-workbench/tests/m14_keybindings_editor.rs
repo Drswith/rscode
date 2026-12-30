@@ -243,6 +243,27 @@ fn cmd_k_cmd_s_opens_editor_filters_source_and_key_lookup_and_populates_when_fla
 }
 
 #[test]
+fn escape_cancels_recording_without_closing_a_docked_shortcuts_tab() {
+    let dir = temp_dir("docked-escape");
+    let mut app = new_app(dir.clone(), dir.join("settings.json"));
+    app.dock_keybindings_editor_to_tab();
+    let mut h = Harness::new(app);
+    h.settle();
+    h.app.apply_keybindings_editor_action(KeybindingsEditorAction::StartRecord(
+        CommandId::TOGGLE_SIDEBAR,
+        None,
+    ));
+    h.settle();
+    assert!(h.app.keybindings_editor.recording.is_some());
+    h.key(Key::Escape);
+    h.settle();
+    assert!(h.app.keybindings_editor.recording.is_none());
+    assert_eq!(active_tab_kind(&h.app), Some(TabKind::KeybindingsEditor));
+    assert!(!dir.join("keybindings.json").exists());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn record_keys_detects_conflicts_and_escape_cancels_without_writing() {
     let dir = temp_dir("record-conflicts");
     let user_dir = dir.join("user");
@@ -301,6 +322,9 @@ fn record_keys_detects_conflicts_and_escape_cancels_without_writing() {
     harness.frame();
     assert!(harness.app.keybindings_editor.recording.is_none());
     assert!(!kb_path.exists());
+    assert!(!harness.app.preferences_modal_open());
+    harness.app.open_keybindings_editor();
+    harness.frame();
 
     // Start recording again, press a valid unused chord (mod+alt+l), Enter commits to CST.
     harness
@@ -440,6 +464,13 @@ fn row_actions_match_their_menu_and_keep_the_recorder_empty() {
     assert!(rec.first_stroke.is_none() && rec.previous_chord.is_none());
     h.key(Key::Escape);
     h.settle();
+    assert!(!h.app.preferences_modal_open());
+    h.shortcut(cmd("cmd-k"));
+    h.shortcut(cmd("cmd-s"));
+    h.settle();
+    assert!(h.app.keybindings_editor.modal_open);
+    assert!(h.app.keybindings_editor.recording.is_none());
+    assert!(!h.app.keybindings_editor.has_selection);
     h.advance(Duration::from_millis(600));
     h.click_at(title);
     h.settle();
