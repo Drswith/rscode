@@ -335,8 +335,8 @@ fn run(root: &Path, dir: &Path) -> Result<()> {
                 }
             }
         }
-        if raw || step.phase == "typed" {
-            // Search, Git and the file watcher use wall time, unlike the virtual UI clock.
+        if raw || step.phase == "typed" || h.app.workbench.search_view.is_searching() {
+            // Option clicks also start worker searches. Honor the recorded delay even on release.
             let mut left = step.wait;
             while left > 0 {
                 let dt = left.min(if hover_started.is_some() && shown_after.is_none() {
