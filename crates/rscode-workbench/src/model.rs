@@ -137,6 +137,8 @@ pub struct TabViewState {
     pub scroll_y: f32,
     /// Zero-based start lines of currently collapsed fold ranges.
     pub folded_lines: BTreeSet<u32>,
+    /// Transient one-based Go to Line preview. Does not move the shared buffer selection.
+    pub preview_line: Option<u32>,
     /// Drag selection anchor while primary mouse button is held.
     pub drag_anchor: Option<usize>,
     /// Original whole line (or the shift anchor) for a drag starting on a line number.

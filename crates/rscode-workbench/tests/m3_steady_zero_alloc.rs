@@ -373,3 +373,26 @@ fn settled_zh_cn_workbench_steady_frames_allocate_zero() {
         "expected 0 heap allocations across 16 settled zh-cn frames, got {allocations}"
     );
 }
+
+#[test]
+fn settled_goto_line_preview_allocates_zero() {
+    let mut app = WorkbenchApp::new(Vec::new());
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut renderer = Offscreen::with_fonts(1024., 768., 1., &fonts).unwrap();
+    let mut ctx = Context::new(Theme::dark());
+    app.open_memory_buffer("go.txt".into(), "a\n\t文x\n😀z", false);
+    app.open_quick_input(rscode_workbench::QuickInputMode::GotoLine, ":2:7".into());
+    for _ in 0..16 {
+        app.poll_background_updates();
+        ctx.frame(&mut renderer, &mut app);
+    }
+    assert_eq!(app.active_tab_view().unwrap().preview_line, Some(2));
+    ALLOCATIONS.with(|n| n.set(0));
+    COUNTING.with(|on| on.set(true));
+    for _ in 0..16 {
+        ctx.frame(&mut renderer, &mut app);
+    }
+    COUNTING.with(|on| on.set(false));
+    assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+}

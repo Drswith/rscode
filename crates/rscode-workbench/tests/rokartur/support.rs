@@ -270,14 +270,3 @@ pub fn two_lines() -> (Desktop, impl Fn(f32, f32) -> (f32, f32)) {
         (first.x + col * width, first.y + (row + 0.5) * height)
     })
 }
-
-pub fn goto_line(query: &str) -> Desktop {
-    let contents: String = (1..=200).map(|line| format!("line {line}\n")).collect();
-    let mut h = editor(&contents);
-    shortcut(&mut h, "ctrl-g");
-    h.type_text(query);
-    h.settle();
-    assert_eq!(h.app.quick_input_query, format!(":{query}"));
-    assert_eq!(selection(&h), (0, 0));
-    h
-}

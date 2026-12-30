@@ -284,6 +284,35 @@ pub(super) fn wrapped_hit(
     ((last_visible_line, line_start + line_cow.chars().count()), false)
 }
 
+impl super::EditorLayout {
+    /// Resolve a buffer position to its visible row and cell, falling back to the fold header.
+    pub(crate) fn navigation_position(
+        &self,
+        buf: &TextBuffer,
+        index: usize,
+        hidden: &[(u32, u32)],
+        width: f32,
+        opts: &super::EditorRenderOptions,
+    ) -> (u32, u32, u32) {
+        let target = buf.rope().char_to_line(index) as u32;
+        let line = hidden.iter().find(|&&(a, b)| (a..=b).contains(&target))
+            .map_or(target, |&(a, _)| a.saturating_sub(1));
+        let start = buf.rope().line_to_char(line as usize);
+        let index = if line == target { index } else { start };
+        let (row, col) = if let Some(cols) = effective_wrap_columns(
+            opts.word_wrap, self.code_width(width, opts), self.cell_w,
+        ) {
+            buffer_pos_to_visual_row(buf, hidden, line, index - start, cols, opts.tab_width)
+        } else {
+            let row = super::buffer_line_to_display_row(line, hidden).unwrap_or(line);
+            let col = buf.rope().slice(start..index).chars()
+                .fold(0, |x, ch| x + char_cell_width(ch, x, opts.tab_width));
+            (row, col)
+        };
+        (line, row, col)
+    }
+}
+
 /// Maps `(physical_line, char_offset_in_line)` to `(visual_row, col_in_sub_row)`.
 #[must_use]
 pub fn buffer_pos_to_visual_row(

@@ -308,7 +308,8 @@ impl WorkbenchApp {
                 // layoutActions.ts:1531,1542 uses one normal space on either side of the label.
                 let space = ui.font_system().measure(crate::vsc_ui::system_font::system_font(), " ");
                 let stripped_query = strip_mode_prefix(&self.quick_input_query);
-                let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
+                let show_match_highlights = !is_customize_layout && controller != QuickInputMode::GotoLine
+                    && !stripped_query.is_empty();
                 // The old rows are still in this frame when typing or accepting replaces the list.
                 let row_pointer = pointer_enabled && query_changed_to.is_none() && self.quick_input_mode == controller;
                 let (_, list) = crate::vsc_ui::VscScrollArea::new()
@@ -638,10 +639,14 @@ impl WorkbenchApp {
             return;
         }
         if let Some(next_mode) = query_changed_to {
-            if next_mode == QuickInputMode::CategorizedSymbols {
-                self.peek_selected_symbol();
-            } else if self.quick_input_peek.is_some() {
-                self.revert_symbol_peek();
+            if next_mode == QuickInputMode::GotoLine
+                && let Some(items) = self.cached_quick_input_items(ui)
+            {
+                self.preview_line_item(&items);
+            } else if next_mode == QuickInputMode::CategorizedSymbols {
+                self.peek_selected_line();
+            } else {
+                self.finish_peek(true);
             }
         }
         if let Some(q) = ws_symbol_query {

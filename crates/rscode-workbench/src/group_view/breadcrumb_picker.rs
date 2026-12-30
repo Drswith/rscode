@@ -106,7 +106,10 @@ pub(super) fn selected_segment(group: u64, tab: u64) -> Option<usize> {
     })
 }
 
-pub(crate) fn symbol_preview(group: u64, tab: u64) -> Option<(u32, u32)> {
+pub(crate) fn symbol_preview(group: u64, tab: u64, view: Option<&crate::TabViewState>) -> Option<(u32, u32)> {
+    if let Some(line) = view.and_then(|v| v.preview_line) {
+        return Some((line, line));
+    }
     PICKER_STATE.with_borrow(|s| {
         let st = s.as_ref()?;
         if st.group_id != group || st.tab_id != tab {

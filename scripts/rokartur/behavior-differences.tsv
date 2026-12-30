@@ -15,7 +15,6 @@ RK-017	issue_16498_chord_mode_is_quit_for_invalid_chords_ctrl	backspace expected
 RK-025	a_press_below_the_last_line_puts_the_cursor_at_its_end	below last line expected (23, 23), got (14, 14)
 RK-026	four_clicks_select_everything	fourth click expected (0, 23), got (0, 11)
 RK-027	keybindings_are_not_dispatched_while_an_ime_composition_is_in_progress	Cmd+K toggled the sidebar during IME composition
-RK-028	go_to_line_previews_the_line_before_enter	Ctrl+G did not reveal line 150 while typing
 RK-029	a_duplicate_name_keeps_the_new_file_editor_open	duplicate name dismissed the new file editor
 RK-406	a_keyboard_focused_action_shows_its_hover	activity item displayed a hover on keyboard focus
 RK-404	a_requested_above_side_is_re_evaluated_for_each_height	expected Top Bottom Top, got [Top, Top, Top]
@@ -214,7 +213,6 @@ RK-1401	quick_definition_at_existing_cursor_preserves_origin	jumping to the exis
 RK-1402	quick_multiple_definitions_open_peek	multiple definitions jumped to the first location instead of opening Peek
 RK-1403	quick_goto_preference_advances_to_next_definition	gotoNextSymbolFromResult expected (3, 1), got (2, 5)
 RK-1404	quick_reveal_definition_aside_activates_second_group	Reveal Definition Aside did not activate a second group (0 definition requests)
-RK-1407	quick_unicode_offsets_and_clamped_lines	Go to Line mismatches (query, observed position): [("-1", (1, 1)), ("1,4", (1, 1)), ("1#-1", (1, 1)), (":5", (1, 1)), (":-1", (1, 1))]
 RK-1408	quick_goto_shows_absolute_line_numbers_temporarily	relative line numbers did not switch to absolute during Go to Line
 RK-1410	quick_drag_header_repositions_picker	dragging the palette header dismissed the picker
 RK-1411	quick_previous_editor_focuses_second_pick	Quick Open Previous Editor did not open a picker

@@ -9,6 +9,7 @@ pub(crate) fn preload_commands() {
 
 pub mod customize_layout;
 mod files;
+mod goto_line;
 pub(crate) mod glass;
 pub mod highlight;
 mod keys;
@@ -154,6 +155,8 @@ pub enum QuickInputAction {
     Snippet(crate::menus::ManageGearAction),
     /// Task index and generation of the list shown when this row was selected.
     RunTask(usize, u64),
+    /// An informational row that leaves the picker open on acceptance.
+    Instruction,
     /// Jump to a 1-based line (and optional 1-based column) in the active tab.
     GotoLine {
         /// Target 1-based line number.
@@ -347,7 +350,7 @@ impl QuickInputItem {
     }
 }
 
-/// Saved editor scroll/cursor position restored when cancelling `@:` Peek Scroll with `Escape`.
+/// Saved editor scroll/cursor position restored when cancelling a line preview with `Escape`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SymbolPeekState {
     /// Tab ID whose viewport was peek-scrolled.
@@ -379,9 +382,9 @@ impl WorkbenchApp {
         self.quick_input_query = query;
         self.quick_input_selected = 0;
         self.quick_input_from_command_center = false;
-        self.quick_input_peek = None;
-        if mode == QuickInputMode::CategorizedSymbols {
-            self.peek_selected_symbol();
+        self.finish_peek(true);
+        if matches!(mode, QuickInputMode::CategorizedSymbols | QuickInputMode::GotoLine) {
+            self.peek_selected_line();
         } else if mode == QuickInputMode::ConfigureLocale {
             self.open_configure_locale_picker();
         } else if mode == QuickInputMode::BranchPicker {
@@ -396,18 +399,15 @@ impl WorkbenchApp {
         self.quick_input_from_command_center = true;
     }
 
-    /// Closes Quick Input, reverting uncommitted Theme Picker previews or `@:` Peek Scroll.
+    /// Closes Quick Input, reverting uncommitted Theme Picker previews or a line preview.
     pub fn close_quick_input(&mut self, revert_preview: bool) {
         self.view_containers.moving_view = None;
         self.explorer_panes.ux.compare_picker = None;
-        if revert_preview {
-            if self.quick_input_mode == QuickInputMode::ThemePicker {
-                self.revert_theme_preview();
-            }
-            self.revert_symbol_peek();
-        } else {
+        self.finish_peek(revert_preview);
+        if revert_preview && self.quick_input_mode == QuickInputMode::ThemePicker {
+            self.revert_theme_preview();
+        } else if !revert_preview {
             crate::vsc_ui::action::blur();
-            self.quick_input_peek = None;
         }
         self.explorer_panes.ux.editor_picker = None;
         self.multi_root.removal_choices.clear();
@@ -429,7 +429,9 @@ impl WorkbenchApp {
         }
     }
 
-    pub(crate) fn peek_scroll_to_line(&mut self, line_1: u32) {
+    fn peek_scroll_to_line(&mut self, line_1: u32, col: Option<u32>) {
+        use crate::editor_canvas as canvas;
+
         let Some((tab_id, buf_id, cursor_line, cursor_col)) = self
             .editor_groups
             .active_group()
@@ -445,13 +447,9 @@ impl WorkbenchApp {
         let Some(entry) = self.buffers.get(&buf_id) else {
             return;
         };
-        let line_h = self
-            .lang_editor_settings
-            .get(&entry.language)
-            .unwrap_or(&self.default_editor_settings)
-            .render
-            .line_height
-            .max(1.0);
+        let opts = &self.lang_editor_settings.get(&entry.language)
+            .unwrap_or(&self.default_editor_settings).render;
+        let line_h = opts.line_height.max(1.0);
         let max_line = entry.buffer.line_count().saturating_sub(1);
         let target_0 = line_1.saturating_sub(1).min(max_line);
         let view = self.tab_views.entry(tab_id).or_default();
@@ -463,27 +461,50 @@ impl WorkbenchApp {
                 cursor_col,
             });
         }
-        let target_y = (target_0 as f32 * line_h - line_h * 2.0).max(0.0);
         let viewport_h = view.last_rect.h.max(line_h * 4.0);
-        let max_scroll = ((entry.buffer.line_count() as f32 * line_h) - viewport_h * 0.5).max(0.0);
-        view.scroll_y = target_y.min(max_scroll);
+        if self.quick_input_mode == QuickInputMode::GotoLine {
+            let buf = &entry.buffer;
+            let hidden = canvas::hidden_ranges_from_folds(&entry.syntax.folds, &view.folded_lines);
+            let layout = canvas::EditorLayout::compute_with_metrics(
+                buf.line_count(), self.last_cell_width, line_h, opts.line_numbers,
+            );
+            let index = buf.char_index_at_visual_col(
+                target_0, col.unwrap_or(1).saturating_sub(1), canvas::EDITOR_TAB_WIDTH,
+            );
+            let (line, row, _) = layout.navigation_position(buf, index, &hidden, view.last_rect.w, opts);
+            view.preview_line = Some(line + 1);
+            view.scroll_y = ((row as f32 + 0.5) * line_h - viewport_h * 0.5).max(0.);
+        } else {
+            view.preview_line = None;
+            let target_y = (target_0 as f32 * line_h - line_h * 2.0).max(0.0);
+            let max_scroll = ((entry.buffer.line_count() as f32 * line_h) - viewport_h * 0.5).max(0.0);
+            view.scroll_y = target_y.min(max_scroll);
+        }
     }
 
-    pub(crate) fn revert_symbol_peek(&mut self) {
+    fn finish_peek(&mut self, restore: bool) {
         let Some(peek) = self.quick_input_peek.take() else {
             return;
         };
         if let Some(view) = self.tab_views.get_mut(&peek.tab_id) {
-            view.scroll_y = peek.scroll_y;
+            view.preview_line = None;
+            if restore {
+                view.scroll_y = peek.scroll_y;
+            }
         }
     }
 
-    pub(crate) fn peek_selected_symbol(&mut self) {
-        let items = self.quick_input_items();
+    fn peek_selected_line(&mut self) {
+        self.preview_line_item(&self.quick_input_items());
+    }
+
+    fn preview_line_item(&mut self, items: &[QuickInputItem]) {
         if let Some(item) = items.get(self.quick_input_selected)
-            && let QuickInputAction::GotoLine { line, .. } = item.action
+            && let QuickInputAction::GotoLine { line, col } = item.action
         {
-            self.peek_scroll_to_line(line);
+            self.peek_scroll_to_line(line, col);
+        } else {
+            self.finish_peek(true);
         }
     }
 
@@ -556,14 +577,14 @@ impl WorkbenchApp {
                 self.open_location_to_side(&path, line_0, col_utf16);
             }
             QuickInputAction::SetQuery(next_query) => {
-                self.revert_symbol_peek();
+                self.finish_peek(true);
                 self.quick_input_from_command_center = false;
                 self.quick_input_query = next_query;
                 self.quick_input_mode =
                     mode_for_query(QuickInputMode::Files, &self.quick_input_query);
                 self.quick_input_selected = 0;
-                if self.quick_input_mode == QuickInputMode::CategorizedSymbols {
-                    self.peek_selected_symbol();
+                if matches!(self.quick_input_mode, QuickInputMode::CategorizedSymbols | QuickInputMode::GotoLine) {
+                    self.peek_selected_line();
                 } else if self.quick_input_mode == QuickInputMode::WorkspaceSymbols {
                     let needle = strip_mode_prefix(&self.quick_input_query).to_owned();
                     self.request_workspace_symbols_live(&needle);
@@ -595,6 +616,7 @@ impl WorkbenchApp {
                     self.lsp_status_message = Some("Command unavailable in this context".into());
                 }
             }
+            QuickInputAction::Instruction => {}
             QuickInputAction::GotoLine { line, col } => {
                 let origin = self.current_nav_location();
                 let should_push = origin.as_ref().is_some_and(|o| o.line_1 != line);
