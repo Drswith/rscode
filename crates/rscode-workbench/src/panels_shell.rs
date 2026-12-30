@@ -372,10 +372,7 @@ impl WorkbenchApp {
                 _ => {}
             }
         }
-        let classic_debug_focus = !is_modern
-            && is_debug
-            && self.debug.launch_configs.is_empty()
-            && !self.debug.is_session_active();
+        let classic_debug_focus = !is_modern && is_debug && self.debug.shows_welcome();
         // Pane content already accounts for the card stroke. Clip it at the title boundary.
         ui.container(Style::row().fill().mt(inset).overflow_hidden().bg(bg)).children(|ui| {
             if border_on_left {

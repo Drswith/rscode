@@ -299,6 +299,8 @@ pub const EXPLORER_RENAME: NlsKey = NlsKey::new("vs/workbench/contrib/files/brow
 pub const EXPLORER_COPY_REL_PATH: NlsKey = NlsKey::new("vs/workbench/contrib/files/browser/fileActions.contribution", "copyRelativePath", "Copy Relative Path");
 
 // Run & Debug panes
+/// Run view in the simple debug layout.
+pub const DEBUG_RUN: NlsKey = NlsKey::new("vs/workbench/contrib/debug/browser/welcomeView", "run", "Run");
 /// `Variables`
 pub const DEBUG_VARIABLES: NlsKey = NlsKey::new("vs/workbench/contrib/debug/browser/debug.contribution", "variables", "Variables");
 /// `Watch`

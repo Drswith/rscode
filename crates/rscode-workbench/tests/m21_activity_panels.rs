@@ -150,6 +150,44 @@ fn search_renders_proportional_match_without_line_number_prefix() {
 }
 
 #[test]
+fn sidebar_title_marks_the_only_view_visible_and_prevents_hiding_it() {
+    use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};
+
+    let open = |h: &mut Harness<WorkbenchApp>| {
+        h.settle();
+        let r = h.app.last_layout.side_bar_rect.unwrap();
+        h.secondary_click_at((r.x + 40., r.y + 14.));
+        h.settle();
+        let rows = active_menu_entries();
+        h.key(cpui::Key::Escape);
+        h.settle();
+        rows
+    };
+    for (view, title) in [(ActivityView::Search, "Search"), (ActivityView::Debug, "Run")] {
+        let mut h = make_harness(view);
+        let rows = open(&mut h);
+        assert!(matches!(
+            rows.as_slice(),
+            [VscMenuEntry::Item { label, checked: true, disabled: true, .. },
+             VscMenuEntry::Separator, VscMenuEntry::Submenu { .. }, ..] if label == title
+        ), "{view:?}: {rows:?}");
+        assert!(h.app.side_bar_visible);
+    }
+
+    let mut h = make_harness(ActivityView::Debug);
+    let has_single_run = |h: &mut Harness<WorkbenchApp>| open(h).iter().any(|row| matches!(
+        row, VscMenuEntry::Item { label, disabled: true, .. } if label == "Run"
+    ));
+    let file = std::path::Path::new("app.ts");
+    h.app.toggle_breakpoint_at(file, 1);
+    assert!(!has_single_run(&mut h));
+    h.app.toggle_breakpoint_at(file, 1);
+    assert!(has_single_run(&mut h));
+    h.app.debug_state_mut().status = DebugSessionStatus::Stopped;
+    assert!(!has_single_run(&mut h));
+}
+
+#[test]
 fn debug_welcome_view_replaces_fake_sidebar_toolbar_until_session_active() {
     let mut h = make_harness(ActivityView::Debug);
 
