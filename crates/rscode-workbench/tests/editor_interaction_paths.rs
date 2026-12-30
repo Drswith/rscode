@@ -178,3 +178,45 @@ fn modal_toolbar_and_clipped_table_action_preserve_dom_edges() {
         }
     }
 }
+
+#[test]
+fn line_number_context_preserves_intersecting_selections_and_clamps_below_eof() {
+    use rscode_core::{Selection, SelectionSet};
+
+    let mut h = app();
+    h.app
+        .open_memory_buffer("a.txt".into(), "one\r\n菜单\r\nlast", false);
+    h.settle();
+    let row = h
+        .app
+        .collect_visible_canvas_ink_boxes()
+        .into_iter()
+        .find(|(_, s)| s == "2")
+        .expect("second line number")
+        .0;
+    let target = (row.x + row.w * 0.5, row.y + row.h * 0.5);
+    let selections =
+        SelectionSet::from_selections(vec![Selection::range(1, 6), Selection::caret(10)], 1);
+    h.app
+        .active_buffer_entry_mut()
+        .unwrap()
+        .buffer
+        .set_selections(selections.clone());
+    h.secondary_click_at(target);
+    h.settle();
+    assert!(active_menu_rect().is_some());
+    assert_eq!(
+        h.app.active_buffer_entry().unwrap().buffer.selections(),
+        &selections
+    );
+    h.key(Key::Escape);
+    h.settle();
+    h.secondary_click_at((
+        target.0,
+        target.1 + 2. * h.app.active_editor_settings().render.line_height,
+    ));
+    h.settle();
+    assert!(h.find(Role::Label, "Add Breakpoint").is_some());
+    let buffer = &h.app.active_buffer_entry().unwrap().buffer;
+    assert_eq!(buffer.selections().primary(), Selection::range(7, 11));
+}

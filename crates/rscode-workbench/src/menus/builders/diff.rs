@@ -12,6 +12,29 @@ use crate::nls::keys as nk;
 use crate::vsc_ui::{floating_menu, vsc_context_menu};
 
 impl WorkbenchApp {
+    pub(crate) fn breakpoint_menu(
+        &self, ui: &mut Ui<'_>, resp: &Response, path: &std::path::Path, line: u32,
+    ) -> bool {
+        let exists = self.debug.breakpoints_for_path(path).is_some_and(|b| b.contains(&line));
+        let key = if exists {
+            NlsKey::new(
+                "vs/workbench/contrib/debug/browser/breakpointsView",
+                "removeBreakpoint",
+                "Remove Breakpoint",
+            )
+        } else {
+            NlsKey::new(
+                "vs/workbench/contrib/debug/browser/breakpointEditorContribution",
+                "addBreakpoint",
+                "Add Breakpoint",
+            )
+        };
+        vsc_context_menu(ui, resp, |menu| {
+            menu.item(self.tr(key));
+        })
+        .is_some()
+    }
+
     pub(crate) fn diff_canvas_menu(
         &mut self,
         ui: &mut Ui<'_>,
@@ -50,24 +73,7 @@ impl WorkbenchApp {
         }
         match target {
             DiffTarget::Gutter(Some(line)) => {
-                let exists = self.debug.breakpoints_for_path(&diff.rel_path).is_some_and(|b| b.contains(&line));
-                let key = if exists {
-                    NlsKey::new(
-                        "vs/workbench/contrib/debug/browser/breakpointsView",
-                        "removeBreakpoint",
-                        "Remove Breakpoint",
-                    )
-                } else {
-                    NlsKey::new(
-                        "vs/workbench/contrib/debug/browser/breakpointEditorContribution",
-                        "addBreakpoint",
-                        "Add Breakpoint",
-                    )
-                };
-                if vsc_context_menu(ui, resp, |menu| {
-                    menu.item(self.tr(key));
-                })
-                .is_some()
+                if self.breakpoint_menu(ui, resp, &diff.rel_path, line)
                 {
                     self.toggle_breakpoint_at(&diff.rel_path.clone(), line);
                 }

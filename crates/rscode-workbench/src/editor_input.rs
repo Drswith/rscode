@@ -11,6 +11,8 @@ use crate::editor_groups::EditorGroup;
 use crate::settings::runtime::AutoClosingMode;
 use crate::WorkbenchApp;
 
+mod context;
+
 impl WorkbenchApp {
     pub(crate) fn handle_editor_input(
         &mut self,
@@ -27,8 +29,9 @@ impl WorkbenchApp {
         let confirming = self.pending_close_group.is_some();
         if let Some(view) = self.tab_views.get_mut(&tab_id) {
             view.last_rect = rect;
-            if confirming {
+            if confirming || ui.input().released || ui.input().pressed {
                 view.drag_anchor = None;
+                view.line_drag = None;
             }
         }
         if confirming {
@@ -106,7 +109,7 @@ impl WorkbenchApp {
                     .tab_views
                     .get(&tab_id)
                     .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
-                let ((hit, glyph_line), line_h, code_x) = {
+                let ((hit, glyph_line, number_line), line_h, code_x, menu) = {
                     let entry = &self.buffers[&buf_id];
                     let eff = self.editor_settings_for_lang(entry.language);
                     let folded = self.tab_views.get(&tab_id).map(|v| &v.folded_lines);
@@ -137,7 +140,9 @@ impl WorkbenchApp {
                         eff.render.tab_width,
                         wrap_cols,
                     );
-                    (target, eff.render.line_height, layout.code_origin_x)
+                    let menu = resp.secondary_clicked()
+                        .then(|| context::Target::at(target.0, &entry.buffer, &layout, local_x));
+                    (target, eff.render.line_height, layout.code_origin_x, menu)
                 };
 
                 if resp.hovered() {
@@ -209,18 +214,8 @@ impl WorkbenchApp {
                     return (preedit, preedit_cursor);
                 }
 
-                // contextmenu.ts: preserve all cursors when any selection contains the click.
-                if resp.secondary_clicked() && local_x >= code_x
-                    && let EditorHitTarget::Text { char_idx } = hit
-                    && let Some(entry) = self.buffers.get_mut(&buf_id)
-                {
-                    ui.focus(resp);
-                    self.editor_groups.focus_group(group_id);
-                    self.terminal_focused = false;
-                    if !entry.buffer.selections().as_slice().iter().any(|s| (s.start()..=s.end()).contains(&char_idx)) {
-                        entry.buffer.set_selections(SelectionSet::single(Selection::caret(char_idx)));
-                    }
-                    self.sync_active_metadata();
+                if let Some(target) = menu {
+                    self.prepare_canvas_menu(ui, resp, group_id, tab_id, buf_id, target);
                 } else if ui.input().pressed && resp.hovered() {
                     let path = tab.rel_path.clone();
                     self.editor_groups.focus_group(group_id);
@@ -229,14 +224,17 @@ impl WorkbenchApp {
                         self.toggle_breakpoint_at(&path, line + 1);
                         return (preedit, preedit_cursor);
                     }
-                    match hit {
-                        EditorHitTarget::FoldChevron { line } => {
+                    match (hit, number_line) {
+                        (EditorHitTarget::FoldChevron { line }, _) => {
                             let view = self.tab_views.entry(tab_id).or_default();
                             if !view.folded_lines.remove(&line) {
                                 view.folded_lines.insert(line);
                             }
                         }
-                        EditorHitTarget::Text { char_idx } => {
+                        (_, Some(line)) => {
+                            self.start_line_drag(ui, tab_id, buf_id, line);
+                        }
+                        (EditorHitTarget::Text { char_idx }, None) => {
                             let alt_held = ui.input().shortcuts.iter().any(|s| s.mods.alt);
                             let mod_held = ui.input().command
                                 || ui.input().shortcuts.iter().any(|s| {
@@ -266,26 +264,24 @@ impl WorkbenchApp {
                             }
                         }
                     }
-                } else if resp.clicked() {
-                    let clicks = resp.clicks();
-                    if let EditorHitTarget::Text { char_idx } = hit
+                } else if resp.clicked() && local_x >= code_x {
+                    if resp.clicks() >= 2
+                        && let EditorHitTarget::Text { char_idx } = hit
                         && let Some(entry) = self.buffers.get_mut(&buf_id)
                     {
-                        if clicks >= 3 {
-                            let pt = entry.buffer.char_to_point(char_idx);
-                            let r = entry.buffer.line_range_at(pt.line);
-                            entry
-                                .buffer
-                                .set_selections(SelectionSet::single(Selection::range(r.start, r.end)));
-                            self.sync_active_metadata();
-                        } else if clicks == 2 {
-                            let r = entry.buffer.word_range_at(char_idx);
-                            entry
-                                .buffer
-                                .set_selections(SelectionSet::single(Selection::range(r.start, r.end)));
-                            self.sync_active_metadata();
-                        }
+                        let buf = &mut entry.buffer;
+                        let r = if resp.clicks() >= 3 {
+                            buf.line_range_at(buf.char_to_point(char_idx).line)
+                        } else {
+                            buf.word_range_at(char_idx)
+                        };
+                        buf.set_selections(SelectionSet::single(Selection::range(r.start, r.end)));
+                        self.sync_active_metadata();
                     }
+                } else if ui.input().down
+                    && let Some(anchor) = self.tab_views.get(&tab_id).and_then(|v| v.line_drag)
+                {
+                    self.extend_line_drag(buf_id, hit, anchor);
                 } else if ui.input().down
                     && let Some(anchor) = self.tab_views.get(&tab_id).and_then(|v| v.drag_anchor)
                     && let EditorHitTarget::Text { char_idx } = hit
@@ -297,12 +293,6 @@ impl WorkbenchApp {
                             .set_selections(SelectionSet::single(Selection::range(anchor, char_idx)));
                     }
                     self.sync_active_metadata();
-                }
-
-                if ui.input().released
-                    && let Some(view) = self.tab_views.get_mut(&tab_id)
-                {
-                    view.drag_anchor = None;
                 }
             }
         }

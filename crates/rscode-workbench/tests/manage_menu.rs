@@ -182,8 +182,7 @@ fn profile_picker_reopens_after_escape_and_opens_user_settings() {
     });
 }
 
-#[test]
-fn disabled_row_keeps_the_existing_flyout_during_the_focus_out_delay() {
+fn density_after_disabled_sibling() -> Harness<WorkbenchApp> {
     let mut h = desktop();
     let x = active_menu_rect().unwrap().x + 140.;
     for label in ["Layout Density", "Backup and Sync Settings...", "Snippets"] {
@@ -193,8 +192,47 @@ fn disabled_row_keeps_the_existing_flyout_during_the_focus_out_delay() {
         h.frame();
         assert!(active_submenu_rect().is_some(), "{label}");
     }
+    h
+}
+
+#[test]
+fn disabled_row_keeps_the_existing_flyout_during_the_focus_out_delay() {
+    let mut h = density_after_disabled_sibling();
     h.advance(std::time::Duration::from_millis(130));
     h.frame();
+    assert!(active_submenu_rect().is_none());
+}
+
+#[test]
+fn briefly_crossing_themes_does_not_restart_the_density_hide_timer() {
+    let mut h = density_after_disabled_sibling();
+    for label in ["Themes", "Tasks"] {
+        let (_, y) = h.find(Role::Label, label).unwrap().center();
+        h.move_to((active_menu_rect().unwrap().x + 60., y));
+        h.advance(std::time::Duration::from_millis(30));
+        h.frame();
+        assert!(active_submenu_rect().is_some(), "{label}");
+    }
+    h.advance(std::time::Duration::from_millis(69));
+    h.frame();
+    assert!(active_submenu_rect().is_some());
+    h.advance(std::time::Duration::from_millis(1));
+    h.frame();
+    assert!(active_submenu_rect().is_none());
+    assert!(active_menu_paint().unwrap().highlighted[0].is_some());
+    // Two short passes across the trigger and disabled sibling, then leave the menu.
+    let root = active_menu_rect().unwrap();
+    for label in ["Layout Density", "Backup and Sync Settings..."] {
+        let (_, y) = h.find(Role::Label, label).unwrap().center();
+        for edge in [root.x + 2., root.right() - 4.] {
+            h.move_to((edge, y));
+            h.advance(std::time::Duration::from_millis(30));
+        }
+    }
+    h.move_to((704., 730.));
+    h.advance(std::time::Duration::from_millis(240));
+    h.frame();
+    assert_eq!(active_menu_paint().unwrap().highlighted, [None, None]);
     assert!(active_submenu_rect().is_none());
 }
 

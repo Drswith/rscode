@@ -84,6 +84,33 @@ fn sibling_hover_keeps_the_child_for_750ms_from_first_focus_loss() {
 }
 
 #[test]
+fn pending_sibling_can_open_after_the_old_child_expires() {
+    let mut h = themes_menu();
+    let child = active_submenu_rect().unwrap();
+    h.move_to(h.find(Role::Label, "Settings").unwrap().center());
+    h.advance(Duration::from_millis(620));
+    h.move_to(h.find(Role::Label, "Layout Density").unwrap().center());
+    let focus = active_menu_focus_index().unwrap();
+    h.advance(Duration::from_millis(129));
+    h.frame();
+    assert_eq!(active_submenu_rect(), Some(child));
+    h.advance(Duration::from_millis(1));
+    h.frame();
+    assert!(active_submenu_rect().is_none());
+    assert_eq!(
+        active_menu_paint().unwrap().highlighted,
+        [Some(focus), None]
+    );
+    h.advance(Duration::from_millis(119));
+    h.frame();
+    assert!(active_submenu_rect().is_none());
+    h.advance(Duration::from_millis(1));
+    h.frame();
+    assert!(active_submenu_rect().is_some());
+    assert_eq!(active_menu_paint().unwrap().parent, Some(focus));
+}
+
+#[test]
 fn returning_to_child_or_parent_cancels_hide_and_another_trigger_replaces_it() {
     let mut h = themes_menu();
     let density = h.find(Role::Label, "Layout Density").unwrap().center();

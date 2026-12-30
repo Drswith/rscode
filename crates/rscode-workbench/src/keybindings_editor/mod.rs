@@ -6,12 +6,13 @@ mod io;
 mod labels;
 pub mod record;
 pub mod render;
+mod row_keys;
 mod wiring;
 
 pub(crate) use catalog::command_label;
 pub(crate) use io::KeybindingsIoWorker;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use rscode_workspace::{CommandId, CommandRegistry, KeyChord, KeybindingSource, KeychordMachine};
 
@@ -102,6 +103,7 @@ pub struct KeybindingRow {
     pub raw_when: String,
     /// Layer provenance (`System`, `Extension`, or `User`).
     pub source: KeybindingSource,
+    ambiguous: bool,
 }
 
 /// Inline `Change When Expression` draft state.
@@ -215,6 +217,8 @@ pub struct KeybindingsEditorState {
     pub dirty: bool,
     /// Prefix-jump `TypeNavigation` buffer (`800ms` reset) when search bar is unfocused.
     pub type_nav: crate::explorer::filter::TypeNavState,
+    pending_row_key: Option<row_keys::RowKey>,
+    row_context: rscode_workspace::WhenContext,
     synced_query: String,
     synced_keymap_revision: u64,
     synced_sort_by_precedence: bool,
@@ -252,6 +256,8 @@ impl KeybindingsEditorState {
             modal_maximized: false,
             dirty: true,
             type_nav: crate::explorer::filter::TypeNavState::new(),
+            pending_row_key: None,
+            row_context: rscode_workspace::WhenContext::empty(),
             synced_query: String::new(),
             synced_keymap_revision: 0,
             synced_sort_by_precedence: false,
@@ -320,6 +326,7 @@ fn bound_row(
         key_vscode_lower: chord.display_for_platform(platform).to_ascii_lowercase(),
         raw_when: when,
         source,
+        ambiguous: false,
     }
 }
 
@@ -332,6 +339,7 @@ fn unbound_row(keymap: &KeychordMachine, command: CommandId, title: String) -> K
         key_spec: String::new(),
         key_vscode_lower: String::new(),
         raw_when: String::new(),
+        ambiguous: false,
         // keybindingsEditorModel.ts marks an unbound command as user-edited only if it had a default.
         source: if keymap.has_removed_default(command) {
             KeybindingSource::User
@@ -351,9 +359,12 @@ fn build_filtered_rows(
     let catalog = catalog::keybinding_catalog();
     let mut rows = Vec::new();
     let mut seen_cmds: HashSet<&str> = HashSet::new();
+    // Count before filtering: a search may hide a different condition on the same key.
+    let mut bindings = HashMap::new();
 
     for rule in keymap.rules().iter().rev() {
         seen_cmds.insert(rule.command.0);
+        *bindings.entry((rule.command, rule.chord)).or_insert(0usize) += 1;
         let row = bound_row(
             rule.command,
             command_title(rule.command, registry),
@@ -394,6 +405,7 @@ fn build_filtered_rows(
                 continue;
             };
             emitted = true;
+            *bindings.entry((command, chord)).or_default() += 1;
             let row = bound_row(
                 command,
                 title.clone(),
@@ -424,6 +436,11 @@ fn build_filtered_rows(
         }
     }
 
+    for row in &mut rows {
+        if let Some(chord) = row.chord {
+            row.ambiguous = bindings[&(row.command, chord)] > 1;
+        }
+    }
     if sort_by_precedence {
         rows.sort_by_key(|row| {
             let src_rank = match row.source {

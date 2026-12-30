@@ -514,9 +514,6 @@ RK-4027	panel_links_copy_after_update_json	Problems Copy did not include the ori
 RK-4028	panel_links_copy_after_update_related	Problems did not render the related row for bad 2 before diagnostic insertion
 RK-4029	panel_links_table_context_menu	Problems table row menu should offer Copy Message only, got ["Copy", "Copy Message", "Quick Fix..."]
 RK-4030	panel_links_inline_anchors	modifier hover should underline only the URL and the existing path including its line and column
-RK-3800	the_line_number_menu_selects_the_line_and_shows_contributed_items	Right-clicking line number 2 should select the entire second line, got (0, 0)
-RK-3803	gutter_presses_select_whole_lines_and_drags_extend_them	Gutter press and drags down then up should select (4,8), (4,18), (8,0), got (4, 4), (4, 14), (4, 0)
-RK-3804	shift_gutter_drag_extends_from_the_existing_column	Shift gutter selection should extend from the original column to the start of line 4, got (2, 8)
 RK-3805	a_middle_button_drag_past_every_line_end_adds_a_cursor_at_each_end	Middle drag past four line ends should leave one caret at each end, observed [Selection { anchor: 0, head: 0, preferred_visual_col: None }]
 RK-3806	a_middle_click_right_of_a_tabs_midpoint_lands_after_the_tab	Middle press at column 2.2 of a four-column tab should land after the tab, got (0, 0)
 RK-3807	a_selecting_drag_below_the_editor_scrolls_and_selects_to_the_bottom_line	Holding the selection 50px below the viewport for 50ms should scroll down, the editor stayed at the top
@@ -781,7 +778,7 @@ RK-7718	activity_keyboard_focus_uses_active_ink_without_selecting	Search icon ke
 RK-7713	explorer_right_window_edge_pages_the_list	right window edge revealed Explorer slider=false, page=549px, scrolled 0px
 RK-7725	explorer_keyboard_hover_then_list_scroll	Explorer list.showHover shown=false, hidden after list.scrollDown=true
 RK-7508	suggest_extra_lazy_word_fallback	expected current document words one,three,two after an empty provider reply, got ""
-RK-7509	suggest_extra_gutter_replacement	second-line gutter click selected (12, 12), typing f yielded "foo fob bar\nfbaz\nqux\n" and []
+RK-7509	suggest_extra_gutter_replacement	second-line gutter click selected (12, 16), typing f yielded "foo fob bar\nfqux\n" and []
 RK-7510	suggest_extra_list_scroll	scrolling the 40-item completion popup by 50 px left first visible index 0
 RK-7511	suggest_extra_list_south_drag	visible suggestion rows before south drag, after and on reopen expected 12,9,9, got 10,10,10
 RK-7512	suggest_extra_details_panel	toggling completion details did not place a separate east panel next to the list

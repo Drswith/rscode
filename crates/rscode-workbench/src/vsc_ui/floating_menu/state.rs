@@ -173,8 +173,6 @@ pub(super) fn update_submenu_hover_state(
     pointer: Option<(f32, f32)>,
     now: Duration,
 ) {
-    let mut repaint_after: Option<Duration> = None;
-
     if tel.pointer_in_submenu {
         if let Some(parent) = state.open_submenu_idx {
             state.focused_idx = parent;
@@ -212,12 +210,11 @@ pub(super) fn update_submenu_hover_state(
         )
     });
 
-    if let Some(sub_idx) = hovered_sub {
-        state.submenu_close_at = None;
-        if state.open_submenu_idx == Some(sub_idx) {
-            state.submenu_pending_idx = None;
-            state.submenu_pending_since = None;
-        } else if state.submenu_pending_idx == Some(sub_idx) {
+    // menu.ts:1025–1037: a sibling's show timer runs alongside the old trigger's hide timer.
+    if let Some(sub_idx) = hovered_sub
+        && state.open_submenu_idx != Some(sub_idx)
+    {
+        if state.submenu_pending_idx == Some(sub_idx) {
             let since = state.submenu_pending_since.unwrap_or(now);
             let elapsed = now.saturating_sub(since);
             if elapsed >= SUBMENU_HOVER_DELAY {
@@ -228,18 +225,22 @@ pub(super) fn update_submenu_hover_state(
                 state.submenu_pending_since = None;
                 ui.request_repaint();
             } else {
-                repaint_after = Some(SUBMENU_HOVER_DELAY - elapsed);
+                ui.request_repaint_after(SUBMENU_HOVER_DELAY - elapsed);
             }
         } else {
             state.submenu_pending_idx = Some(sub_idx);
             state.submenu_pending_since = Some(now);
-            repaint_after = Some(SUBMENU_HOVER_DELAY);
+            ui.request_repaint_after(SUBMENU_HOVER_DELAY);
         }
-    } else if state.open_submenu_idx.is_some()
-        && let Some(cur) = pointer
-    {
+    } else {
         state.submenu_pending_idx = None;
         state.submenu_pending_since = None;
+    }
+
+    if state.open_submenu_idx.is_some()
+        && state.open_submenu_idx != hovered_sub
+        && let Some(cur) = pointer
+    {
         // Classify the initial departure once. A stationary pointer is always inside its own triangle.
         let deadline = *state.submenu_close_at.get_or_insert_with(|| {
             let diagonal = state
@@ -261,16 +262,10 @@ pub(super) fn update_submenu_hover_state(
             state.submenu_close_at = None;
             ui.request_repaint();
         } else {
-            repaint_after = Some(deadline - now);
+            ui.request_repaint_after(deadline - now);
         }
     } else {
-        state.submenu_pending_idx = None;
-        state.submenu_pending_since = None;
         state.submenu_close_at = None;
-    }
-
-    if let Some(delay) = repaint_after {
-        ui.request_repaint_after(delay);
     }
 }
 
