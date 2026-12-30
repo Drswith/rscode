@@ -244,7 +244,7 @@ impl WorkbenchApp {
                                     if reset_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
-                                    workbench_tooltip(ui, &reset_r, "Restore Defaults", None, Side::Bottom, &self.keymap, when_ctx);
+                                    crate::vsc_ui::VscHoverTooltip::show_mouse_label(ui, &reset_r, "Restore Defaults");
                                     if reset_r.clicked() {
                                         restore_defaults_clicked = true;
                                     }
@@ -258,7 +258,7 @@ impl WorkbenchApp {
                                     if close_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
-                                    workbench_tooltip(ui, &close_r, "Close", None, Side::Bottom, &self.keymap, when_ctx);
+                                    crate::vsc_ui::VscHoverTooltip::show_mouse_label(ui, &close_r, "Close");
                                     if close_r.clicked() {
                                         close_btn_clicked = true;
                                     }

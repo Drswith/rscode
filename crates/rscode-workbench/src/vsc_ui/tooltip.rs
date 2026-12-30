@@ -312,7 +312,7 @@ impl VscHoverTooltip {
             if write!(text, "{label}").is_ok() {
                 let rect = Self::leaving_label().map_or(anchor.rect(), |(_, rect)| rect);
                 let card = Self::render_label(ui, rect, text.as_str(), None::<&str>, side, None)?;
-                Self::remember_label(text.as_str(), card, rect);
+                Self::remember_card(Some(text.as_str()), card, rect);
                 return Some(card);
             }
         } else if !Self::should_show_attached(ui, anchor) {
@@ -386,7 +386,7 @@ impl VscHoverTooltip {
         ) {
             return;
         }
-        Self::render_tree_row(ui, anchor, path);
+        Self::render_mouse_label(ui, anchor, path);
     }
 
     // Tree indentation belongs to the row for clicks, but not to its icon label for hover.
@@ -398,31 +398,51 @@ impl VscHoverTooltip {
         // tree.css reserves the 16px twistie and 6px gap before the folder label.
         let inset = 8. + if label.is_dir { 22. } else { 0. };
         if Self::over_tree_label(ui, anchor, inset) && Self::should_show_attached(ui, anchor) {
-            Self::render_tree_row(ui, anchor, label);
+            Self::render_mouse_label(ui, anchor, label);
         }
     }
 
-    fn render_tree_row(ui: &mut Ui<'_>, anchor: &Response, path: impl Display) {
-        let Some((ptr_x, _)) = anchor_pointer() else {
-            return;
-        };
+    pub(crate) fn show_mouse_label(ui: &mut Ui<'_>, anchor: &Response, text: impl Display) {
+        if Self::should_show_label(ui, anchor, current_hover_delay(), None, &text) {
+            Self::render_mouse_label(ui, anchor, text);
+        }
+    }
+
+    pub(crate) fn show_element_label(ui: &mut Ui<'_>, anchor: &Response, text: impl Display) {
+        if Self::should_show_label(ui, anchor, current_hover_delay(), None, &text) {
+            Self::render_compact_label(ui, anchor, text, None);
+        }
+    }
+
+    fn render_mouse_label(ui: &mut Ui<'_>, anchor: &Response, text: impl Display) {
+        if let Some((x, _)) = anchor_pointer() {
+            Self::render_compact_label(ui, anchor, text, Some(x));
+        }
+    }
+
+    fn render_compact_label(ui: &mut Ui<'_>, anchor: &Response, path: impl Display, mouse_x: Option<f32>) {
         let (win_w, win_h) = ui.window_size();
         let max_width = ((win_w - 2.0).min(500.0) - 18.0).max(1.0);
         let mut buffer = StackBuf::<1024>::new();
         let font = cpui::Font::new(super::system_font::system_font().kind, 12.0);
-        let measured = if write!(buffer, "{path}").is_ok() {
+        let complete = write!(buffer, "{path}").is_ok();
+        let measured = if complete {
             ui.font_system().measure(font, buffer.as_str())
         } else {
             max_width
         };
         let width = (measured.min(max_width) + 18.0).round();
         let height = (6.0 + 19.0 * (measured / max_width).ceil().max(1.0)).round();
-        let left = (ptr_x.round() + 10.0).clamp(2.0, (win_w - width - 2.0).max(2.0));
-        let below = anchor.rect().bottom().round();
-        let top = if below + height <= win_h - 4.0 {
+        // hoverWidget.ts: plain element labels open above, mouse delegates below and to the right.
+        let rect = anchor.rect();
+        let x = mouse_x.map_or(rect.x, |x| x + 10.0);
+        let left = x.round().clamp(2.0, (win_w - width - 2.0).max(2.0));
+        let above = rect.y.round() - height;
+        let below = rect.bottom().round();
+        let top = if (mouse_x.is_some() || above < 4.0) && below + height <= win_h - 4.0 {
             below
         } else {
-            (anchor.rect().y.round() - height).max(4.0)
+            above.max(4.0)
         };
         let pal = VscPalette::current();
         let radius = if pal.modern_ui { super::CORNER_RADIUS_LARGE } else { 5.0 };
@@ -436,6 +456,7 @@ impl VscHoverTooltip {
             .px(8.0)
             .py(2.0)
             .bg(bg.alpha(1.0));
+        Self::remember_card(complete.then_some(buffer.as_str()), Rect::new(left, top, width, height), anchor.rect());
         ui.overlay(Place::Edge(Side::Left))
             .offset(left, top)
             .rounded(radius)
@@ -502,6 +523,7 @@ impl VscHoverTooltip {
             };
             let pal = VscPalette::current();
             let radius = if pal.modern_ui { super::CORNER_RADIUS_LARGE } else { 5.0 };
+            Self::remember_card(None, Rect::new(left, top, width, 25.0), rect);
             let bounds = Rect::new(left + 1.0, top + 1.0, width - 2.0, 23.0);
             let backdrop = scene.filter(|s| s.row.y < bounds.bottom() && s.row.bottom() > bounds.y);
             let image = backdrop.and_then(|s| s.bitmap(ui, bounds, pal.hover_widget_bg));
@@ -595,6 +617,7 @@ impl VscHoverTooltip {
         let bg = pal.hover_widget_bg;
         // Same-frame deterministic caret placement: never use lagged overlay `resp.rect()`.
         Self::render_caret(ui, target_card_rect, anchor, resolved_side, bg, Self::border(pal, bg));
+        Self::remember_card(None, target_card_rect, anchor);
         Some(target_card_rect)
     }
 

@@ -160,9 +160,7 @@ pub(super) fn render_search_results(
                                 }
                             });
                         // searchResultsView.ts attaches the path to the icon label, not the twistie.
-                        crate::vsc_ui::VscHoverTooltip::show_attached(
-                            ui, &label, group.rel_path.display(), None::<&str>, cpui::Side::Bottom,
-                        );
+                        crate::vsc_ui::VscHoverTooltip::show_mouse_label(ui, &label, group.rel_path.display());
                         file_actions.decoration(label);
                         ui.row().gap(0.2 * 13.).pt(if show_file_actions { 0 } else { 2 }).items_center().children(|ui| {
                             if show_file_actions {
@@ -364,9 +362,7 @@ pub(super) fn render_search_results(
                                     });
                                 // searchResultsView.ts:435 binds the managed hover to the match
                                 // preview. The indentation remains a row target without a tip.
-                                crate::vsc_ui::VscHoverTooltip::show_attached(
-                                    ui, &preview, m.line_text.trim(), None::<&str>, cpui::Side::Bottom,
-                                );
+                                crate::vsc_ui::VscHoverTooltip::show_mouse_label(ui, &preview, m.line_text.trim());
                                 match_actions.decoration(preview);
                                 if show_dismiss && match_actions.toolbar(
                                     ui, "search.match", [dismiss], icons, font_kinds, muted,

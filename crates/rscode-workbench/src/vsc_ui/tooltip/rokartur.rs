@@ -470,6 +470,84 @@ fn live_status_left_edge_is_the_remote_indicator() {
 }
 
 #[test]
+fn a_visible_card_defers_the_control_below_it_until_mouseout() {
+    use cpui::{CursorIcon, Style};
+    struct Pair {
+        anchors: [Rect; 2],
+        card: Option<Rect>,
+        identical: bool,
+    }
+    impl App for Pair {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            super::controller::begin_frame(ui);
+            let delay = if self.identical { 500 } else { 150 };
+            super::controller::with_hover_delay(Duration::from_millis(delay), || {
+                self.card = None;
+                ui.container(Style::column().fill().p(60)).children(|ui| {
+                    for (i, (title, side)) in [("Upper", Side::Bottom), ("Lower", Side::Top)]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let title = if self.identical { "Repeated" } else { title };
+                        let (_, action) = ui
+                            .container(Style::row().size(180, 30))
+                            .children_with_response(|ui| {
+                                ui.text(title);
+                            });
+                        self.anchors[i] = action.rect();
+                        if action.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        let shortcut = (i == 0 && !self.identical).then_some("⌘J");
+                        if let Some(card) =
+                            VscHoverTooltip::show_attached(ui, &action, title, shortcut, side)
+                        {
+                            self.card = Some(card);
+                        }
+                    }
+                });
+            });
+            super::controller::end_frame(ui);
+        }
+    }
+    // Exercise both traversal orders and both shortcut and plain text hovers.
+    for (from, identical) in [(0, false), (1, false), (0, true)] {
+        let mut h = Harness::with(
+            Setup::new().size(360, 240).motion(false),
+            Pair {
+                anchors: [Rect::default(); 2],
+                card: None,
+                identical,
+            },
+        );
+        h.settle();
+        let source = h.app.anchors[from];
+        h.move_to((source.x + 90., source.y + 15.));
+        h.advance(Duration::from_millis(if identical { 520 } else { 170 }));
+        let id = active_tooltip_id().unwrap();
+        let rect = h.app.card.unwrap();
+        let at = (rect.x + rect.w / 2., rect.y + rect.h / 2.);
+        assert!(h.app.anchors[1 - from].contains(at.0, at.1));
+        h.move_to(at);
+        let out = h.advance(Duration::from_millis(30));
+        assert_eq!(active_tooltip_id(), Some(id));
+        assert_eq!(out.cursor, CursorIcon::Default);
+        h.move_to((at.0 + 2., at.1));
+        h.advance(Duration::from_millis(190));
+        assert!(active_tooltip_id().is_none());
+        h.frame();
+        if identical {
+            h.advance(Duration::from_millis(260));
+            assert!(active_tooltip_id().is_none());
+        }
+        h.advance(Duration::from_millis(if identical { 40 } else { 170 }));
+        assert!(active_tooltip_id().is_some_and(|next| next != id));
+        h.key(Key::Escape);
+        assert!(active_tooltip_id().is_none());
+    }
+}
+
+#[test]
 fn identical_split_labels_keep_the_old_card_only_until_mouseout() {
     let mut h = focus("workbench.view.explorer");
     h.app
