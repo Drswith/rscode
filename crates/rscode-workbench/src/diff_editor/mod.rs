@@ -1,17 +1,18 @@
 //! Pure-CPU dual-pane & inline Diff editor (`Frame::cell_*` + `cpui_render::Path::cubic_to`
 //! / `Frame::fill_path` Bezier connector ribbons via `zeno`) (`M5-AC4`).
 
+pub(crate) mod gutter;
 mod hit;
 pub mod paint;
 
-pub(crate) use hit::DiffTarget;
+pub(crate) use hit::{DiffTarget, inline_gutters};
 
 use std::ops::Range;
 use std::path::PathBuf;
 
 use cpui::{Color, CursorIcon, Rect, Style, Ui};
 use ropey::Rope;
-use rscode_core::{AlignedDiff, DiffRowKind, TextBuffer, compute_aligned_diff};
+use rscode_core::{AlignedDiff, AlignedDiffRow, DiffRowKind, TextBuffer, compute_aligned_diff};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::editor_canvas::{
@@ -22,7 +23,9 @@ use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 pub use paint::{paint_diff_viewport, paint_diff_viewport_with_options};
 
 /// Width of the center Bezier connector strip between left and right diff panes (logical px).
-pub const DIFF_CENTER_STRIP_W: f32 = 28.0;
+pub const DIFF_CENTER_STRIP_W: f32 = 35.0;
+// overviewRulerFeature.ts reserves two 15px lanes before diffEditorSash.ts splits the width.
+pub(crate) const DIFF_OVERVIEW_W: f32 = 30.0;
 /// Top padding before diff row 0.
 pub const DIFF_PAD_TOP: f32 = EDITOR_PAD_TOP;
 /// Default line height of every diff row (aligned with code editor).
@@ -106,6 +109,8 @@ pub struct DiffTabState {
     pub right_rope_override: Option<Rope>,
     /// Whether Inline unified single-column mode is active.
     pub inline_mode: bool,
+    pub(crate) split_ratio: f32,
+    sash_drag: Option<(u64, f32, f32)>,
     /// Cached aligned diff recomputed only when left/right versions change.
     pub aligned: AlignedDiff,
     /// Currently selected hunk index inside `aligned.hunks`.
@@ -190,6 +195,8 @@ impl DiffTabState {
             left_rope,
             right_rope_override,
             inline_mode: false,
+            split_ratio: 0.5,
+            sash_drag: None,
             aligned: AlignedDiff::default(),
             active_hunk: 0,
             scroll_y: 0.0,
@@ -230,6 +237,19 @@ impl DiffTabState {
             right_rope,
             self.collapse_unchanged_threshold,
         );
+        // Git omits the final empty editor line. Keep it outside all patch hunks.
+        let final_line = |rope: &Rope| {
+            let last = rope.len_lines() - 1;
+            (rope.line_to_char(last) == rope.len_chars()).then_some(last as u32)
+        };
+        let left_line = final_line(&self.left_rope);
+        let right_line = final_line(right_rope);
+        if left_line.is_some() || right_line.is_some() {
+            self.aligned.rows.push(AlignedDiffRow {
+                left_line, right_line, kind: DiffRowKind::Unchanged,
+                left_char_highlights: Vec::new(), right_char_highlights: Vec::new(), hunk_index: None,
+            });
+        }
         self.rebuild_inline_rows();
         self.computed_left_version = self.left_version;
         self.computed_right_version = r_ver;
@@ -401,7 +421,7 @@ impl DiffTabState {
         }
     }
 
-    /// Maps a local pointer coordinate inside the right pane of a side-by-side `WorkingTree`
+    /// Maps a local pointer coordinate inside editable text of a `WorkingTree`
     /// diff to a char offset inside `right_buf`.
     #[must_use]
     pub fn hit_test_right_pane(
@@ -429,16 +449,10 @@ impl DiffTabState {
         line_h: f32,
         tab_width: u32,
     ) -> Option<usize> {
-        if self.inline_mode {
-            return None;
+        match self.context_target(local_x, local_y, Some(right_buf), line_h, tab_width)? {
+            DiffTarget::Editable(pos) => Some(pos),
+            _ => None,
         }
-        let origin = hit::left_width(self.last_rect.w) + DIFF_CENTER_STRIP_W;
-        if local_x < origin {
-            return None;
-        }
-        let row = self.aligned.rows.get(self.row_at(local_y, line_h))?;
-        let gutter = diff_gutter_width(right_buf.line_count(), self.last_cell_width.max(4.0));
-        self.char_at(right_buf, row.right_line?, local_x - origin - gutter, tab_width)
     }
 }
 
@@ -451,72 +465,35 @@ pub fn render_diff_header(
     font_kinds: WorkbenchFontKinds,
 ) -> DiffHeaderAction {
     let colors = &theme.colors;
-    let bg = to_cpui_color(colors.tab_bar_bg);
     let fg = to_cpui_color(colors.editor_fg);
     let muted = to_cpui_color(colors.tab_inactive_fg);
-    let border = to_cpui_color(colors.tab_border);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
     let mut action = DiffHeaderAction::None;
 
-    let file_name = state
-        .rel_path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("diff");
-
-    ui.container(Style::column().w_fill().h(30).bg(bg)).children(|ui| {
-        ui.container(
-            Style::row()
-                .w_fill()
-                .h(29)
-                .px(10)
-                .gap(8)
-                .items_center()
-                .justify_between()
-                .overflow_hidden(),
-        )
-        .children(|ui| {
-            ui.container(Style::row().w_fill().gap(6).items_center().overflow_hidden())
-                .children(|ui| {
-                    render_codicon(ui, icons, font_kinds, "diff", "⇄", 13.0, muted);
-                    ui.text(file_name)
-                        .text_size(12)
-                        .font_semibold()
-                        .text_color(fg);
-                    ui.text(format_args!("({} ↔ {})", state.left_title, state.right_title))
-                        .text_size(11)
-                        .truncate()
-                        .w_fill()
-                        .text_color(muted);
-                });
-
-            ui.row().gap(4).items_center().children(|ui| {
-                ui.text(state.hunk_status_label.as_str())
-                    .text_size(11)
-                    .text_color(muted);
-                if header_icon_btn(ui, icons, font_kinds, "arrow-up", "↑", "Previous Change", fg, hover_bg) {
-                    action = DiffHeaderAction::PrevHunk;
-                }
-                if header_icon_btn(ui, icons, font_kinds, "arrow-down", "↓", "Next Change", fg, hover_bg) {
-                    action = DiffHeaderAction::NextHunk;
-                }
-                if state.source == DiffSource::WorkingTree
-                    && let Some(hunk_idx) = state.active_hunk_index()
-                {
-                    if header_text_btn(ui, "Stage Hunk", fg, hover_bg) {
-                        action = DiffHeaderAction::StageHunk(hunk_idx);
-                    }
-                    if header_text_btn(ui, "Revert Hunk", fg, hover_bg) {
-                        action = DiffHeaderAction::RevertHunk(hunk_idx);
-                    }
-                }
-                let toggle_label = if state.inline_mode { "Side-by-Side" } else { "Inline" };
-                if header_text_btn(ui, toggle_label, fg, hover_bg) {
-                    action = DiffHeaderAction::ToggleInline;
-                }
-            });
-        });
-        ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
+    ui.row().gap(4).items_center().children(|ui| {
+        ui.text(state.hunk_status_label.as_str())
+            .text_size(11)
+            .text_color(muted);
+        if header_icon_btn(ui, icons, font_kinds, "arrow-up", "↑", "Previous Change", fg, hover_bg) {
+            action = DiffHeaderAction::PrevHunk;
+        }
+        if header_icon_btn(ui, icons, font_kinds, "arrow-down", "↓", "Next Change", fg, hover_bg) {
+            action = DiffHeaderAction::NextHunk;
+        }
+        if state.source == DiffSource::WorkingTree
+            && let Some(hunk_idx) = state.active_hunk_index()
+        {
+            if header_text_btn(ui, "Stage Hunk", fg, hover_bg) {
+                action = DiffHeaderAction::StageHunk(hunk_idx);
+            }
+            if header_text_btn(ui, "Revert Hunk", fg, hover_bg) {
+                action = DiffHeaderAction::RevertHunk(hunk_idx);
+            }
+        }
+        let toggle_label = if state.inline_mode { "Side-by-Side" } else { "Inline" };
+        if header_text_btn(ui, toggle_label, fg, hover_bg) {
+            action = DiffHeaderAction::ToggleInline;
+        }
     });
 
     action
@@ -568,8 +545,9 @@ fn header_text_btn(ui: &mut Ui<'_>, label: &str, fg: Color, hover_bg: Color) -> 
 }
 
 #[inline]
-pub(crate) fn diff_gutter_width(max_lines: u32, cell_w: f32) -> f32 {
+pub(crate) fn diff_gutter_width(max_lines: u32, cell_w: f32, glyph_margin: f32) -> f32 {
     let digits = max_lines.max(1).ilog10() + 1;
     let cols = digits.max(3);
-    8.0 + cols as f32 * cell_w + 10.0
+    // editorOptions.ts:3102–3121. Diff subeditors disable the additional folding lane.
+    glyph_margin + (cols as f32 * cell_w).round() + 10.0
 }

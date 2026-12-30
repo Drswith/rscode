@@ -136,6 +136,23 @@ impl<const N: usize> Toolbar<N> {
         button(ui, resp, self.group, true);
     }
 
+    pub(crate) fn hidden_menu(&self, ui: &mut Ui<'_>, more: &Response) -> Option<&'static str> {
+        let titles = self.labels?;
+        self.attach_overflow(ui, more);
+        let mut routes = [None; N];
+        let chosen = floating_menu::vsc_dropdown_menu_on_press(ui, more, |menu| {
+            for (i, title) in titles.into_iter().enumerate() {
+                if !self.visible(i) {
+                    let row = menu.item(title).disabled(!self.enabled(i));
+                    if self.enabled(i) {
+                        routes[i] = Some(row.id());
+                    }
+                }
+            }
+        })?;
+        routes.iter().position(|id| *id == Some(chosen)).map(|i| self.commands[i])
+    }
+
     // WorkbenchToolBar.getItemAction walks up from nested inputs and selects.
     pub(crate) fn attach_child(&self, ui: &mut Ui<'_>, resp: &Response, command: &'static str) {
         if ui.input().secondary

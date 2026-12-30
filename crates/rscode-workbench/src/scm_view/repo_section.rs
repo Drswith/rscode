@@ -309,7 +309,7 @@ pub(super) fn render_scm_file_row(
         crate::focus_zone::ContextMenuTarget::ScmRow(key_id),
     );
 
-    let mut hit = RowInteraction::default();
+    let mut hit = RowInteraction::with_overflow();
     let show_actions = RowInteraction::reveal(ui, key_id, is_focused || always_show_actions);
     let (_, row_resp) = ui.key((key_id, &entry.rel_path), |ui| {
         ui.container(
@@ -502,20 +502,26 @@ pub(super) fn render_group_header(
                         ("add", "+", "Stage All Changes", rscode_workspace::CommandId::GIT_STAGE_ALL, ScmAction::StageAll)
                     };
                     let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "scm.group", [cmd.0])
-                        .with_titles([tip]);
-                    let (_, btn) = ui
-                        .container(Style::row().size(20, 20).rounded(3).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
-                        });
-                    if btn.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    crate::tooltip::workbench_tooltip(ui, &btn, tip, Some(cmd), cpui::Side::Bottom, keymap, when_ctx);
-                    hit.action(ui, &btn, "");
-                    if toolbar.attach(ui, &btn, 0) {
-                        act = emit;
+                        .with_titles([tip]).with_overflow();
+                    if !toolbar.visible(0) {
+                        if hit.more(ui, &toolbar, icons, font_kinds, icon_fg).is_some() {
+                            act = emit;
+                        }
+                    } else {
+                        let (_, btn) = ui
+                            .container(Style::row().size(20, 20).rounded(3).center())
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
+                            });
+                        if btn.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        crate::tooltip::workbench_tooltip(ui, &btn, tip, Some(cmd), cpui::Side::Bottom, keymap, when_ctx);
+                        hit.action(ui, &btn, "");
+                        if toolbar.attach(ui, &btn, 0) {
+                            act = emit;
+                        }
                     }
                 }
                 ui.container(

@@ -9,9 +9,14 @@ use cpui::{Response, Ui};
 pub(crate) struct RowInteraction {
     delegate: Option<Response>,
     on_action: bool,
+    overflow: bool,
 }
 
 impl RowInteraction {
+    pub(crate) fn with_overflow() -> Self {
+        Self { overflow: true, ..Self::default() }
+    }
+
     // scm.css:372-389 and searchview.css show inline actions only on the
     // focused or hovered row. Remember the container, not the last child.
     pub(crate) fn reveal(ui: &mut Ui<'_>, key: u64, focused: bool) -> bool {
@@ -79,28 +84,44 @@ impl RowInteraction {
         fonts: crate::WorkbenchFontKinds,
         color: cpui::Color,
     ) -> Option<&'static str> {
-        let bar = crate::vsc_ui::action::Toolbar::new(ui, group, actions.map(|a| a.0))
+        let mut bar = crate::vsc_ui::action::Toolbar::new(ui, group, actions.map(|a| a.0))
             .with_titles(actions.map(|a| a.1));
+        if self.overflow {
+            bar = bar.with_overflow();
+        }
         let mut clicked = None;
+        let mut hidden = false;
         for (i, (command, title, icon, fallback)) in actions.into_iter().enumerate() {
             if !bar.visible(i) {
+                hidden = true;
                 continue;
             }
-            let (_, button) = ui
-                .container(cpui::Style::row().size(20, 20).rounded(3).center())
-                .hover(|s| s.bg(crate::vsc_ui::VscPalette::current().toolbar_hover_bg))
-                .children_with_response(|ui| {
-                    crate::render_codicon(ui, icons, fonts, icon, fallback, 16., color);
-                });
-            if button.hovered() {
-                ui.set_cursor(cpui::CursorIcon::Pointer);
-            }
+            let button = action_button(ui, icons, fonts, color, icon, fallback);
             self.action(ui, &button, title);
             if bar.attach(ui, &button, i) {
                 clicked = Some(command);
             }
         }
+        if hidden && self.overflow {
+            return self.more(ui, &bar, icons, fonts, color).or(clicked);
+        }
         clicked
+    }
+
+    pub(crate) fn more<const N: usize>(
+        &mut self,
+        ui: &mut Ui<'_>,
+        bar: &crate::vsc_ui::action::Toolbar<N>,
+        icons: &rscode_theme::VsCodeIconTheme,
+        fonts: crate::WorkbenchFontKinds,
+        color: cpui::Color,
+    ) -> Option<&'static str> {
+        let more = action_button(ui, icons, fonts, color, "ellipsis", "⋯");
+        self.action(ui, &more, "More Actions...");
+        let chosen = bar.hidden_menu(ui, &more);
+        // Moving onto a dropdown leaves the row. Keep its trigger mounted until dismissal.
+        self.on_action |= crate::vsc_ui::floating_menu::is_dropdown_open(&more);
+        chosen
     }
 
     /// Inline controls without their own context menu retain the row's secondary action.
@@ -115,6 +136,26 @@ impl RowInteraction {
         self.on_action |= r.hovered() || is_context_menu_open(r.id());
         crate::vsc_ui::action::bind(ui, r, "", tip);
     }
+}
+
+fn action_button(
+    ui: &mut Ui<'_>,
+    icons: &rscode_theme::VsCodeIconTheme,
+    fonts: crate::WorkbenchFontKinds,
+    color: cpui::Color,
+    icon: &str,
+    fallback: &str,
+) -> Response {
+    let (_, button) = ui
+        .container(cpui::Style::row().size(20, 20).rounded(3).center())
+        .hover(|s| s.bg(crate::vsc_ui::VscPalette::current().toolbar_hover_bg))
+        .children_with_response(|ui| {
+            crate::render_codicon(ui, icons, fonts, icon, fallback, 16., color);
+        });
+    if button.hovered() {
+        ui.set_cursor(cpui::CursorIcon::Pointer);
+    }
+    button
 }
 
 /// Only expose commands wired for this row. Labels and ordering come from the

@@ -514,10 +514,10 @@ fn render_tab_inner(
         });
         // Live Electron `08_05`: git status badge (`M`/`U`/`A`) sits immediately to the right
         // of the filename (Modern) or left of the reserved close slot (Classic).
-        if !is_active && ctx.shell_metrics.is_modern()
-            && let Some((badge, badge_color)) = git_dec
+        // tabs.css:530 reserves the decoration independently of the close action.
+        if ctx.shell_metrics.is_modern() && let Some((badge, badge_color)) = git_dec
         {
-            ui.text(badge).text_size(11).font_medium().text_color(if show_close_glyph { transparent() } else { badge_color });
+            ui.text(badge).text_size(11).font_medium().text_color(badge_color);
         }
     });
     if !is_active && !ctx.shell_metrics.is_modern()

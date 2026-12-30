@@ -274,6 +274,10 @@ pub fn vsc_dropdown_menu_on_press(
     vsc_dropdown_menu_impl(ui, trigger, Dropdown::Below, activate, build)
 }
 
+pub(crate) fn is_dropdown_open(trigger: &Response) -> bool {
+    MENU_STATE.with_borrow(|s| s.open_key == Some(MenuKey { id: trigger.id(), is_dropdown: true }))
+}
+
 enum Dropdown {
     Below,
     Side,

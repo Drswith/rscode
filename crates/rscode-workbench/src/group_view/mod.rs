@@ -104,6 +104,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) workspace_root: Option<&'a Path>,
     pub(crate) workspace_index: Option<&'a crate::WorkspaceIndex>,
     pub(crate) find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
+    pub(crate) find_zone_height: f32,
     pub(crate) active_find_match: usize,
     pub(crate) focus_editor_pending: bool,
     pub(crate) editor_focused: bool,

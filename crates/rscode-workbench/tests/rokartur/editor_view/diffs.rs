@@ -141,14 +141,18 @@ fn split_position(h: &Desktop) -> f32 {
         .unwrap() as f32
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn the_sash_resizes_the_sides_of_a_side_by_side_diff() {
     let (_ws, mut h) = pair(ORIGINAL, MODIFIED, false);
     h.settle();
     let r = state(&h).last_rect;
     let split = split_position(&h);
-    assert!((split - (r.w + DIFF_CENTER_STRIP_W) * 0.5).abs() <= 1.);
-    let start = (r.x + split - 1., r.y + r.h * 0.5);
+    // Two 15px overview lanes precede the split calculation. The modified gutter
+    // accepts breakpoints, so its first editable position follows the number column.
+    let seam = ((r.w - 30.) * 0.5).floor();
+    let gutter = rscode_workbench::DIFF_LINE_HEIGHT + (3. * state(&h).last_cell_width).round() + 10.;
+    assert!((split - seam - gutter).abs() <= 1.);
+    let start = (r.x + seam - 1., r.y + r.h * 0.5);
+    assert_eq!(h.move_to(start).cursor, cpui::CursorIcon::ResizeColumn);
     let end = (start.0 - 80., start.1);
     h.press_at(start);
     h.move_to(end);

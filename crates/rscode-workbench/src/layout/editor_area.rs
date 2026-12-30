@@ -55,6 +55,7 @@ impl WorkbenchApp {
             .open
             .then(|| self.find_widget.matches_arc());
         let active_find_match = self.find_widget.active_match;
+        let find_zone_height = if self.find_widget.open { self.find_widget.height() } else { 0.0 };
 
         self.sync_settings_editor_for_render();
         self.sync_keybindings_editor_for_render();
@@ -111,6 +112,7 @@ impl WorkbenchApp {
             workspace_root,
             workspace_index: self.workspace_index.as_ref(),
             find_matches: find_matches.as_ref(),
+            find_zone_height,
             active_find_match,
             focus_editor_pending: self.focus_editor_pending,
             editor_focused: self.editor_focused,
@@ -321,17 +323,32 @@ impl WorkbenchApp {
             if focused {
                 self.diff_focused = true;
             }
+            if group_id == self.editor_groups.active_group_id && rect.w > 0.0 && rect.h > 0.0 {
+                active_anchor_rect = cpui::Rect::new(rect.x, rect.y - find_zone_height, rect.w, rect.h + find_zone_height);
+            }
+            let mut resizing = false;
             if let Some(state) = self.diff_tabs.get_mut(&diff_id) {
                 state.last_rect = rect;
                 state.focused = focused;
+                resizing = state.resize_panes(ui, group_id, &resp);
                 if resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {
                     state.scroll_y += ui.input().scroll;
                     state.clamp_scroll(line_h);
                     state.scroll_x = (state.scroll_x + ui.input().scroll_x).max(0.0);
                 }
+                if resp.hovered() && !resp.secondary_clicked()
+                    && crate::vsc_ui::floating_menu::active_menu_rect().is_none()
+                    && let Some((px, py)) = ui.pointer()
+                {
+                    let live = self.path_to_buffer.get(&state.rel_path)
+                        .and_then(|id| self.buffers.get(id)).map(|e| &e.buffer);
+                    if state.over_text(px - rect.x, py - rect.y, live, line_h) {
+                        ui.set_cursor(cpui::CursorIcon::Text);
+                    }
+                }
             }
             self.diff_canvas_menu(ui, &resp, group_id, diff_id, line_h, tab_width);
-            if resp.clicked() {
+            if !resizing && resp.clicked() {
                 self.editor_groups.focus_group(group_id);
                 self.terminal_focused = false;
                 self.editor_focused = false;

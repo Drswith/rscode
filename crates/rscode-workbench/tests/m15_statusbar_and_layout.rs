@@ -15,7 +15,7 @@ use cpui_test::{Harness, Role, Setup};
 use rscode_core::LineEnding;
 use rscode_syntax::LanguageId;
 use rscode_workbench::{
-    CustomizeLayoutAction, QuickInputAction, QuickInputMode, SideBarLocation, WorkbenchApp,
+    CustomizeLayoutAction, QuickInputAction, QuickInputMode, ScmAction, SideBarLocation, WorkbenchApp,
 };
 use rscode_workspace::CommandId;
 
@@ -223,6 +223,21 @@ fn status_bar_git_branch_picker_checks_out_real_branch() {
         assert!(std::time::Instant::now() < co_deadline, "timed out waiting for off-thread git checkout");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+
+    h.app.apply_scm_action(ScmAction::Checkout);
+    assert!(h.app.quick_input_open);
+    assert_eq!(h.app.quick_input_mode, QuickInputMode::BranchPicker);
+    let other = dir.join("other");
+    fs::create_dir(&other).unwrap();
+    run_git(&["init", "-b", "other", "other"]);
+    h.app.workspace_index = Some(rscode_workspace::WorkspaceIndex::open(other, Box::new(|| {})).unwrap());
+    h.app.quick_input_query = "wrong-repo".into();
+    h.settle();
+    h.key(Key::Enter);
+    h.settle();
+    assert!(h.app.notifications.items.iter().any(|item| item.message.contains("Workspace changed")));
+    h.app.apply_scm_action(ScmAction::Checkout);
+    assert!(!h.app.quick_input_open);
 
     let _ = fs::remove_dir_all(&dir);
 }

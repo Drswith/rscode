@@ -258,6 +258,9 @@ impl WorkbenchApp {
             ScmAction::RevealInFinder(path) => self.reveal_rel_path_in_status(&path),
             ScmAction::Commit => self.execute_command(CommandId::GIT_COMMIT),
             ScmAction::Refresh => self.execute_command(CommandId::GIT_REFRESH),
+            ScmAction::Checkout if self.scm_checkout_available() => {
+                self.open_quick_input(crate::QuickInputMode::BranchPicker, String::new());
+            }
             ScmAction::StageAll => self.execute_command(CommandId::GIT_STAGE_ALL),
             ScmAction::UnstageAll => self.execute_command(CommandId::GIT_UNSTAGE_ALL),
             ScmAction::StageFile(rel) => {
@@ -335,50 +338,52 @@ impl WorkbenchApp {
                     let _ = state.next_change();
                 }
             }
-            DiffHeaderAction::StageHunk(hunk_idx) => {
-                if let Some(buf_id) = self.save_dirty_working_tree_diff_buffer(diff_id) {
-                    let _ = buf_id;
-                }
-                let patch = self.build_patch_for_diff(diff_id, hunk_idx);
-                if let (Some(worker), Some(patch)) = (&self.git_scm_worker, patch) {
-                    worker.stage_hunk_patch(patch);
-                }
-            }
-            DiffHeaderAction::RevertHunk(hunk_idx) => {
-                if let Some(rel) = self.save_dirty_working_tree_diff_buffer(diff_id) {
-                    self.pending_discard_reload.insert(rel);
-                } else if let Some(state) = self.diff_tabs.get(&diff_id)
-                    && state.source == DiffSource::WorkingTree
-                {
-                    self.pending_discard_reload.insert(state.rel_path.clone());
-                }
-                let patch = self.build_patch_for_diff(diff_id, hunk_idx);
-                if let (Some(worker), Some(patch)) = (&self.git_scm_worker, patch) {
-                    worker.revert_hunk_patch(patch);
+            DiffHeaderAction::StageHunk(hunk_idx) | DiffHeaderAction::RevertHunk(hunk_idx) => {
+                let Some(patch) = self.working_tree_hunk_patch(diff_id, hunk_idx) else {
+                    return;
+                };
+                if let Some(worker) = &self.git_scm_worker {
+                    if matches!(action, DiffHeaderAction::StageHunk(_)) {
+                        worker.stage_hunk_patch(patch);
+                    } else {
+                        // Reconcile disk changes normally. Only an explicit file discard forces a reload.
+                        worker.revert_hunk_patch(patch);
+                    }
                 }
             }
         }
     }
 
-    /// Saves the backing buffer of a dirty `WorkingTree` diff tab before running `git apply`
-    /// so disk bytes match the patch lines computed from memory.
-    pub(crate) fn save_dirty_working_tree_diff_buffer(&mut self, diff_id: u64) -> Option<PathBuf> {
-        let (rel_path, is_wt) = self
-            .diff_tabs
-            .get(&diff_id)
-            .map(|s| (s.rel_path.clone(), s.source == DiffSource::WorkingTree))?;
-        if !is_wt {
+    fn working_tree_hunk_patch(&mut self, diff_id: u64, hunk_idx: u32) -> Option<String> {
+        let state = self.diff_tabs.get(&diff_id)?;
+        if state.source != DiffSource::WorkingTree || state.right_rope_override.is_some()
+            || self.git_scm_worker.as_ref()?.root() != self.workspace_index.as_ref()?.root()
+        {
             return None;
         }
-        let &buf_id = self.path_to_buffer.get(&rel_path)?;
-        let is_dirty = self
-            .buffers
-            .get(&buf_id)
-            .is_some_and(|e| e.buffer.is_dirty());
-        if is_dirty {
-            let _ = self.save_buffer_by_id(buf_id);
+        let &buf_id = self.path_to_buffer.get(&state.rel_path)?;
+        let entry = self.buffers.get(&buf_id)?;
+        if entry.external_conflict.is_some() || self.scm_view.snapshot().is_some_and(|snapshot| {
+            snapshot.working_tree.iter().any(|file| {
+                file.rel_path == state.rel_path && file.status == rscode_workspace::GitFileStatus::Conflicted
+            })
+        }) {
+            return None;
         }
-        Some(rel_path)
+        if entry.buffer.is_dirty() {
+            let version = entry.buffer.version();
+            if !self.save_buffer_by_id(buf_id) {
+                return None;
+            }
+            // Format-on-save can renumber the blocks before the patch is built.
+            if self.buffers.get(&buf_id)?.buffer.version() != version {
+                self.route_git_error("Saving changed the diff. Select the block again.".into());
+                return None;
+            }
+        }
+        let state = self.diff_tabs.get(&diff_id)?;
+        let right = self.buffers.get(&buf_id)?.buffer.rope();
+        build_hunk_patch(&state.rel_path, &state.left_rope, right, hunk_idx)
     }
 
     pub(crate) fn reload_git_diff_baselines(&mut self) {
@@ -426,17 +431,6 @@ impl WorkbenchApp {
                 DiffSource::ExternalConflict | DiffSource::Timeline | DiffSource::Comparison => {}
             }
         }
-    }
-
-    pub(crate) fn build_patch_for_diff(&self, diff_id: u64, hunk_idx: u32) -> Option<String> {
-        let state = self.diff_tabs.get(&diff_id)?;
-        let right_rope = if let Some(over) = &state.right_rope_override {
-            over
-        } else {
-            let buf_id = self.path_to_buffer.get(&state.rel_path)?;
-            self.buffers.get(buf_id)?.buffer.rope()
-        };
-        build_hunk_patch(&state.rel_path, &state.left_rope, right_rope, hunk_idx)
     }
 
     pub(crate) fn refresh_open_diff_tabs(&mut self) {

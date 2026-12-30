@@ -29,6 +29,7 @@ pub enum BranchWorkerEvent {
 
 /// Non-blocking branch picker cache and bounded event channel owned by `WorkbenchApp`.
 pub struct BranchPickerState {
+    pub(super) root: Option<PathBuf>,
     cached_branches: Vec<String>,
     tx: SyncSender<BranchWorkerEvent>,
     rx: Receiver<BranchWorkerEvent>,
@@ -46,6 +47,7 @@ impl BranchPickerState {
     pub fn new() -> Self {
         let (tx, rx) = mpsc::sync_channel(8);
         Self {
+            root: None,
             cached_branches: Vec::new(),
             tx,
             rx,
@@ -56,6 +58,17 @@ impl BranchPickerState {
     #[must_use]
     pub fn cached_branches(&self) -> &[String] {
         &self.cached_branches
+    }
+
+    pub(crate) fn open(&mut self, root: Option<&std::path::Path>, wake: Box<dyn Fn() + Send + Sync>) {
+        if self.root.as_deref() != root {
+            // Drop both cached branches and late events from the previous repository.
+            *self = Self::new();
+            self.root = root.map(std::path::Path::to_path_buf);
+        }
+        if let Some(root) = root {
+            self.spawn_list(root.to_path_buf(), wake);
+        }
     }
 
     /// Spawns a background `std::thread` running `git for-each-ref` to refresh `cached_branches`.

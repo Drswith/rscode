@@ -66,6 +66,12 @@ impl crate::menus::MenuWhenEnv {
 }
 
 pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'_>) {
+    if !matches!(group.active_tab_ref().map(|tab| tab.kind), Some(TabKind::Diff { .. })) {
+        breadcrumb_strip(ui, group, ctx);
+    }
+}
+
+fn breadcrumb_strip(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'_>) {
     let is_modern = ctx.shell_metrics.is_modern();
     let border = to_cpui_color(ctx.theme.colors.tab_border);
 
@@ -243,14 +249,18 @@ pub(super) fn render_group_body(
         && let TabKind::Diff { diff_id } = tab.kind
         && let Some(diff_state) = ctx.diff_tabs.get(&diff_id)
     {
-        let h_act = diff_editor::render_diff_header(ui, diff_state, ctx.theme, ctx.icons, ctx.font_kinds);
-        if h_act != DiffHeaderAction::None {
-            diff_header_actions.push((diff_id, h_act));
-        }
-        let (right_ver, right_caret_head) = ctx
+        ui.container(Style::row().w_fill().h(22).items_center().overflow_hidden()).children(|ui| {
+            breadcrumb_strip(ui, group, ctx);
+            let act = diff_editor::render_diff_header(ui, diff_state, ctx.theme, ctx.icons, ctx.font_kinds);
+            if act != DiffHeaderAction::None {
+                diff_header_actions.push((diff_id, act));
+            }
+        });
+        let live = ctx
             .path_to_buffer
             .get(&diff_state.rel_path)
-            .and_then(|id| ctx.buffers.get(id))
+            .and_then(|id| ctx.buffers.get(id));
+        let (right_ver, right_caret_head) = live
             .map_or((0, 0), |e| (e.buffer.version(), e.buffer.selections().primary().head));
         let mut h = DefaultHasher::new();
         diff_state.id.hash(&mut h);
@@ -259,6 +269,7 @@ pub(super) fn render_group_body(
         right_ver.hash(&mut h);
         right_caret_head.hash(&mut h);
         diff_state.inline_mode.hash(&mut h);
+        diff_state.split_ratio.to_bits().hash(&mut h);
         diff_state.active_hunk.hash(&mut h);
         diff_state.aligned.rows.len().hash(&mut h);
         diff_state.scroll_x.to_bits().hash(&mut h);
@@ -271,12 +282,33 @@ pub(super) fn render_group_body(
         if ctx.diff_focused {
             ctx.blink_visible.hash(&mut h);
         }
-        let resp = ui
+        // Reserve the find view zone once for both panes, retaining the same canvas key.
+        let zone = if is_group_active { ctx.find_zone_height } else { 0.0 };
+        ui.container(Style::row().w_fill().h(zone));
+        let canvas = |ui: &mut Ui<'_>| ui
             .custom_area(DIFF_CANVAS_TAG_BASE + group.id as u32, Sizing::FILL, Sizing::FILL)
             .opaque()
             .revision(h.finish())
             .track_pointer()
             .response();
+        let resp = if diff_state.source == diff_editor::DiffSource::WorkingTree
+            && diff_state.right_rope_override.is_none()
+            && let Some(entry) = live
+        {
+            ui.container(Style::stack().fill().overflow_hidden()).children(|ui| {
+                let resp = canvas(ui);
+                // Keep the canvas mounted when switching modes so the next hit has a live rect.
+                if !diff_state.inline_mode {
+                    let act = diff_editor::gutter::render(ui, resp.rect(), diff_state, entry, ctx);
+                    if act != DiffHeaderAction::None {
+                        diff_header_actions.push((diff_id, act));
+                    }
+                }
+                resp
+            })
+        } else {
+            canvas(ui)
+        };
         diff_canvas_responses.push((group.id, tab.id, diff_id, resp));
     } else if let Some(tab) = group.active_tab_ref()
         && let Some(&buf_id) = ctx.path_to_buffer.get(&tab.rel_path)

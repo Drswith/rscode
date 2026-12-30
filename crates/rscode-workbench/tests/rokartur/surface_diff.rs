@@ -146,18 +146,22 @@ fn visible_inline_change_stays_in_place() {
     assert_eq!(state(&h).scroll_y, 0.);
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn inline_find_widget_reserves_space_above_the_document() {
     let (_ws, mut h) = working_tree("one\ntwo\nthree\n", "one\nthree\n");
     inline(&mut h);
     let before = state(&h).last_rect;
     shortcut(&mut h, "cmd-f");
     let after = state(&h).last_rect;
+    assert!(before.w > 0.0 && before.h > 0.0, "inline canvas must be mounted before Find");
     let actual = (h.app.find_widget.open, after.y > before.y);
     assert!(
         actual == (true, true),
         "[RK-515] expected inline find widget and top space, got {actual:?}"
     );
+    assert_eq!((after.y - before.y, before.h - after.h), (34.0, 34.0));
+    h.key(cpui::Key::Escape);
+    h.settle();
+    assert_eq!(state(&h).last_rect, before);
 }
 #[test]
 #[ignore = "explicit difference suite"]

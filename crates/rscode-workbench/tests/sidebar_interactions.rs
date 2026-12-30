@@ -168,7 +168,40 @@ fn file_icon_and_history_row_delegate_only_decorative_hits() {
     h.advance(Duration::from_millis(1700));
     h.frame();
     assert_ne!(tooltip, active_tooltip_id().expect("action tooltip"));
+    // The last inline action must remain reachable even after it moves to More.
+    h.secondary_click_at(button);
+    h.settle();
+    let hide = h.find(Role::Label, "Hide 'Open Changes'").unwrap().center();
+    h.click_at(hide);
+    h.settle();
     h.move_to(center);
+    h.settle();
+    assert!(action(&h).is_none());
+    let more = VsCodeIconTheme::builtin().codicon_char("ellipsis").unwrap().to_string();
+    let overflow = h.all(Role::Label).into_iter()
+        .find(|e| e.name() == Some(more.as_str()) && row.contains(e.center().0, e.center().1))
+        .expect("hidden action moves to the row's overflow").center();
+    h.click_at(overflow);
+    h.settle();
+    let pick = h.find(Role::Label, "Open Changes").unwrap().center();
+    h.move_to(pick);
+    h.settle();
+    assert!(active_menu_rect().is_some(), "leaving the row must not dismiss More");
+    assert!(h.app.scm_view().selected_commit_hash().is_none());
+    h.click_at(pick);
+    h.settle();
+    assert!(h.app.scm_view().selected_commit_hash().is_some());
+    assert!(active_menu_rect().is_none());
+    h.move_to(overflow);
+    h.settle();
+    h.secondary_click_at(overflow);
+    h.settle();
+    let reset = h.find(Role::Label, "Reset Menu").unwrap().center();
+    h.click_at(reset);
+    h.settle();
+    h.move_to(center);
+    h.settle();
+    assert!(action(&h).is_some());
     h.secondary_click_at(center);
     h.settle();
     assert!(active_menu_rect().is_some());

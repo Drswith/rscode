@@ -81,7 +81,6 @@ RK-509	find_typing_keeps_cursor_when_configured	expected one match and unchanged
 RK-510	left_editor_does_not_inherit_right_find_widget	right find widget stayed open in left editor
 RK-511	multiline_find_input_accepts_ctrl_enter	expected multiline query and two matches, got ("abcd", 0)
 RK-513	typing_on_the_modified_side_recomputes_changes	expected xTWO in modified document, got "one\nTWO\nthree\ninserted\nfour"
-RK-515	inline_find_widget_reserves_space_above_the_document	expected inline find widget and top space, got (true, false)
 RK-517	hide_unchanged_settings_collapse_the_regions_around_the_change	expected two collapsed regions of 46 and 47 lines, got []
 RK-518	find_uses_original_side_word_after_click	expected original side word two, got (true, "one")
 RK-519	original_side_typing_preserves_both_documents	expected read-only original focus, got focused=false and modified="one\nTWO\nthree\ninserted\nfour"
@@ -408,7 +407,6 @@ RK-3461	a_tab_is_revealed_by_the_smallest_scroll	Revealing an offscreen tab shou
 RK-3500	a_first_diff_shows_in_its_group_after_another_one_became_active	After first layout in an inactive group the modified caret should be on line 30, got line 1
 RK-3501	a_first_change_found_before_the_layout_waits_for_the_layout_of_its_tab	First layout of the diff tab should reveal the change on line 30, the view stayed at the top
 RK-3502	a_whitespace_only_diff_offers_to_show_whitespace	A trailing-whitespace-only diff should offer Show Whitespace Differences, the hint is absent
-RK-3503	the_sash_resizes_the_sides_of_a_side_by_side_diff	Dragging the diff divider 80px left should move the modified pane by -80px, measured 0px after release
 RK-3504	both_diff_sides_read_the_scrollbar_sizes	Changing visible 5px scrollbars to 30px vertical and 20px horizontal should affect both overflowing panes, observed visual changes [false, false]
 RK-3505	revert_block_edits_the_modified_side_whichever_side_has_the_focus	Before Revert Block the secondary-side command should focus the original document, the modified one remained active
 RK-3506	a_deleted_first_line_shows_at_the_top_of_line_one	Leading and trailing deletions should place their glyphs at offsets 0px (clipped from -4) and 16px, got [17, 17]
