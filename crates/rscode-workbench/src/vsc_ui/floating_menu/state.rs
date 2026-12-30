@@ -59,6 +59,7 @@ pub(super) struct FloatingMenuState {
     pub(super) anchor: Rect,
     pub(super) horizontal: bool,
     pub(super) pointer_cursor: bool,
+    pub(super) paint: super::MenuPaint,
     pub(super) keys: Option<[bool; 8]>,
     pub(super) focused_idx: usize,
     /// `true` only after keyboard arrow navigation (`menu.ts` `.mouse-navigation` prevents
@@ -178,7 +179,7 @@ pub(super) fn update_submenu_hover_state(
         if let Some(parent) = state.open_submenu_idx {
             state.focused_idx = parent;
         }
-        state.submenu_focused_idx = tel.child_hovered.unwrap_or(usize::MAX);
+        state.submenu_focused_idx = tel.highlighted[1].unwrap_or(usize::MAX);
         state.in_submenu = true;
         state.submenu_pending_idx = None;
         state.submenu_pending_since = None;

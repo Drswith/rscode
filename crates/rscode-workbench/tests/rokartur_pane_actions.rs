@@ -52,21 +52,35 @@ fn explorer_heights(h: &Desktop) -> [f32; 3] {
     }))
 }
 
-#[test]
-#[ignore = "explicit difference suite"]
-fn expanding_outline_and_timeline_gives_each_its_header_and_minimum_body_as_the_reference_does() {
+fn rendered_heights(h: &Desktop) -> [f32; 3] {
+    let stack = &h.app.explorer_panes.stack;
+    std::array::from_fn(|i| stack.body_rects[i].h + stack.header_rects[i].h)
+}
+
+fn explorer_at_reference_height() -> Desktop {
+    // view_panes.rs uses a 662px stack for both the sash drag and the size assertions.
     let mut h = sample();
+    h.resize(1024, 762);
+    h.settle();
+    assert_eq!(h.app.explorer_panes.stack.last_total_height, 662.);
+    h
+}
+
+#[test]
+fn expanding_outline_and_timeline_gives_each_its_header_and_minimum_body_as_the_reference_does() {
+    let mut h = explorer_at_reference_height();
     click_header(&mut h, 1);
     click_header(&mut h, 2);
     for p in [Pane::Outline, Pane::Timeline] {
         assert!(h.app.explorer_panes.is_expanded(p));
     }
     let sizes = explorer_heights(&h);
+    assert_eq!(rendered_heights(&h), sizes);
     h.app.explorer_panes.set_expanded(Pane::Timeline, true);
     assert_eq!(sizes, explorer_heights(&h));
     assert!(
         sizes == [366., 148., 148.],
-        "[RK-4400] Expanding Outline and Timeline in 662px should produce [366, 148, 148], got {sizes:?}"
+        "Expanding Outline and Timeline in 662px should produce [366, 148, 148], got {sizes:?}"
     );
 }
 
@@ -81,9 +95,8 @@ fn drag(h: &mut Desktop, from: (f32, f32), to: (f32, f32)) {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_collapsed_pane_comes_back_at_its_expanded_size() {
-    let mut h = sample();
+    let mut h = explorer_at_reference_height();
     click_header(&mut h, 1);
     let p = center(h.app.explorer_panes.stack.sash_rects[0].unwrap());
     let before = explorer_heights(&h);
@@ -95,9 +108,10 @@ fn a_collapsed_pane_comes_back_at_its_expanded_size() {
     click_header(&mut h, 1);
     let after = explorer_heights(&h);
     assert_eq!(resized, after);
+    assert_eq!(rendered_heights(&h), after);
     assert!(
         after == [406., 228., 28.],
-        "[RK-4401] Reopening Outline after dragging the sash 80px up should restore [406, 228, 28], got {after:?}"
+        "Reopening Outline after dragging the sash 80px up should restore [406, 228, 28], got {after:?}"
     );
 }
 

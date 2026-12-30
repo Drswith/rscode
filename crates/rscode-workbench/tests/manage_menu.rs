@@ -1,9 +1,12 @@
 //! Exercise the GlobalActivity gear through real pointer input.
+use cpui::Key;
 use cpui_test::{Harness, Role, Setup};
 use rscode_workbench::vsc_ui::floating_menu::{
-    SUBMENU_HOVER_DELAY, active_menu_rect, active_submenu_rect,
+    SUBMENU_HOVER_DELAY, active_menu_paint, active_menu_rect, active_submenu_rect,
 };
-use rscode_workbench::{QuickInputMode, ShellMode, WorkbenchApp};
+use rscode_workbench::{
+    ActivityBarLocation, QuickInputMode, ShellMode, SideBarLocation, WorkbenchApp,
+};
 use rscode_workspace::import::ImportSelection;
 
 #[allow(dead_code)]
@@ -25,6 +28,91 @@ fn desktop() -> Harness<WorkbenchApp> {
     );
     open(&mut h);
     h
+}
+
+#[test]
+fn manage_uses_the_label_anchor_and_the_full_button_hit_area() {
+    let mut h = support::sample();
+    h.resize(1280, 800);
+    h.settle();
+    let bar = h.app.last_layout.activity_bar_rect.unwrap();
+    h.click_at((bar.x + 2., bar.bottom() - 24.));
+    h.settle();
+    let root = active_menu_rect().unwrap();
+    assert_eq!((root.x, root.y, root.h), (44., 492., 272.));
+    let padding = (root.x + 40., root.y + 4.);
+    h.move_to((padding.0, root.y + 5.));
+    h.frame();
+    h.move_to(padding);
+    assert_eq!(h.frame().cursor, cpui::CursorIcon::Default);
+    assert_eq!(active_menu_paint().unwrap().highlighted[0], Some(0));
+    h.move_to((padding.0, root.y - 1.));
+    h.frame();
+    h.move_to(padding);
+    h.frame();
+    assert_eq!(active_menu_paint().unwrap().highlighted[0], None);
+    for (name, top) in [("Themes", 672.), ("Layout Density", 696.)] {
+        h.move_to(support::center(support::label(&h, root, name)));
+        h.advance(SUBMENU_HOVER_DELAY);
+        h.frame();
+        let child = active_submenu_rect().unwrap();
+        assert_eq!((child.x, child.y), (root.right() - 1., top));
+        for (dy, index) in [(28., 0), (4., 0), (29., 1)] {
+            h.move_to((child.x + 32., child.y + dy));
+            h.frame();
+            assert_eq!(active_menu_paint().unwrap().highlighted[1], Some(index));
+        }
+    }
+}
+
+#[test]
+fn right_rail_flips_the_menu_and_horizontal_gears_keep_their_own_bounds() {
+    let mut h = support::sample();
+    h.app.side_bar_location = SideBarLocation::Right;
+    open(&mut h);
+    let rail = h.app.last_layout.activity_bar_rect.unwrap();
+    assert_eq!(active_menu_rect().unwrap().right(), rail.x + 4.);
+    h.key(Key::Escape);
+    h.app.side_bar_location = SideBarLocation::Left;
+    for location in [ActivityBarLocation::Top, ActivityBarLocation::Bottom] {
+        h.app.activity_bar_location = location;
+        h.settle();
+        let center = h
+            .find(Role::Label, &support::icon("settings-gear"))
+            .unwrap()
+            .center();
+        h.click_at(center);
+        h.settle();
+        let menu = active_menu_rect().unwrap();
+        assert!((menu.x - center.0 - 13.).abs() <= 1.);
+        h.key(Key::Escape);
+    }
+}
+
+#[test]
+fn compact_manage_keyboard_activation_uses_the_same_inset_as_the_rail() {
+    let mut app = WorkbenchApp::with_platform(vec![], rscode_workspace::Platform::MacOs);
+    app.apply_settings_jsonc(
+        Some(r#"{"workbench.activityBar.compact":true,"window.density.layout":"compact"}"#),
+        None,
+    )
+    .unwrap();
+    let mut h = support::desktop(app);
+    h.app.execute_command(rscode_workspace::CommandId(
+        "workbench.action.focusActivityBar",
+    ));
+    h.settle();
+    h.key(Key::End);
+    h.settle();
+    h.key(Key::Enter);
+    h.settle();
+    let bar = h.app.last_layout.activity_bar_rect.unwrap();
+    let root = active_menu_rect().unwrap();
+    assert_eq!(bar.w, 32.);
+    assert_eq!(
+        (root.x, root.bottom()),
+        (bar.right() - 2., bar.bottom() - 2.)
+    );
 }
 
 #[test]

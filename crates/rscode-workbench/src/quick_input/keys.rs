@@ -13,7 +13,7 @@ pub(super) struct PickerKey {
 }
 
 impl WorkbenchApp {
-    fn picker_in_front(&self) -> bool {
+    pub(super) fn picker_in_front(&self) -> bool {
         !select::dropdown_open()
             && !self.notifications_escape_blocked()
             && !self.notifications.center_open

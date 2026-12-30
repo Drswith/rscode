@@ -251,7 +251,6 @@ fn term_state_resize_overlay_lifetime() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn term_state_ai_shell_priority() {
     use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};
     let tmp = fixture();
@@ -307,12 +306,20 @@ fn term_state_ai_shell_priority() {
             .collect::<Vec<_>>()
     };
     let create = names(&entries);
+    assert!(entries.windows(3).any(|rows| matches!(
+        rows,
+        [VscMenuEntry::Item {label: ai, ..}, VscMenuEntry::Separator, VscMenuEntry::Item {label: shell, ..}]
+            if ai == "Copilot CLI" && shell == "bash"
+    )));
     let split = entries
         .iter()
         .find_map(|e| match e {
             VscMenuEntry::Submenu {
                 label, children, ..
-            } if label == "Split Terminal with Profile" => Some(names(children)),
+            } if label == "Split Terminal with Profile" => {
+                assert!(!children.iter().any(|row| matches!(row, VscMenuEntry::Separator)));
+                Some(names(children))
+            }
             _ => None,
         })
         .unwrap();
@@ -321,7 +328,7 @@ fn term_state_ai_shell_priority() {
     assert!(create.len() == 2 && split.len() == 2);
     assert!(
         create == ["Copilot CLI", "bash"] && split == create,
-        "[RK-3209] Copilot CLI should precede bash for create and split, got {create:?} and {split:?}"
+        "Copilot CLI should precede bash for create and split, got {create:?} and {split:?}"
     );
 }
 

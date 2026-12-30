@@ -27,7 +27,7 @@ mod chrome;
 mod diff;
 mod manage;
 pub use manage::{ManageGearAction, render_manage_gear_menu};
-pub(crate) use manage::snapshot_manage_mode;
+pub(crate) use manage::{render_manage_gear_menu_at, snapshot_manage_mode};
 mod editor;
 pub(crate) use editor::{place_split_before, render_tab_strip_menu};
 pub(crate) mod contributions;

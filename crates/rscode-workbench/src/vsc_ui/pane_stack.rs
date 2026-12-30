@@ -28,7 +28,7 @@ pub struct PaneDescriptor<'a> {
     pub title: &'a str,
     /// Whether this pane's body is expanded.
     pub expanded: bool,
-    /// Relative height weight among expanded panes (`> 0`).
+    /// Relative height weight. Zero requests only the minimum beside weighted panes.
     pub ratio: f32,
     /// Minimum body height when expanded (logical pixels).
     pub min_body_h: f32,
@@ -148,13 +148,19 @@ pub fn compute_pane_heights(
         return;
     }
 
+    // If no pane can absorb the spare height by weight, divide it equally.
+    let floor = if panes[..n].iter().any(|p| p.expanded && p.ratio > 0.) {
+        0.
+    } else {
+        1.
+    };
     let mut expanded_count = 0_usize;
     let mut weight_sum = 0.0_f32;
     let mut min_sum = 0.0_f32;
     for pane in &panes[..n] {
         if pane.expanded {
             expanded_count += 1;
-            weight_sum += pane.ratio.max(0.01);
+            weight_sum += pane.ratio.max(floor);
             min_sum += pane.min_body_h.max(0.0);
         }
     }
@@ -191,7 +197,7 @@ pub fn compute_pane_heights(
             if !pane.expanded || (i < MAX_PANE_STACK_ITEMS && locked[i]) {
                 continue;
             }
-            let w = pane.ratio.max(0.01);
+            let w = pane.ratio.max(floor);
             let share = remaining_avail * (w / remaining_weight.max(0.001));
             let min_h = pane.min_body_h.max(0.0);
             if share < min_h {
@@ -210,10 +216,21 @@ pub fn compute_pane_heights(
     }
     for (i, pane) in panes[..n].iter().enumerate() {
         if pane.expanded && !(i < MAX_PANE_STACK_ITEMS && locked[i]) {
-            let w = pane.ratio.max(0.01);
+            let w = pane.ratio.max(floor);
             out_body_h[i] = remaining_avail * (w / remaining_weight.max(0.001));
         }
     }
+}
+
+#[test]
+fn zero_weight_panes_take_their_minimum_unless_all_weights_are_zero() {
+    let pane = PaneDescriptor { key: "", title: "", expanded: true, ratio: 0., min_body_h: 120. };
+    let mut heights = [0.; 2];
+    let flex = PaneDescriptor { ratio: 0.05, ..pane };
+    compute_pane_heights(1056., 28., &[flex, pane], &mut heights);
+    assert_eq!(heights, [880., 120.]);
+    compute_pane_heights(1056., 28., &[pane, pane], &mut heights);
+    assert_eq!(heights, [500., 500.]);
 }
 
 /// Computes new `(upper_ratio, lower_ratio)` from a sash pixel drag while conserving their sum.
@@ -462,9 +479,14 @@ impl VscPaneStack {
                                 state.drag_start_lower_h = body_heights[lower];
                             } else {
                                 let delta_y = py - state.drag_start_y;
-                                if delta_y.abs() > 0.5 {
-                                    let ratio_sum =
-                                        panes[upper].ratio.max(0.01) + panes[lower].ratio.max(0.01);
+                                let pair_h = body_heights[upper] + body_heights[lower];
+                                if delta_y.abs() > 0.5 && pair_h > panes[upper].min_body_h + panes[lower].min_body_h {
+                                    // A pane at its minimum can have zero weight. Use its
+                                    // flexible neighbour's scale so other panes stay put.
+                                    let scale = |i: usize| panes[i].ratio / body_heights[i].max(1.);
+                                    let pair_scale = scale(upper).max(scale(lower));
+                                    // All-zero stacks start with equal unit weights.
+                                    let ratio_sum = if pair_scale > 0. { pair_scale * pair_h } else { 2. };
                                     let (ur, lr) = compute_pair_drag_ratios(
                                         state.drag_start_upper_h,
                                         state.drag_start_lower_h,

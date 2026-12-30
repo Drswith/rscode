@@ -257,6 +257,9 @@ fn settled_multi_root_explorer_allocates_zero() {
     measure_timeline(&mut ctx, &mut renderer, &mut app, Some("b.rs"));
     assert!(app.open_file(std::path::Path::new("a.rs"), false));
     measure_timeline(&mut ctx, &mut renderer, &mut app, Some("a.rs"));
+    app.explorer_panes.set_expanded(rscode_workbench::ExplorerPaneId::Outline, true);
+    measure_timeline(&mut ctx, &mut renderer, &mut app, Some("a.rs"));
+    assert!(!app.outline_state.cached_rows().is_empty());
     drop(app);
     let _ = std::fs::remove_dir_all(&base);
 }
@@ -288,7 +291,8 @@ fn measure_timeline(ctx: &mut Context, renderer: &mut Offscreen, app: &mut Workb
     COUNTING.with(|on| on.set(false));
 
     let allocations = ALLOCATIONS.with(Cell::get);
-    eprintln!("BENCHMARK multi_root_explorer_steady_frames=16 allocations={allocations} file={file}");
+    let outline = app.explorer_panes.is_expanded(rscode_workbench::ExplorerPaneId::Outline);
+    eprintln!("BENCHMARK multi_root_explorer_steady_frames=16 allocations={allocations} file={file} outline={outline}");
     assert_eq!(
         allocations, 0,
         "expected 0 heap allocations across 16 multi-root Explorer steady frames, got {allocations}"

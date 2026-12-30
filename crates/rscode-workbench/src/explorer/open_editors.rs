@@ -46,6 +46,12 @@ pub(super) fn size_pane(app: &WorkbenchApp, ui: &mut Ui<'_>, panes: &mut [PaneDe
         // Let the stack redistribute any space above the content ceiling to the other views.
         panes[0].min_body_h = ceiling;
         panes[0].ratio = 0.;
+        // A content ceiling stays fixed even if all other views start at their minimum.
+        if !panes[1..].iter().any(|p| p.expanded && p.ratio > 0.) {
+            for pane in &mut panes[1..] {
+                pane.ratio = 1.;
+            }
+        }
     }
     // Input uses the previous frame's body rectangle.
     let extent = if panes[0].expanded {

@@ -42,13 +42,12 @@ use state::{
 thread_local! {
     static CLAIMED: Cell<Option<bool>> = const { Cell::new(None) };
     static DRIVEN: Cell<Option<MenuKey>> = const { Cell::new(None) };
-    static PAINT: Cell<MenuPaint> = const { Cell::new(MenuPaint { highlighted: [None; 2], parent: None }) };
     static RENDERED: RefCell<Vec<VscMenuEntry>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Indices in the rendered entries, including separators. Logical keyboard
 /// focus can persist after a pointer has already cleared the visible highlight.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct MenuPaint {
     /// The highlighted root and child rows.
     pub highlighted: [Option<usize>; 2],
@@ -59,7 +58,7 @@ pub struct MenuPaint {
 /// Highlights of the current floating menu, without activating any entries.
 #[must_use]
 pub fn active_menu_paint() -> Option<MenuPaint> {
-    active_menu_rect().map(|_| PAINT.get())
+    MENU_STATE.with_borrow(|state| state.last_menu_rect.map(|_| state.paint))
 }
 
 /// Snapshot the last rendered root menu, excluding labels painted behind the overlay.
@@ -80,7 +79,6 @@ pub fn active_menu_focus_index() -> Option<usize> {
 
 pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
     RENDERED.with_borrow_mut(Vec::clear);
-    PAINT.set(MenuPaint::default());
     // contextMenuHandler.ts:107–110 dismisses the entire menu tree on blur.
     if !ui.window_focused() {
         reset_floating_menu_state();
@@ -247,9 +245,10 @@ pub fn vsc_dropdown_menu(
 pub(crate) fn side_dropdown_menu(
     ui: &mut Ui<'_>,
     trigger: &Response,
+    anchor: Rect,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
-    vsc_dropdown_menu_impl(ui, trigger, Dropdown::Side, trigger.clicked(), build)
+    vsc_dropdown_menu_impl(ui, trigger, Dropdown::Side(anchor), trigger.clicked(), build)
 }
 
 /// Renders a left-click `<select>` dropdown list anchored below `trigger` using the Monaco list
@@ -280,7 +279,7 @@ pub(crate) fn is_dropdown_open(trigger: &Response) -> bool {
 
 enum Dropdown {
     Below,
-    Side,
+    Side(Rect),
     Select,
 }
 
@@ -299,7 +298,8 @@ fn vsc_dropdown_menu_impl(
     let use_list_focus_bg = matches!(placement, Dropdown::Select);
     let anchor = || match placement {
         Dropdown::Below => dropdown::anchor(trigger.rect()),
-        Dropdown::Side | Dropdown::Select => trigger.rect(),
+        Dropdown::Side(rect) => rect,
+        Dropdown::Select => trigger.rect(),
     };
     let keyboard = super::action::keyboard_activated(key.id);
     if (activate || keyboard) && ui.window_focused() {
@@ -310,7 +310,7 @@ fn vsc_dropdown_menu_impl(
         }
         open_menu_state(key, anchor(), false);
         MENU_STATE.with_borrow_mut(|s| {
-            s.horizontal = matches!(placement, Dropdown::Side);
+            s.horizontal = matches!(placement, Dropdown::Side(_));
             s.keyboard_nav = keyboard;
             s.prev_pointer = ui.pointer();
         });
@@ -403,10 +403,10 @@ fn drive_open_menu_impl(
         return out.activated_id;
     }
 
-    PAINT.set(MenuPaint {
+    state.paint = MenuPaint {
         highlighted: tel.highlighted,
         parent: out.submenu_rect.and(state.open_submenu_idx),
-    });
+    };
     if !state.keyboard_nav {
         update_submenu_hover_state(ui, &entries, &mut state, &tel, pointer, now);
     }

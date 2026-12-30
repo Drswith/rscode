@@ -95,7 +95,8 @@ impl WorkbenchApp {
         let mut event = ui.local_mut("quick-input-key", super::keys::PickerKey::default, std::mem::take);
         let keyboard = event.key.is_some() || !ui.input().keys.is_empty() || !ui.input().text.is_empty();
         let (prev, enabled) = ui.local("quick-input-pointer", || (pointer, false));
-        let hover_enabled = !keyboard && ui.window_focused() && (enabled || crate::focus_zone::pointer_action(ui, prev));
+        let pointer_enabled = ui.window_focused() && self.picker_in_front();
+        let hover_enabled = !keyboard && pointer_enabled && (enabled || crate::focus_zone::pointer_action(ui, prev));
         ui.local_mut("quick-input-pointer", || (pointer, false), |s| *s = (pointer, hover_enabled));
         let cached = self.cached_quick_input_items(ui);
         let picks;
@@ -288,6 +289,8 @@ impl WorkbenchApp {
                 let space = ui.font_system().measure(crate::vsc_ui::system_font::system_font(), " ");
                 let stripped_query = strip_mode_prefix(&self.quick_input_query);
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
+                // The old rows are still in this frame when typing or accepting replaces the list.
+                let row_pointer = pointer_enabled && query_changed_to.is_none() && self.quick_input_mode == controller;
                 let (_, list) = crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .settings_tree(false)
@@ -498,6 +501,9 @@ impl WorkbenchApp {
                                                     .children_with_response(|ui| {
                                                         render_codicon(ui, icons, font_kinds, icon, "", 16.0, if is_customize_layout { crate::vsc_ui::codicon_ink(row_icon) } else { row_icon });
                                                     });
+                                                    if row_pointer && button.hovered() {
+                                                        ui.set_cursor(CursorIcon::Pointer);
+                                                    }
                                                     workbench_tooltip(ui, &button, tip, None, Side::Left, &self.keymap, when_ctx);
                                                     button.clicked()
                                                 };
@@ -543,8 +549,11 @@ impl WorkbenchApp {
                                 let inside = pointer.is_none_or(|(x, y)| {
                                     crate::vsc_ui::hit::visible_bounds(resp.rect(), list_rect).contains(x, y)
                                 });
-                                if hover_enabled && inside && resp.hovered() {
-                                    next_hovered_row = Some(idx);
+                                // list.css assigns the cursor to the hit row independently of keyboard selection.
+                                if row_pointer && inside && resp.hovered() {
+                                    if hover_enabled {
+                                        next_hovered_row = Some(idx);
+                                    }
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
                                 if !inside && ui.input().released {
@@ -623,4 +632,53 @@ impl WorkbenchApp {
             scrollbar::fade(ui, if self.quick_input_open { List::Fits } else { List::Closed });
         }
     }
+}
+
+#[test]
+fn stationary_picker_cursor_tracks_visible_rows_without_keyboard_hover() {
+    use cpui::Key;
+    use cpui_test::{Harness, Role, Setup};
+
+    let mut h = Harness::with(
+        Setup::new().size(1024, 800).fonts(cpui_test::fonts()).motion(false),
+        WorkbenchApp::new(Vec::new()),
+    );
+    h.app.open_quick_input(QuickInputMode::MoveView, String::new());
+    h.settle();
+    let rect = h.app.quick_input_rect().unwrap();
+    let row = |label: &str| h.all(Role::Label).into_iter().find(|e| {
+        let (x, y) = e.center();
+        e.name() == Some(label) && rect.contains(x, y)
+    }).unwrap().center();
+    let first = row("Folders");
+    h.move_to(row("Outline"));
+    h.settle();
+    assert_eq!(QUICK_INPUT_HOVERED_ROW.with(Cell::get), Some(1));
+    h.key(Key::Down);
+    h.settle();
+    assert_eq!(h.frame().cursor, CursorIcon::Pointer);
+    assert_eq!(QUICK_INPUT_HOVERED_ROW.with(Cell::get), None);
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(h.app.quick_input_mode, QuickInputMode::MoveViewDestination);
+    assert_eq!(h.frame().cursor, CursorIcon::Pointer);
+    assert_eq!(h.app.quick_input_selected, 0);
+    h.type_text("no matching destination");
+    h.settle();
+    assert!(h.app.quick_input_items().is_empty());
+    assert_ne!(h.frame().cursor, CursorIcon::Pointer);
+
+    // list.css applies the cursor to the list row even if its command cannot run.
+    h.app.open_quick_input(QuickInputMode::Commands, ">Git: Open Changes".into());
+    h.settle();
+    let items = h.app.quick_input_items();
+    let QuickInputAction::RunCommand(cmd) = items[0].action else { panic!("expected a command") };
+    assert!(!h.app.command_enabled(cmd));
+    h.move_to(first);
+    h.settle();
+    assert_eq!(QUICK_INPUT_HOVERED_ROW.with(Cell::get), Some(0));
+    assert_eq!(h.frame().cursor, CursorIcon::Pointer);
+    h.key(Key::Down);
+    h.settle();
+    assert_eq!(h.frame().cursor, CursorIcon::Pointer);
 }
