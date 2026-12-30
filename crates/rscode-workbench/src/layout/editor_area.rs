@@ -112,7 +112,7 @@ impl WorkbenchApp {
             diagnostics_revision: self.diagnostics.revision(),
             decorations: self.problems_decorations_enabled.then_some(&self.diagnostics),
             inlay_hints_revision: self.inlay_hints.revision(),
-            debug_gutter_revision: self.debug.gutter_revision,
+            debug: &self.debug,
             settings_revision: self.settings_revision,
             paint_snapshots: &self.paint_snapshots,
             lang_settings: &self.lang_editor_settings,
@@ -510,6 +510,12 @@ impl WorkbenchApp {
     }
 
     fn apply_group_events(&mut self, ui: &mut Ui<'_>, events: &mut group_view::GroupEvents) {
+        if let Some((id, line)) = events.diff_breakpoint
+            && self.pending_close_group.is_none() && !self.preferences_modal_open()
+            && let Some(state) = self.diff_tabs.get(&id)
+        {
+            self.toggle_breakpoint_at(&state.rel_path.clone(), line);
+        }
         if let Some(id) = events.focus_group {
             self.editor_groups.focus_group(id);
             self.focus_group_content();

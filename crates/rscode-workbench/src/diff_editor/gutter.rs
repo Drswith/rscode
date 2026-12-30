@@ -19,11 +19,13 @@ const BUTTONS: [(&str, &str, &str, &str); 2] = [
 
 pub(crate) fn render(
     ui: &mut Ui<'_>,
-    rect: Rect,
+    resp: &cpui::Response,
     state: &DiffTabState,
     entry: &BufferEntry,
     ctx: &GroupRenderCtx<'_>,
+    events: &mut crate::group_view::GroupEvents,
 ) -> DiffHeaderAction {
+    let rect = resp.rect();
     let left = state.left_width(rect.w - DIFF_OVERVIEW_W);
     if left <= 0.
         || rect.h <= 0.
@@ -40,6 +42,40 @@ pub(crate) fn render(
         .render
         .line_height
         .max(8.);
+    let hint = ui.pointer()
+        .filter(|_| resp.hovered() && !resp.secondary_clicked()
+            && crate::vsc_ui::floating_menu::active_menu_rect().is_none())
+        .and_then(|(x, y)| state.breakpoint_margin(x - rect.x, y - rect.y, entry.buffer.rope(), line));
+    if let Some(hit) = hint.filter(|hit| hit.glyph) {
+        ui.set_cursor(CursorIcon::Pointer);
+        if ui.input().pressed {
+            events.diff_breakpoint = Some((state.id, hit.line));
+        }
+    }
+    let points = ctx.debug.breakpoints_for_path(&state.rel_path);
+    if points.is_some() || hint.is_some() {
+        let color = to_cpui_color(rscode_theme::Rgba8::rgb(0xE51400));
+        let first = ((state.scroll_y - DIFF_PAD_TOP) / line).floor() as usize;
+        let visible = (rect.h / line).ceil() as usize + 1;
+        let right = left + DIFF_CENTER_STRIP_W;
+        // The 16px debug-hint Codicon has an 8px disc, centred inside the pane border.
+        let size = 8.0;
+        let inset = ((line - size) * 0.5 + crate::vsc_ui::STROKE_THICKNESS).min(line - size);
+        ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL).pointer_events_none().paint(|p| {
+            for (i, row) in state.aligned.rows.iter().enumerate().skip(first).take(visible) {
+                let Some(n) = row.right_line.map(|n| n + 1) else { continue };
+                let set = points.is_some_and(|lines| lines.contains(&n));
+                let y = DIFF_PAD_TOP + (i as f32 + 0.5) * line - state.scroll_y;
+                for (on_right, x) in [(false, 0.), (true, right)] {
+                    if !on_right && row.left_line.is_none() { continue; }
+                    if set || hint.is_some_and(|hit| hit.line == n && hit.on_right == on_right) {
+                        let dot = Rect::new(x + inset, y - size * 0.5, size, size);
+                        p.rounded(dot, size * 0.5, if set { color } else { color.alpha(0.4) });
+                    }
+                }
+            }
+        });
+    }
     let top = |h: &DiffHunk| DIFF_PAD_TOP + h.first_row as f32 * line - state.scroll_y;
     let height = |h: &DiffHunk| h.old_count.max(h.new_count) as f32 * line;
     let hunks = &state.aligned.hunks;

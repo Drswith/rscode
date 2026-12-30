@@ -39,6 +39,7 @@ thread_local! {
 
 /// Per-frame interaction events collected while rendering the editor group tree.
 pub(crate) struct GroupEvents {
+    pub(crate) diff_breakpoint: Option<(u64, u32)>,
     pub(crate) terminal_responses: Vec<(u64, u64, cpui::Response)>,
     pub(crate) focus_group: Option<u64>,
     pub(crate) tab_drop: Option<reorder::TabDrop>,
@@ -76,6 +77,7 @@ impl GroupEvents {
             keybindings_editor_action: KeybindingsEditorAction::None,
             extension_detail_action: ExtensionsAction::None,
             hovered_tab: None,
+            diff_breakpoint: None,
         }
     }
 }
@@ -100,7 +102,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) diagnostics_revision: u64,
     pub(crate) decorations: Option<&'a crate::DiagnosticsStore>,
     pub(crate) inlay_hints_revision: u64,
-    pub(crate) debug_gutter_revision: u64,
+    pub(crate) debug: &'a crate::debug::DebugState,
     pub(crate) settings_revision: u64,
     pub(crate) paint_snapshots: &'a HashMap<u32, crate::EditorPaintSnapshot>,
     pub(crate) lang_settings: &'a HashMap<rscode_syntax::LanguageId, crate::EffectiveEditorSettings>,

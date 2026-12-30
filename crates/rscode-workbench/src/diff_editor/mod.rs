@@ -544,10 +544,12 @@ fn header_text_btn(ui: &mut Ui<'_>, label: &str, fg: Color, hover_bg: Color) -> 
     resp.clicked()
 }
 
+const DECORATION_WIDTH: f32 = 10.0;
+
 #[inline]
 pub(crate) fn diff_gutter_width(max_lines: u32, cell_w: f32, glyph_margin: f32) -> f32 {
     let digits = max_lines.max(1).ilog10() + 1;
     let cols = digits.max(3);
     // editorOptions.ts:3102–3121. Diff subeditors disable the additional folding lane.
-    glyph_margin + (cols as f32 * cell_w).round() + 10.0
+    glyph_margin + (cols as f32 * cell_w).round() + DECORATION_WIDTH
 }

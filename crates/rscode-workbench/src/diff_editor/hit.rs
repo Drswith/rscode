@@ -18,8 +18,18 @@ pub(crate) fn inline_gutters(state: &DiffTabState, right: &Rope, cell: f32) -> (
     (number, number * 2.0 + cell * 2.0)
 }
 
+const SASH_RADIUS: f32 = 2.0;
+
+#[derive(Clone, Copy)]
+pub(super) struct BreakpointMargin {
+    pub line: u32,
+    pub on_right: bool,
+    pub glyph: bool,
+}
+
 struct Hit {
     on_right: bool,
+    pane_x: f32,
     line: u32,
     right_line: Option<u32>,
     text_x: f32,
@@ -45,7 +55,7 @@ impl DiffTabState {
             return false;
         };
         let sash = self.left_width(width) + DIFF_CENTER_STRIP_W;
-        let over = resp.hovered() && (x - rect.x - sash).abs() <= 2.0;
+        let over = resp.hovered() && (x - rect.x - sash).abs() <= SASH_RADIUS;
         if over && resp.double_clicked() {
             self.sash_drag = None;
             self.split_ratio = 0.5;
@@ -105,23 +115,44 @@ impl DiffTabState {
             let row = &self.aligned.rows[row];
             (row.left_line, row.right_line)
         };
-        let (on_right, text_x) = if self.inline_mode {
+        let (on_right, pane_x, text_x) = if self.inline_mode {
             let (number, gutter) = inline_gutters(self, right, cell);
-            (x >= number && (x < 2.0 * number || right_line.is_some()), x - gutter)
+            (x >= number && (x < 2.0 * number || right_line.is_some()), x, x - gutter)
         } else {
             let split = self.left_width(self.last_rect.w - DIFF_OVERVIEW_W);
             let origin = split + DIFF_CENTER_STRIP_W;
             if x < split {
-                (false, x - diff_gutter_width(self.left_rope.len_lines() as u32, cell, line_h))
+                (false, x, x - diff_gutter_width(self.left_rope.len_lines() as u32, cell, line_h))
             } else if x >= origin {
-                (true, x - origin - diff_gutter_width(right.len_lines() as u32, cell, line_h))
+                (true, x - origin, x - origin - diff_gutter_width(right.len_lines() as u32, cell, line_h))
             } else {
                 return None;
             }
         };
         // A spacer or collapsed row is a view zone, never a line in either document.
         let line = if on_right { right_line? } else { left_line? };
-        Some(Hit { on_right, line, right_line, text_x, eof })
+        Some(Hit { on_right, pane_x, line, right_line, text_x, eof })
+    }
+
+    // breakpointEditorContribution.ts:258,373. Both margins show a hint. Only the glyph toggles.
+    pub(super) fn breakpoint_margin(
+        &self, x: f32, y: f32, right: &Rope, line_h: f32,
+    ) -> Option<BreakpointMargin> {
+        if self.inline_mode || self.sash_drag.is_some() {
+            return None;
+        }
+        let hit = self.hit(x, y, right, line_h)?;
+        if hit.eof || hit.text_x > -super::DECORATION_WIDTH
+            || (hit.on_right && hit.pane_x <= SASH_RADIUS)
+        {
+            return None;
+        }
+        Some(BreakpointMargin {
+            line: hit.right_line? + 1,
+            on_right: hit.on_right,
+            // mouseTarget.ts:710 includes the right edge of the glyph lane.
+            glyph: hit.pane_x <= line_h,
+        })
     }
 
     pub(crate) fn over_text(&self, x: f32, y: f32, live: Option<&TextBuffer>, line_h: f32) -> bool {
@@ -140,7 +171,7 @@ impl DiffTabState {
     ) -> Option<DiffTarget> {
         let right = self.right_rope_override.as_ref().or_else(|| live.map(TextBuffer::rope))?;
         let editable = self.source == DiffSource::WorkingTree && self.right_rope_override.is_none();
-        let Hit { on_right, line, right_line, text_x, eof } = self.hit(x, y, right, line_h)?;
+        let Hit { on_right, line, right_line, text_x, eof, .. } = self.hit(x, y, right, line_h)?;
         if text_x < 0.0 {
             // DAP binds the working file. Map original lines across insertions via the aligned row.
             let mapped = if editable { Some(right_line? + 1) } else { None };
