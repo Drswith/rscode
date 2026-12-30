@@ -306,7 +306,7 @@ pub(super) fn placeholder(
         QuickInputMode::RemoveRootFolder => "Select workspace folder",
         QuickInputMode::Profiles => "Select a profile action",
         QuickInputMode::Snippets => "Select a snippet action",
-        QuickInputMode::Commands => "Type a command...",
+        QuickInputMode::Commands => "Type the name of a command to run.",
         QuickInputMode::Symbols => "Search symbols in active file...",
         QuickInputMode::CategorizedSymbols => {
             "Categorized symbols (Up/Down peek scroll, Escape revert)..."
@@ -415,22 +415,60 @@ mod tests {
         h.settle();
         let hint =
             "Search files by name (append : to go to line or @ to go to symbol), or paste a link";
-        assert_eq!(
+        let labels = |h: &Harness<WorkbenchApp>| {
             h.all(Role::Label)
                 .iter()
                 .filter(|el| el.name() == Some(hint))
-                .count(),
-            1
-        );
+                .count()
+        };
+        assert_eq!(labels(&h), 1);
         let input = h
             .find(Role::TextInput, hint)
             .expect("accessible quick input");
         assert_ne!(input.node.placeholder(), Some(hint));
+        let dwell = std::time::Duration::from_millis(1600);
+        h.advance(dwell);
+        h.settle();
+        assert_eq!(labels(&h), 2);
         h.click_at((500.0, 25.0));
         h.type_text(">View:");
         h.settle();
         assert!(h.find(Role::Label, hint).is_none());
         assert!(h.find(Role::Label, "Go to File").is_none());
+
+        let command_hint = "Type the name of a command to run.";
+        let point = h.find(Role::TextInput, command_hint).unwrap().center();
+        let picker = h.app.quick_input_rect().unwrap();
+        h.move_to((picker.x + 7., point.1)); // input border
+        h.settle();
+        h.advance(dwell);
+        h.settle();
+        assert!(h.find(Role::Label, command_hint).is_none());
+        h.move_to(point);
+        h.settle();
+        assert!(h.find(Role::Label, command_hint).is_none());
+        h.advance(dwell);
+        h.settle();
+        assert!(h.find(Role::Label, command_hint).is_some());
+        h.type_text(" Close");
+        h.settle();
+        h.advance(dwell);
+        h.settle();
+        assert!(h.find(Role::Label, command_hint).is_none());
+        h.move_to((point.0 + 10., point.1));
+        h.settle();
+        h.advance(dwell);
+        h.settle();
+        assert!(h.find(Role::Label, command_hint).is_some());
+        h.secondary_click_at((point.0 + 10., point.1));
+        h.settle();
+        assert!(crate::vsc_ui::floating_menu::active_menu_rect().is_some());
+        h.key(cpui::Key::Escape);
+        h.settle();
+        h.advance(dwell);
+        h.settle();
+        assert!(h.app.quick_input_open);
+        assert!(h.find(Role::Label, command_hint).is_none());
     }
 
     #[test]

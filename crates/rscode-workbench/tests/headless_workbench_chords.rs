@@ -100,6 +100,10 @@ fn workspace_watermark_dispatches_commands_and_respects_tips_setting() {
         .center();
     visible.click_at(point);
     visible.settle();
-    assert!(visible.find(Role::TextInput, "Type a command...").is_some());
+    assert!(
+        visible
+            .find(Role::TextInput, "Type the name of a command to run.")
+            .is_some()
+    );
     std::fs::remove_dir(&dir).unwrap();
 }
