@@ -76,22 +76,10 @@ fn a_right_clicked_target_gets_its_hover_after_the_menu_closes() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn opening_a_result_selects_the_match_in_the_editor() {
     let (_ws, mut h) = search("beta");
     support::open_beta(&mut h);
-    let selection = h
-        .app
-        .active_buffer_entry()
-        .unwrap()
-        .buffer
-        .selections()
-        .primary();
-    let bounds = (selection.start(), selection.end());
-    assert!(
-        bounds == (6, 10),
-        "[RK-004] expected selection (6, 10), got {bounds:?}"
-    );
+    assert_eq!(support::selection(&h), (6, 10));
 }
 
 #[test]

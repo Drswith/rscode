@@ -49,8 +49,8 @@ pub enum SearchViewAction {
         line: u32,
         /// UTF-8 byte column offset within the line.
         byte_col: usize,
-        /// Match length in UTF-8 bytes.
-        match_len: usize,
+        /// Original matched text, for checking a possibly stale result on activation.
+        matched: String,
     },
     /// Toggle collapsed state for a file result group.
     ToggleFile {

@@ -304,7 +304,18 @@ impl VscHoverTooltip {
         shortcut: Option<impl Display>,
         side: Side,
     ) -> Option<Rect> {
-        if !Self::should_show_attached(ui, anchor) {
+        if shortcut.is_none() {
+            if !Self::should_show_label(ui, anchor, current_hover_delay(), None, &label) {
+                return None;
+            }
+            let mut text = StackBuf::<512>::new();
+            if write!(text, "{label}").is_ok() {
+                let rect = Self::leaving_label().map_or(anchor.rect(), |(_, rect)| rect);
+                let card = Self::render_label(ui, rect, text.as_str(), None::<&str>, side, None)?;
+                Self::remember_label(text.as_str(), card, rect);
+                return Some(card);
+            }
+        } else if !Self::should_show_attached(ui, anchor) {
             return None;
         }
         Self::render_label(ui, anchor.rect(), label, shortcut, side, None)

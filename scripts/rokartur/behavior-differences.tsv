@@ -1,6 +1,5 @@
 # id	test	expected panic message after the id
 RK-001	clicking_the_open_menubar_title_closes_it	menu still open after second click: Some(3)
-RK-004	opening_a_result_selects_the_match_in_the_editor	expected selection (6, 10), got (6, 6)
 RK-005	the_quick_input_stays_open_while_the_window_is_inactive	picker closed with focused=false
 RK-006	search_finds_the_text_of_an_unsaved_editor_instead_of_the_file	expected one dirty-buffer result, got 0
 RK-008	cursor_line_end	cursorLineEnd expected (13, 13), got (0, 0)

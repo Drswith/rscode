@@ -6,6 +6,8 @@ use InternalHoverGroup as Group;
 use cpui::{Id, Key, Rect, Response, Ui};
 use std::{
     cell::{Cell, RefCell},
+    fmt::{Display, Write},
+    hash::{DefaultHasher, Hash, Hasher},
     time::Duration,
 };
 
@@ -152,9 +154,19 @@ impl Phase {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Label {
+    target: Target,
+    key: u64,
+    card: Rect,
+    anchor: Rect,
+}
+
 #[derive(Clone, Copy, Default)]
 struct Controller {
     phase: Phase,
+    label: Option<Label>,
+    suppressed: Option<(Id, Rect, u64)>,
     seen: bool,
     pointer: Option<(f32, f32)>,
     anchor_pointer: Option<(f32, f32)>,
@@ -203,6 +215,13 @@ pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
     state.over_anchor = state
         .pointer
         .is_some_and(|(x, y)| anchors.iter().any(|r| r.contains(x, y)));
+    if let Some((_, bounds, _)) = state.suppressed {
+        if state.pointer.is_some_and(|(x, y)| bounds.contains(x, y)) {
+            state.over_anchor = false;
+        } else {
+            state.suppressed = None;
+        }
+    }
     anchors.clear();
     ANCHORS.set(anchors);
     STATE.set(state);
@@ -210,6 +229,33 @@ pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
 
 pub(crate) fn anchor_pointer() -> Option<(f32, f32)> {
     STATE.get().anchor_pointer
+}
+
+fn label_id(text: &str) -> u64 {
+    let mut hash = DefaultHasher::new();
+    text.hash(&mut hash);
+    hash.finish()
+}
+
+impl VscHoverTooltip {
+    pub(in crate::vsc_ui) fn remember_label(text: &str, card: Rect, anchor: Rect) {
+        let mut state = STATE.get();
+        if let Phase::Visible(target, _) = state.phase {
+            state.label = Some(Label {
+                target,
+                key: label_id(text),
+                card,
+                anchor,
+            });
+            STATE.set(state);
+        }
+    }
+
+    pub(in crate::vsc_ui) fn leaving_label() -> Option<(Rect, Rect)> {
+        let state = STATE.get();
+        let label = state.label?;
+        matches!(state.phase, Phase::Leaving(..)).then_some((label.card, label.anchor))
+    }
 }
 
 fn sync_focus() {
@@ -226,6 +272,13 @@ pub(crate) fn end_frame(ui: &mut Ui<'_>) {
     if !state.seen && state.phase.target().is_some() {
         state.phase = Phase::Idle;
     }
+    if !matches!(state.phase, Phase::Visible(..) | Phase::Leaving(..))
+        || state
+            .label
+            .is_some_and(|label| Some(label.target) != state.phase.target())
+    {
+        state.label = None;
+    }
     STATE.set(state);
     ui.local_mut("workbench-hover", Controller::default, |c| *c = state);
     ui.local_mut("hover-anchors", Vec::new, |a| *a = ANCHORS.take());
@@ -234,6 +287,8 @@ pub(crate) fn end_frame(ui: &mut Ui<'_>) {
 impl Controller {
     fn dismiss(&mut self) {
         self.phase = Phase::Idle;
+        self.label = None;
+        self.suppressed = None;
         self.pointer_dismissed = true;
         self.dismissed_focus = self.focus;
     }
@@ -271,6 +326,51 @@ impl Controller {
         {
             self.dismiss();
         }
+    }
+
+    // hover.ts:81–94 and hoverService.ts:283–286 use the displayed content as identity.
+    // The previous card owns its mouseout timer even when the new label is in another bar.
+    fn duplicate(
+        &mut self,
+        ui: &mut Ui<'_>,
+        target: Target,
+        rect: Rect,
+        delay: Duration,
+        label: &dyn Display,
+    ) -> bool {
+        let matches = |key| {
+            let mut text = super::StackBuf::<1024>::new();
+            write!(text, "{label}").is_ok() && label_id(text.as_str()) == key
+        };
+        if let Some((id, _, key)) = self.suppressed {
+            if id == target.id && matches(key) {
+                return true;
+            }
+            self.suppressed = None;
+        }
+        let Some(old) = self.label else { return false };
+        if old.target == target || self.pointer.is_none_or(|(x, y)| old.card.contains(x, y)) {
+            return false;
+        }
+        let now = ui.elapsed();
+        let left = match self.phase {
+            Phase::Visible(_, false) => now,
+            Phase::Warm(_, left) | Phase::Leaving(_, left) => left,
+            _ => return false,
+        };
+        let remaining = MOUSE_OUT_DELAY.saturating_sub(now.saturating_sub(left));
+        if delay >= remaining || !matches(old.key) {
+            return false;
+        }
+        self.suppressed = Some((target.id, rect, old.key));
+        self.over_anchor = false;
+        if matches!(self.phase, Phase::Warm(..)) {
+            // The old anchor was visited first. Paint the matching text in its original place.
+            self.seen = true;
+            ui.request_repaint_after(remaining);
+        }
+        self.phase = Phase::Leaving(old.target, left);
+        true
     }
 
     fn update(&mut self, ui: &mut Ui<'_>, target: Target, hovered: bool, delay: Duration) -> bool {
@@ -375,6 +475,28 @@ impl VscHoverTooltip {
         group: Group,
         bounds: Option<Rect>,
     ) -> bool {
+        Self::submit(ui, anchor, delay, group, bounds, None)
+    }
+
+    pub(in crate::vsc_ui) fn should_show_label(
+        ui: &mut Ui<'_>,
+        anchor: &Response,
+        delay: Duration,
+        group: Option<HoverGroup>,
+        label: &dyn Display,
+    ) -> bool {
+        let group = group.map_or_else(|| current_internal_group(ui, anchor), Group::Group);
+        Self::submit(ui, anchor, delay, group, None, Some(label))
+    }
+
+    fn submit(
+        ui: &mut Ui<'_>,
+        anchor: &Response,
+        delay: Duration,
+        group: Group,
+        bounds: Option<Rect>,
+        label: Option<&dyn Display>,
+    ) -> bool {
         let mut state = STATE.get();
         if HOVER_SCOPE.get().delay.is_none() {
             state.input(ui);
@@ -405,6 +527,15 @@ impl VscHoverTooltip {
             }
         };
         let target = Target { id, group };
+        if hovered
+            && anchor.hovered()
+            && HOVER_SCOPE.get().delay.is_some()
+            && let Some(label) = label
+            && state.duplicate(ui, target, anchor.rect(), delay, label)
+        {
+            STATE.set(state);
+            return state.seen;
+        }
         let show = state.update(ui, target, hovered, delay);
         STATE.set(state);
         show

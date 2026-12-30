@@ -133,7 +133,28 @@ fn opening_a_result_jumps_to_the_matching_column() {
     super::support::open_beta(&mut h);
     let buffer = &h.app.active_buffer_entry().unwrap().buffer;
     assert_eq!(buffer.path(), Some(ws.0.join("a.txt").as_path()));
-    assert_eq!(buffer.selections().primary().start(), 6);
+    assert_eq!(super::support::selection(&h), (6, 10));
+    h.type_text("edit");
+    h.settle();
+    assert!(h.app.active_buffer_entry().unwrap().buffer.is_dirty());
+    super::support::open_beta(&mut h);
+    assert_eq!(super::support::selection(&h), (6, 6));
+    assert_eq!(h.app.active_buffer_entry().unwrap().buffer.text(), "alpha edit\nAlpha\n");
+
+    let (ws, mut h) = super::support::workspace();
+    fs::write(ws.0.join("a.txt"), "head\n\t界🚀 café🌱\n").unwrap();
+    shortcut(&mut h, "cmd-shift-f");
+    h.type_text("café🌱");
+    wait_for(&mut h, |app| !app.search_view.is_searching());
+    for _ in 0..2 {
+        let mut results = h.app.last_layout.side_bar_rect.unwrap();
+        let file = label(&h, results, "a.txt");
+        results.h = results.bottom() - file.bottom();
+        results.y = file.bottom();
+        h.click_at(center(label(&h, results, "café🌱")));
+        h.settle();
+        assert_eq!(super::support::selection(&h), (9, 14));
+    }
 }
 
 #[test]

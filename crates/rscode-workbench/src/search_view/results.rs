@@ -398,7 +398,10 @@ pub(super) fn render_search_results(
                                 rel_path: m.rel_path.clone(),
                                 line: m.line,
                                 byte_col: m.byte_col,
-                                match_len: m.match_len,
+                                matched: m.line_text
+                                    .get(m.byte_col..m.byte_col.saturating_add(m.match_len))
+                                    .unwrap_or_default()
+                                    .to_owned(),
                             };
                         }
                     }
