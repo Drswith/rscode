@@ -34,20 +34,27 @@ impl WorkbenchApp {
 
     /// Creates a desktop `WorkbenchApp` with live PTY spawning, optional session restore, and single-instance handle.
     #[must_use]
-    pub fn new_desktop(
+    pub fn new_desktop(workspace_paths: Vec<PathBuf>, single_instance: Option<SingleInstance>) -> Self {
+        Self::new_desktop_isolated(workspace_paths, None, None, single_instance)
+    }
+
+    /// Open a fresh desktop window. Explicit session reloads use with_options instead.
+    #[must_use]
+    pub fn cold_start(
         workspace_paths: Vec<PathBuf>,
-        single_instance: Option<SingleInstance>,
+        platform: Platform,
+        settings_path: Option<PathBuf>,
+        session_path: Option<PathBuf>,
+        live_pty_enabled: bool,
     ) -> Self {
-        let settings_path = settings::default_settings_path();
-        let session_path = session::default_session_path();
-        let mut app = Self::with_options(
-            workspace_paths,
-            Platform::host(),
-            settings_path,
-            session_path,
-            true,
-        );
-        app.single_instance = single_instance;
+        let mut app = Self::with_options(workspace_paths, platform, settings_path, session_path, live_pty_enabled);
+        // layout.ts:915–930 restores the default sidebar container on a normal launch.
+        let views = &mut app.view_containers;
+        if app.side_bar_visible && views.primary.contains(&ViewContainerId::Explorer)
+            && views.is_container(&ViewContainerId::Explorer) {
+            views.set_active(&ViewContainerId::Explorer);
+            app.sync_legacy_view_fields_from_registry();
+        }
         app
     }
 

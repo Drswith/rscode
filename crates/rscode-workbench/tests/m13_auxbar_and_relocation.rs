@@ -64,6 +64,120 @@ fn wait_for_settings_substr(harness: &mut Harness<WorkbenchApp>, path: &std::pat
 }
 
 #[test]
+fn desktop_launch_keeps_the_layout_but_reload_restores_the_selected_view() {
+    use ViewContainerId::{Explorer, Extensions, Outline, Search};
+    use ViewSlot::{PrimarySideBar, SecondarySideBar};
+    let profile = temp_path("activity-restart");
+    let path = profile.join("User/session.jsonc");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let launch = || WorkbenchApp::new_desktop_isolated(vec![profile.clone()], Some(&profile), None, None);
+    let mut app = WorkbenchApp::with_session_path(vec![profile.clone()], path.clone());
+    app.detach_view_to_slot(Outline, PrimarySideBar);
+    app.view_containers.reorder_in_slot(&Extensions, 0);
+    app.save_session_now().unwrap();
+    drop(app);
+    let reload = WorkbenchApp::with_session_path(vec![profile.clone()], path);
+    assert_eq!(reload.view_containers.active_view(PrimarySideBar), Some(&Outline));
+    drop(reload);
+    let mut app = launch();
+    assert_eq!(app.view_containers.active_view(PrimarySideBar), Some(&Explorer));
+    assert_eq!(app.view_containers.primary[0], Extensions);
+    assert_eq!(app.view_containers.container_of(&Outline), &Outline);
+    app.move_view_to_slot(Explorer, SecondarySideBar);
+    app.execute_command(CommandId::VIEW_SEARCH);
+    app.save_session_now().unwrap();
+    drop(app);
+    let app = launch();
+    assert_eq!(app.view_containers.active_view(PrimarySideBar), Some(&Search));
+    assert_eq!(app.view_containers.slot_of(&Explorer), SecondarySideBar);
+    drop(app);
+    let _ = fs::remove_dir_all(profile);
+}
+
+#[test]
+fn consecutive_move_view_commands_preserve_the_order_before_the_panel_owner() {
+    use ViewContainerId::{Outline, Problems, Timeline};
+    let mut app = WorkbenchApp::default();
+    for view in [Outline, Timeline] {
+        app.dock_view_in(view, Problems);
+    }
+    let views = &app.view_containers;
+    let panes = views.views_in(ViewSlot::Panel).iter()
+        .filter(|v| views.container_of(v) == &Problems)
+        .cloned().collect::<Vec<_>>();
+    assert_eq!(panes, [Outline, Timeline, Problems]);
+}
+
+#[test]
+fn horizontal_activity_drop_uses_the_visible_order_and_respects_escape() {
+    use cpui_test::Role;
+    use rscode_workbench::ActivityBarLocation::{Bottom, Top};
+    use ViewContainerId::{Problems, Search, SourceControl};
+    use ViewSlot::{Panel, PrimarySideBar, SecondarySideBar};
+
+    for (position, after) in [(Top, false), (Bottom, true)] {
+        let (setup, kinds) = make_setup(1440, 900);
+        let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
+        app.set_font_kinds(kinds);
+        app.activity_bar_location = position;
+        app.execute_command(CommandId::VIEW_PROBLEMS);
+        app.execute_command(CommandId::TOGGLE_AUXILIARY_BAR);
+        let mut h = Harness::with(setup, app);
+        h.settle();
+        let bar = h.app.last_layout.activity_bar_rect.unwrap();
+        let panel = h.app.last_layout.panel_rect.unwrap();
+        let aux = h.app.last_layout.secondary_side_bar_rect.unwrap();
+        let second = (bar.x + 54., bar.y + bar.h / 2.);
+        let point = (panel.x + panel.w * if after { 0.8 } else { 0.2 }, panel.y + 90.);
+        let start = |h: &mut Harness<WorkbenchApp>| {
+            h.move_to(second);
+            h.press_at(second);
+            h.move_to((second.0 + 10., second.1));
+            h.move_to(point);
+        };
+        start(&mut h);
+        h.key(cpui::Key::Escape);
+        h.release_at(point);
+        h.settle();
+        assert_eq!(h.app.view_containers.slot_of(&Search), PrimarySideBar);
+        start(&mut h);
+        h.release_at(point);
+        h.settle();
+        assert_eq!(h.app.view_containers.slot_of(&Search), Panel);
+        assert_eq!(h.app.view_containers.container_of(&Search), &Problems);
+        let in_half = |(x, y), right| {
+            panel.contains(x, y) && y > panel.y + 35. && (x > panel.x + panel.w / 2.) == right
+        };
+        for (name, right) in [("Search", after), ("Problems", !after)] {
+            assert!(h.all(Role::Label).iter().any(|e| {
+                e.name() == Some(name) && in_half(e.center(), right)
+            }), "missing {name} in {position:?} drop");
+        }
+        assert!(h.all(Role::TextInput).iter().any(|e| in_half(e.center(), after)));
+
+        // The pane stays on its chosen side across whole-container moves and restoration.
+        for slot in [SecondarySideBar, Panel] {
+            h.app.move_view_to_slot(Problems, slot);
+            h.settle();
+            let pair = h.app.view_containers.views_in(slot).iter()
+                .filter(|id| h.app.view_containers.container_of(id) == &Problems)
+                .cloned().collect::<Vec<_>>();
+            assert_eq!(pair, if after { [Problems, Search] } else { [Search, Problems] });
+        }
+
+        // The same physical position now belongs to SCM. Hidden Preview is not a drop parent.
+        let to = (aux.x + 50., aux.y + 100.);
+        h.move_to(second);
+        h.press_at(second);
+        h.move_to(to);
+        h.release_at(to);
+        h.settle();
+        assert_eq!(h.app.view_containers.active_view(SecondarySideBar), Some(&SourceControl));
+        assert_eq!(h.app.view_containers.container_of(&SourceControl), &SourceControl);
+    }
+}
+
+#[test]
 fn sidebar_title_resets_only_the_relocated_container() {
     use cpui_test::Role;
     use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};
@@ -311,6 +425,11 @@ fn docked_views_render_once_survive_restart_and_reset_to_their_default_container
         assert_eq!(labels(h, side, "Outline"), 0);
         assert!(labels(h, panel, "Problems") > 0);
         assert_eq!(labels(h, panel, "Timeline"), 1);
+        let pane_x = |name: &str| h.all(Role::Label).into_iter()
+            .find(|e| e.name() == Some(name) && panel.contains(e.center().0, e.center().1)
+                && e.center().1 > panel.y + 35.)
+            .expect("visible pane heading").center().0;
+        assert!(pane_x("Timeline") < pane_x("Problems"));
         assert_eq!(labels(h, panel, "Outline"), 1);
         assert!(has_search_input(h, side));
     };

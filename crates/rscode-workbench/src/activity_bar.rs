@@ -4,6 +4,8 @@
 //! - `src/vs/workbench/browser/parts/activitybar/media/activityaction.css`
 //! - `src/vs/workbench/contrib/modernUI/browser/media/activityBar.css`
 
+use crate::view_host::drag;
+
 use cpui::{CursorIcon, Side, Style, Ui};
 
 use crate::vsc_ui::hit::{ink_hover, record_ink};
@@ -26,6 +28,29 @@ impl WorkbenchApp {
                     }))
             })
             .count()
+    }
+
+    pub(crate) fn activate_activity(&mut self, idx: usize, toggle: bool) {
+        if let Some(id) = self.view_containers.primary.get(idx).cloned() {
+            let already_active = self.view_containers.active_view(ViewSlot::PrimarySideBar) == Some(&id);
+            if toggle && already_active {
+                self.side_bar_visible = !self.side_bar_visible;
+            } else {
+                self.view_containers.set_active(&id);
+                if let Some(av) = id.to_activity_view() {
+                    self.activity_view = av;
+                }
+                self.side_bar_visible = true;
+            }
+            if self.side_bar_visible && self.activity_view == ActivityView::Search && id == ViewContainerId::Search {
+                self.search_view.focus_query_pending = true;
+                self.terminal_focused = false;
+            } else if self.side_bar_visible && id == ViewContainerId::Extensions {
+                self.focus_extensions_view();
+            } else if self.side_bar_visible && id == ViewContainerId::RunAndDebug && !self.debug.configs_loaded() {
+                self.load_debug_launch_configs();
+            }
+        }
     }
 
     pub(crate) fn render_activity_bar(&mut self, ui: &mut Ui<'_>) {
@@ -71,7 +96,8 @@ impl WorkbenchApp {
 
         let border_on_left = !is_modern
             && matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
-        let mut clicked_view_idx: Option<usize> = None;
+        let mut clicked_view_idx = None;
+        let mut dropped = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let mut icon_secondary_clicked = false;
         let mut toggle_badge = None;
@@ -233,6 +259,7 @@ impl WorkbenchApp {
                             };
                             crate::vsc_ui::VscHoverTooltip::show_activity(ui, &resp, id, unsaved, self, when_ctx);
                             record_ink(ui, id, &resp);
+                            drag::activity(ui, &resp, id, idx, Some(item_h + item_gap), &self.view_drag, &mut dropped);
                             if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -335,27 +362,10 @@ impl WorkbenchApp {
             }
             ui.request_repaint();
         }
-        if let Some(idx) = clicked_view_idx
-            && let Some(id) = self.view_containers.primary.get(idx).cloned()
-        {
-            let already_active = self.view_containers.active_view(ViewSlot::PrimarySideBar) == Some(&id);
-            if already_active {
-                self.side_bar_visible = !self.side_bar_visible;
-            } else {
-                self.view_containers.set_active(&id);
-                if let Some(av) = id.to_activity_view() {
-                    self.activity_view = av;
-                }
-                self.side_bar_visible = true;
-            }
-            if self.side_bar_visible && self.activity_view == ActivityView::Search && id == ViewContainerId::Search {
-                self.search_view.focus_query_pending = true;
-                self.terminal_focused = false;
-            } else if self.side_bar_visible && id == ViewContainerId::Extensions {
-                self.focus_extensions_view();
-            } else if self.side_bar_visible && id == ViewContainerId::RunAndDebug && !self.debug.configs_loaded() {
-                self.load_debug_launch_configs();
-            }
+        if let Some(drop) = dropped {
+            self.insert_activity(drop, ViewSlot::PrimarySideBar);
+        } else if let Some(idx) = clicked_view_idx {
+            self.activate_activity(idx, true);
         }
         if let Some((idx, reloc)) = pending_reloc
             && let Some(id) = self.view_containers.primary.get(idx).cloned()

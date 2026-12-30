@@ -75,7 +75,6 @@ fn a_moved_view_is_hidden_by_the_state_of_the_container_it_is_in() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_header_dropped_on_another_container_takes_the_drop_position() {
     let (_ws, mut h) = start("{}");
     move_to(&mut h, View::Problems, Slot::PrimarySideBar);
@@ -107,8 +106,7 @@ fn a_header_dropped_on_another_container_takes_the_drop_position() {
                 &View::Timeline,
                 &View::Outline,
                 &View::Problems
-            ],
-        "[RK-8045] Dropping Outline immediately before Problems should place it after Timeline, got {order:?}"
+            ]
     );
 }
 struct Hold(Mutex<mpsc::Receiver<()>>);

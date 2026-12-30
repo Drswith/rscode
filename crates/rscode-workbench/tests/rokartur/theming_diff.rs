@@ -125,7 +125,6 @@ fn a_header_held_over_an_activity_item_opens_it_after_800ms() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn outline_header_dragged_onto_the_source_control_item_gets_a_new_container_before_it() {
     let (_ws, mut h) = workspace();
     let start = outline(&h);
@@ -139,14 +138,10 @@ fn outline_header_dragged_onto_the_source_control_item_gets_a_new_container_befo
         .position(|v| *v == View::SourceControl)
         .unwrap();
     let previous = order.get(index - 1);
-    assert!(
-        previous == Some(&View::Outline),
-        "[RK-207] expected Outline before SourceControl, got {previous:?}"
-    );
+    assert!(previous == Some(&View::Outline));
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_drop_takes_the_side_the_insert_line_shows() {
     let mut h = sample();
     let start = glyph(&h, "files");
@@ -160,10 +155,7 @@ fn a_drop_takes_the_side_the_insert_line_shows() {
     h.release_at(target);
     h.settle();
     let first = &h.app.view_containers.views_in(Slot::PrimarySideBar)[..3];
-    assert!(
-        first == [View::Search, View::Explorer, View::SourceControl],
-        "[RK-208] unexpected order after midpoint drag: {first:?}"
-    );
+    assert!(first == [View::Search, View::Explorer, View::SourceControl]);
 }
 
 #[test]
@@ -186,7 +178,6 @@ fn a_drop_before_the_first_activity_item_goes_first() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_drag_over_the_panel_title_past_its_tabs_shows_no_line() {
     let mut h = sample();
     shortcut(&mut h, "cmd-j");
@@ -197,10 +188,7 @@ fn a_drag_over_the_panel_title_past_its_tabs_shows_no_line() {
     h.release_at(target);
     h.settle();
     let slot = h.app.view_containers.slot_of(&View::Search);
-    assert!(
-        slot == Slot::Panel,
-        "[RK-210] Search stayed in {slot:?} after dropping on panel title"
-    );
+    assert!(slot == Slot::Panel);
 }
 
 #[test]

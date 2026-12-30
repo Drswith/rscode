@@ -7,26 +7,20 @@ use cpui::{Style, Ui};
 
 impl WorkbenchApp {
     pub(super) fn render_group(&mut self, ui: &mut Ui<'_>, root: &View, slot: ViewSlot) -> bool {
-        let children = &self.view_containers.children;
-        let extra = || {
-            children.iter().filter_map(|(child, parent)| {
-                // Explorer already draws these two panes with the folder tree.
-                (parent == root
-                    && !matches!(
-                        (root, child),
-                        (View::Explorer, View::Outline | View::Timeline)
-                    ))
-                .then_some(child)
-            })
-        };
-        if extra().next().is_none() {
+        let views = &self.view_containers;
+        let order = views.views_in(slot);
+        if !order.iter().any(|id| views.split_pane(root, id)) {
             return false;
         }
         let horizontal = slot == ViewSlot::Panel && self.panel_location.is_horizontal();
-        let panes = ui.local(("view-panes", root, children, horizontal), || {
-            let mut panes = extra().cloned().collect::<Vec<_>>();
-            panes.insert(if horizontal { panes.len() } else { 0 }, root.clone());
-            Rc::new(panes)
+        let panes = ui.local(("view-panes", root, &views.children, order), || {
+            Rc::new(
+                order
+                    .iter()
+                    .filter(|id| *id == root || views.split_pane(root, id))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            )
         });
         let border = to_cpui_color(self.colors.side_bar_border);
         let axis = if horizontal {

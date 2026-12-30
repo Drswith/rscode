@@ -26,6 +26,13 @@ impl ViewContainerRegistry {
         self.children.iter().any(|(_, parent)| parent == view)
     }
 
+    // Explorer renders its own Outline and Timeline. They have no independent split position.
+    pub(crate) fn split_pane(&self, root: &View, id: &View) -> bool {
+        root != id
+            && self.container_of(id) == root
+            && !matches!((root, id), (View::Explorer, View::Outline | View::Timeline))
+    }
+
     pub(crate) fn activity_icon(&self, view: &View) -> bool {
         self.is_container(view) && !matches!(view, View::ExtensionTree(_))
     }
@@ -75,16 +82,38 @@ impl ViewContainerRegistry {
 
     /// Move a complete container, or detach a child as its own entry.
     pub fn move_to_slot(&mut self, view: View, target: ViewSlot) {
+        self.move_to_slot_at(view, target, None);
+    }
+
+    /// The insertion edge is measured before removing the source from its bar.
+    pub(crate) fn move_to_slot_at(&mut self, view: View, target: ViewSlot, edge: Option<usize>) {
         let from = self.slot_of(&view);
         self.collapsed.remove(&view);
         self.children.retain(|(child, _)| child != &view);
-        let mut group = vec![view.clone()];
-        group.extend(
-            self.children
+        // Children may precede their owner. Carry their displayed order across slots.
+        let mut group: Vec<_> = self
+            .views_in(from)
+            .iter()
+            .filter(|id| {
+                *id == &view
+                    || if target == from {
+                        self.split_pane(&view, id)
+                    } else {
+                        self.container_of(id) == &view
+                    }
+            })
+            .cloned()
+            .collect();
+        if !group.contains(&view) {
+            group.push(view.clone());
+        }
+        let edge = edge.map(|i| {
+            self.views_in(target)
                 .iter()
-                .filter(|(_, parent)| parent == &view)
-                .map(|(id, _)| id.clone()),
-        );
+                .take(i)
+                .filter(|id| !group.contains(id))
+                .count()
+        });
         self.slot_mut(from).retain(|id| !group.contains(id));
         if from != target {
             if let Some(first) = self.active_view(from).cloned() {
@@ -93,8 +122,10 @@ impl ViewContainerRegistry {
                 self.active_secondary = None;
             }
         }
-        // Restore built-in tabs ahead of new entries when they return to the panel.
-        if target == ViewSlot::Panel
+        // Explicit drop order takes precedence over canonical panel tab order.
+        if let Some(index) = edge {
+            self.slot_mut(target).splice(index..index, group);
+        } else if target == ViewSlot::Panel
             && let Some(tab) = view.to_panel_tab()
         {
             let index = self

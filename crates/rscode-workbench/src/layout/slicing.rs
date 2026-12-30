@@ -5,7 +5,7 @@
 use cpui::Rect;
 
 use super::types::{
-    ACTIVITY_BAR_ROW_HEIGHT, ActivityBarLocation, CENTERED_EDITOR_MAX_WIDTH,
+    ActivityBarLocation, CENTERED_EDITOR_MAX_WIDTH,
     DEFAULT_AUXILIARY_BAR_WIDTH, DEFAULT_PANEL_WIDTH, LayoutConfig, MAX_PANEL_HEIGHT,
     MAX_PANEL_WIDTH, MAX_SIDE_BAR_WIDTH, MIN_EDITOR_HEIGHT, MIN_EDITOR_WIDTH, MIN_PANEL_HEIGHT,
     MIN_PANEL_WIDTH, MIN_SIDE_BAR_WIDTH, PanelAlignment, PanelLocation, SashSlot,
@@ -230,14 +230,16 @@ pub fn compute_workbench_rects(
     }
 
     if let Some(primary) = out.primary_outer_rect {
+        // part.ts:413,422: the composite header/footer uses the same area height as the title.
+        let row = metrics.panel_header_height().min(primary.h);
         match config.activity_bar_location {
             ActivityBarLocation::Top if !config.zen_mode => {
-                let (ab, sb) = slice_top(primary, ACTIVITY_BAR_ROW_HEIGHT.min(primary.h));
+                let (ab, sb) = slice_top(primary, row);
                 out.activity_bar_rect = Some(ab);
                 out.side_bar_rect = Some(sb);
             }
             ActivityBarLocation::Bottom if !config.zen_mode => {
-                let (ab, sb) = slice_bottom(primary, ACTIVITY_BAR_ROW_HEIGHT.min(primary.h));
+                let (ab, sb) = slice_bottom(primary, row);
                 out.activity_bar_rect = Some(ab);
                 out.side_bar_rect = Some(sb);
             }

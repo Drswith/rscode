@@ -66,6 +66,7 @@ impl WorkbenchApp {
                         _ => single,
                     })
             });
+        let mut dropped = None;
         let mut clicked_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let mut tab_secondary_clicked = false;
@@ -323,6 +324,7 @@ impl WorkbenchApp {
                                 if resp.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
+                                crate::view_host::drag::target(ui, &resp, idx, None, &mut dropped);
                                 if crate::vsc_ui::action::button(ui, &resp, "panel.tabs", true) {
                                     clicked_idx = Some(idx);
                                 }
@@ -612,6 +614,9 @@ impl WorkbenchApp {
         }
         self.apply_terminal_panel_action(term_bar_action);
 
+        if let Some(drop) = dropped {
+            self.insert_activity(drop, ViewSlot::Panel);
+        }
         if let Some(idx) = clicked_idx
             && let Some(id) = self.view_containers.panel.get(idx).cloned()
         {
