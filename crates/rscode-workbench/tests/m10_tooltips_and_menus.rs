@@ -702,7 +702,13 @@ fn keyboard_toolbar_hover_uses_focus_then_yields_to_escape() {
     h.key(Key::Right);
     h.advance(Duration::from_millis(1550));
     assert_ne!(active_tooltip_id().unwrap(), first);
-    assert!(h.find(Role::Label, "Dock to Editor").is_some());
+    assert!(h.find(Role::Label, "Open Modal Editor in Main Window").is_some());
+    for label in ["Maximize Modal Editor", "Close Modal Editor"] {
+        h.key(Key::Right);
+        h.advance(Duration::from_millis(1550));
+        assert!(h.find(Role::Label, label).is_some(), "{label}");
+    }
+    assert!(h.find(Role::Label, " (Escape)").is_some());
     h.key(Key::Escape);
     h.advance(Duration::from_millis(1550));
     assert_eq!(active_tooltip_id(), None);

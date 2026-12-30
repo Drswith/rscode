@@ -158,7 +158,7 @@ impl WorkbenchApp {
             "Open Keyboard Shortcuts (JSON)"
         };
         let open_json_cmd = if is_settings {
-            CommandId::OPEN_SETTINGS_JSON
+            CommandId("settings.switchToJSON")
         } else {
             CommandId::OPEN_KEYBINDINGS_JSON
         };
@@ -213,13 +213,13 @@ impl WorkbenchApp {
                         crate::vsc_ui::action::bind(ui, &title_response, "", title);
                         ui.row().gap(4).items_center().children(|ui| {
                             let max_icon = if maximized { "screen-normal" } else { "screen-full" };
-                            let max_tip = if maximized { "Restore" } else { "Maximize" };
-                            // modalEditorPart.css uses a standard action bar with two groups.
+                            let max_tip = if maximized { "Restore Modal Editor" } else { "Maximize Modal Editor" };
+                            // Both ModalEditorTitle toolbars use NoHide and expose Configure Keybinding.
                             for (icon, fallback, size, tip, cmd, action) in [
-                                ("go-to-file", "↗", 14., open_json_tip, Some(open_json_cmd), ModalHeaderAction::OpenJson),
-                                ("link-external", "⧉", 13., "Dock to Editor", None, ModalHeaderAction::DockToEditor),
-                                (max_icon, "□", 13., max_tip, None, ModalHeaderAction::ToggleMaximize),
-                                ("close", "×", 14., "Close", None, ModalHeaderAction::Close),
+                                ("go-to-file", "↗", 14., open_json_tip, open_json_cmd, ModalHeaderAction::OpenJson),
+                                ("link-external", "⧉", 13., "Open Modal Editor in Main Window", CommandId("workbench.action.moveModalEditorToMain"), ModalHeaderAction::DockToEditor),
+                                (max_icon, "□", 13., max_tip, CommandId("workbench.action.toggleModalEditorMaximized"), ModalHeaderAction::ToggleMaximize),
+                                ("close", "×", 14., "Close Modal Editor", CommandId("workbench.action.closeModalEditor"), ModalHeaderAction::Close),
                             ] {
                                 if is_json && action == ModalHeaderAction::OpenJson {
                                     continue;
@@ -230,7 +230,13 @@ impl WorkbenchApp {
                                 let button = crate::vsc_ui::VscIconButton::show(ui, hover_bg, |ui, _| {
                                     render_codicon(ui, icons, self.font_kinds, icon, fallback, size, muted);
                                 });
-                                workbench_tooltip(ui, &button, tip, cmd, Side::Bottom, &self.keymap, when_ctx);
+                                if action == ModalHeaderAction::Close {
+                                    // The modal host captures Escape directly, before the keymap.
+                                    crate::vsc_ui::VscHoverTooltip::show_attached(ui, &button, tip, Some("Escape"), Side::Bottom);
+                                } else {
+                                    workbench_tooltip(ui, &button, tip, Some(cmd), Side::Bottom, &self.keymap, when_ctx);
+                                }
+                                crate::vsc_ui::action::context(ui, &button, cmd.0);
                                 if crate::vsc_ui::action::button(ui, &button, "preferences.title", true) {
                                     header_act = action;
                                 }
