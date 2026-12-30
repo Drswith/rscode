@@ -386,7 +386,7 @@ impl VscHoverTooltip {
         ) {
             return;
         }
-        Self::render_mouse_label(ui, anchor, path);
+        Self::render_mouse_label(ui, anchor.rect(), path);
     }
 
     // Tree indentation belongs to the row for clicks, but not to its icon label for hover.
@@ -398,31 +398,36 @@ impl VscHoverTooltip {
         // tree.css reserves the 16px twistie and 6px gap before the folder label.
         let inset = 8. + if label.is_dir { 22. } else { 0. };
         if Self::over_tree_label(ui, anchor, inset) && Self::should_show_attached(ui, anchor) {
-            Self::render_mouse_label(ui, anchor, label);
+            Self::render_mouse_label(ui, anchor.rect(), label);
         }
     }
 
     pub(crate) fn show_mouse_label(ui: &mut Ui<'_>, anchor: &Response, text: impl Display) {
-        if Self::should_show_label(ui, anchor, current_hover_delay(), None, &text) {
-            Self::render_mouse_label(ui, anchor, text);
+        Self::show_mouse_label_at(ui, anchor, anchor.rect(), text);
+    }
+
+    pub(crate) fn show_mouse_label_at(ui: &mut Ui<'_>, owner: &Response, bounds: Rect, text: impl Display) {
+        if Self::should_show_label(ui, owner, current_hover_delay(), None, &text) {
+            Self::render_mouse_label(ui, bounds, text);
         }
     }
 
     pub(crate) fn show_element_label(ui: &mut Ui<'_>, anchor: &Response, text: impl Display) {
         if Self::should_show_label(ui, anchor, current_hover_delay(), None, &text) {
-            Self::render_compact_label(ui, anchor, text, None);
+            Self::render_compact_label(ui, anchor.rect(), text, None);
         }
     }
 
-    fn render_mouse_label(ui: &mut Ui<'_>, anchor: &Response, text: impl Display) {
+    fn render_mouse_label(ui: &mut Ui<'_>, rect: Rect, text: impl Display) {
         if let Some((x, _)) = anchor_pointer() {
-            Self::render_compact_label(ui, anchor, text, Some(x));
+            Self::render_compact_label(ui, rect, text, Some(x));
         }
     }
 
-    fn render_compact_label(ui: &mut Ui<'_>, anchor: &Response, path: impl Display, mouse_x: Option<f32>) {
+    fn render_compact_label(ui: &mut Ui<'_>, rect: Rect, path: impl Display, mouse_x: Option<f32>) {
         let (win_w, win_h) = ui.window_size();
-        let max_width = ((win_w - 2.0).min(500.0) - 18.0).max(1.0);
+        // hoverWidget.css caps .hover-contents at 500px before padding and border.
+        let max_width = (win_w - 2.0 - 18.0).clamp(1.0, 500.0);
         let mut buffer = StackBuf::<1024>::new();
         let font = cpui::Font::new(super::system_font::system_font().kind, 12.0);
         let complete = write!(buffer, "{path}").is_ok();
@@ -434,7 +439,6 @@ impl VscHoverTooltip {
         let width = (measured.min(max_width) + 18.0).round();
         let height = (6.0 + 19.0 * (measured / max_width).ceil().max(1.0)).round();
         // hoverWidget.ts: plain element labels open above, mouse delegates below and to the right.
-        let rect = anchor.rect();
         let x = mouse_x.map_or(rect.x, |x| x + 10.0);
         let left = x.round().clamp(2.0, (win_w - width - 2.0).max(2.0));
         let above = rect.y.round() - height;
@@ -456,7 +460,7 @@ impl VscHoverTooltip {
             .px(8.0)
             .py(2.0)
             .bg(bg.alpha(1.0));
-        Self::remember_card(complete.then_some(buffer.as_str()), Rect::new(left, top, width, height), anchor.rect());
+        Self::remember_card(complete.then_some(buffer.as_str()), Rect::new(left, top, width, height), rect);
         ui.overlay(Place::Edge(Side::Left))
             .offset(left, top)
             .rounded(radius)

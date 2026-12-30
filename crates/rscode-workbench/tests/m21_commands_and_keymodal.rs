@@ -261,6 +261,39 @@ fn quick_input_scrollbar_is_edge_flush_zero_px_inset() {
 }
 
 #[test]
+fn keybinding_command_hover_tracks_the_label_and_leaves_the_row_clickable() {
+    use std::time::Duration;
+    let (setup, kinds) = make_setup(1280, 800);
+    let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
+    app.set_font_kinds(kinds);
+    app.open_keybindings_editor();
+    let mut h = Harness::with(setup, app);
+    h.settle();
+    h.type_text("editor.action.clipboardCopyAction");
+    h.advance(Duration::from_millis(500));
+    h.settle();
+    let label = h.find(Role::Label, "Copy").unwrap().center();
+    let tip = "Copy (editor.action.clipboardCopyAction)";
+    for blank in [(label.0 + 70., label.1), (label.0, label.1 - 11.)] {
+        h.move_to(blank);
+        h.settle();
+        h.advance(Duration::from_millis(1600));
+        h.settle();
+        assert!(h.find(Role::Label, tip).is_none());
+    }
+    h.move_to(label);
+    h.settle();
+    assert!(h.find(Role::Label, tip).is_none());
+    h.advance(Duration::from_millis(1600));
+    h.settle();
+    assert!(h.find(Role::Label, tip).is_some());
+    h.double_click(Role::Label, "Copy");
+    h.settle();
+    assert!(h.app.keybindings_editor.recording.is_some());
+    assert!(h.find(Role::Label, tip).is_none());
+}
+
+#[test]
 fn keybindings_editor_centered_modal_zero_id_leak_and_search_icons() {
     let dir = temp_dir("kb-modal");
     let user_dir = dir.join("user");
