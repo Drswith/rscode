@@ -47,12 +47,6 @@ impl WorkbenchApp {
             return self.empty_view_slot(ui);
         };
         let nls = self.nls_catalog.as_ref();
-        let header = if nls.is_empty() {
-            self.shell_metrics
-                .header_label(active_id.title_upper(), active_id.title())
-        } else {
-            active_id.localized_title(nls)
-        };
         let is_explorer = active_id == ViewContainerId::Explorer;
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let font_kinds = self.font_kinds;
@@ -75,15 +69,12 @@ impl WorkbenchApp {
         self.scm_view.sidebar_active = is_scm;
         let is_debug = active_id == ViewContainerId::RunAndDebug;
         let is_ext = active_id == ViewContainerId::Extensions;
-        let header = if is_debug && nls.is_empty() {
-            if is_modern {
-                "Run and Debug: Run"
-            } else {
-                "RUN AND DEBUG: RUN"
-            }
+        let (upper, title) = if is_debug && nls.is_empty() {
+            ("RUN AND DEBUG: RUN", "Run and Debug: Run")
         } else {
-            header
+            (active_id.title_upper(), active_id.localized_title(nls))
         };
+        let header = if nls.is_empty() { self.shell_metrics.header_label(upper, title) } else { title };
         let mut refresh_timeline = false;
         let is_dark = self.is_dark_theme;
         let side_bar_fg = to_cpui_color(self.colors.side_bar_fg);
@@ -95,6 +86,7 @@ impl WorkbenchApp {
         let keymap = &self.keymap;
         let explorer_panes = &mut self.explorer_panes;
 
+        let inset = if self.shell_metrics.is_floating_cards() { crate::vsc_ui::STROKE_THICKNESS } else { 0.0 };
         let border_on_left = !is_modern
             && matches!(side_bar_location, crate::layout::SideBarLocation::Right);
         ui.container(Style::row().w_fill().h(if is_modern { 32 } else { 35 }).bg(bg)).children(|ui| {
@@ -105,19 +97,38 @@ impl WorkbenchApp {
                 .container(
                     Style::row()
                         .fill()
-                        .pl(if is_modern { 12 } else { 20 })
+                        .pl(if is_modern { 12.0 + inset } else { 20.0 })
                         .pr(if is_modern { 4 } else { 12 })
+                        .gap(if is_modern { 4 } else { 5 })
                         .items_center()
                         .justify_between(),
                 )
                 .children_with_response(|ui| {
-                    let hdr = ui.text(header).text_size(if is_modern { 12 } else { 11 });
+                    // padding.css: H2 gets two thirds at most. The actions keep their intrinsic width.
+                    let mut label = Style::row().h_fill().items_center();
                     if is_modern {
-                        hdr.font_medium().text_color(side_bar_fg);
-                    } else {
-                        // Classic `sideBarTitle.foreground` (`#CCCCCC` in `dark_modern.json`).
-                        hdr.font_semibold().text_color(side_bar_fg);
+                        let share = ((ui.available_width() - 4.0).max(0.0) * 2.0 / 3.0).round();
+                        label = label.w_fill().max_w(share).offset(0, inset);
                     }
+                    let (_, heading) = ui.container(label).children_with_response(|ui| {
+                        let hdr = ui.text(header).truncate().text_size(if is_modern { 12 } else { 11 });
+                        if is_modern {
+                            hdr.font_medium().text_color(side_bar_fg);
+                        } else {
+                            // Classic `sideBarTitle.foreground` (`#CCCCCC` in `dark_modern.json`).
+                            hdr.font_semibold().text_color(side_bar_fg);
+                        }
+                    });
+                    let hint = std::fmt::from_fn(|f| {
+                        f.write_str(title)?;
+                        if let Some(chord) = active_id.focus_command()
+                            .and_then(|cmd| tooltip::resolve_command_chord(keymap, cmd, when_ctx))
+                        {
+                            write!(f, " ({})", tooltip::DisplayChord::new(chord, keymap.platform()))?;
+                        }
+                        Ok(())
+                    });
+                    crate::vsc_ui::VscHoverTooltip::show_mouse_label(ui, &heading, hint);
                     let classic_more_fg = cpui::Color::hex(0xACACAC);
                     if is_explorer {
                         let more_fg = if is_modern { muted.alpha(0.83) } else { classic_more_fg };
@@ -365,7 +376,8 @@ impl WorkbenchApp {
             && is_debug
             && self.debug.launch_configs.is_empty()
             && !self.debug.is_session_active();
-        ui.container(Style::row().fill().bg(bg)).children(|ui| {
+        // Pane content already accounts for the card stroke. Clip it at the title boundary.
+        ui.container(Style::row().fill().mt(inset).overflow_hidden().bg(bg)).children(|ui| {
             if border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
             }
@@ -375,7 +387,7 @@ impl WorkbenchApp {
             } else {
                 Style::column().fill()
             };
-            ui.container(body_style)
+            ui.container(body_style.mt(-inset))
                 .children(|ui| self.render_view_container_body(ui, &active_id, ViewSlot::PrimarySideBar));
             if !is_modern && !border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
@@ -473,4 +485,43 @@ impl WorkbenchApp {
             _ => {}
         }
     }
+}
+
+#[test]
+fn sidebar_heading_hover_stops_at_the_action_lane() {
+    use cpui_test::{Harness, Role, Setup};
+    use rscode_workspace::Platform;
+    use std::time::Duration;
+
+    let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
+    app.native_menubar_active = true;
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    for (command, label, end) in [
+        (CommandId::VIEW_EXPLORER, "Explorer (⇧⌘E)", 246.),
+        (CommandId::VIEW_SEARCH, "Search (⇧⌘F)", 213.),
+    ] {
+        h.app.execute_command(command);
+        h.settle();
+        for (x, y, inside) in [
+            (60., 52., false), (61., 52., true), (end - 1., 52., true), (end, 52., false),
+            (135., 35., false), (135., 36., true), (135., 67., true), (135., 68., false),
+        ] {
+            h.move_to((x, y));
+            h.frame();
+            h.advance(Duration::from_millis(1550));
+            h.frame();
+            assert_eq!(h.find(Role::Label, label).is_some(), inside, "{label} at ({x}, {y})");
+        }
+    }
+    h.app.execute_command(CommandId::OPEN_SETTINGS);
+    h.app.settings_editor.modal_maximized = true;
+    h.settle();
+    h.move_to((135., 52.));
+    h.frame();
+    h.advance(Duration::from_millis(1550));
+    h.frame();
+    assert!(h.find(Role::Label, "Search (⇧⌘F)").is_none());
 }
