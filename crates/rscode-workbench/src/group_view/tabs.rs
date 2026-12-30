@@ -9,6 +9,7 @@
 //! Connected inactive fills grow from 25px to 31px on hover without moving the content.
 //! Both Modern and Classic ALWAYS reserve the fixed `×` slot width so hover causes `0.0px` shift.
 
+mod icon;
 mod scroll;
 
 use cpui::{Color, CursorIcon, Rect, Side, Style, Ui};
@@ -24,7 +25,7 @@ use crate::settings_editor::SettingsScopeTab;
 use crate::shell_metrics::{EditorTabStyle, ShellMode};
 use crate::tooltip::workbench_tooltip;
 use crate::vsc_ui::{CORNER_RADIUS_SMALL, VscInsetTabPill, VscInsetTabPillStyle, VscPalette};
-use crate::{file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color, transparent};
+use crate::{render_codicon, to_cpui_color, transparent};
 
 const CLOSE_SLOT_SIZE: f32 = 20.0;
 /// Classic action slot after the 10px tab inset (multieditortabscontrol.css).
@@ -125,9 +126,7 @@ pub(super) fn render_group_tab_bar(
                         let is_hovered = ctx.hovered_tab == Some(tab.id);
                         let show_close_glyph = tab.is_sticky || tab.is_dirty || is_active || is_hovered;
                         let next_is_active = idx + 1 == active_idx;
-                        let git_status = ctx
-                            .workspace_index
-                            .map_or(GitFileStatus::Clean, |ix| ix.git_status_for(&tab.rel_path));
+                        let git_status = icon::git_status(ctx, tab);
                         let mut close_hovered = false;
 
                         let tab_resp = ui.key(tab.id, |ui| {
@@ -479,7 +478,6 @@ fn render_tab_inner(
     events: &mut GroupEvents,
     close_hovered: &mut bool,
 ) {
-    let icon = file_icon_for_path(ctx.icons, &tab.rel_path, tab.language);
     let git_dec = match git_status {
         GitFileStatus::Modified | GitFileStatus::Untracked | GitFileStatus::Added => {
             crate::explorer::tree::git_status_badge(git_status, ctx.theme)
@@ -499,7 +497,7 @@ fn render_tab_inner(
         label.w((w - 16. - 6. - close_slot_size).max(0.))
     } else if shrink { label.w_fill() } else { label };
     ui.container(label).children(|ui| {
-        render_resolved_icon(ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 20.0 - icon_gap);
+        icon::render(ui, ctx, tab, text_color, 20.0 - icon_gap);
         let slot = if shrink {
             Style::row().w_fill()
         } else if ctx.shell_metrics.is_modern() {

@@ -89,6 +89,13 @@ impl WorkbenchApp {
     pub(crate) fn release_closed_tabs(&mut self, removed: Vec<EditorTab>) {
         self.prune_unreferenced_diff_tabs();
         for tab in removed {
+            if let TabKind::Terminal { session_id } = tab.kind {
+                self.tab_views.remove(&tab.id);
+                if let Some(idx) = self.terminals.iter().position(|s| s.id == session_id) {
+                    self.kill_terminal_at(idx);
+                }
+                continue;
+            }
             if self.editor_groups.modal.as_ref().is_some_and(|group| {
                 group.tabs.iter().any(|open| open.rel_path == tab.rel_path)
             }) {

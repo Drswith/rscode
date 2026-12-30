@@ -206,6 +206,8 @@ pub struct WorkbenchColors {
     pub editor_bracket_fg: [Rgba8; 6],
     /// `editor.wordHighlightBackground` (highlightDecorations.ts).
     pub editor_word_highlight_bg: Rgba8,
+    /// `terminal.background` overrides the host surface when explicitly set.
+    pub terminal_bg: Option<Rgba8>,
     /// `terminal.initialHintForeground` (terminalColorRegistry.ts).
     pub terminal_initial_hint_fg: Rgba8,
     /// `terminalCommandDecoration.defaultBackground`.
@@ -409,6 +411,7 @@ impl WorkbenchColors {
             editor_find_match_highlight_bg: Rgba8::rgba(0xEA5C0055),
             editor_bracket_fg: [Rgba8::rgb(0xFFD700), Rgba8::rgb(0xDA70D6), Rgba8::rgb(0x179FFF), Rgba8::rgba(0), Rgba8::rgba(0), Rgba8::rgba(0)],
             editor_word_highlight_bg: Rgba8::rgba(0x575757B8),
+            terminal_bg: None,
             terminal_initial_hint_fg: Rgba8::rgba(0xFFFFFF56),
             terminal_decoration_bg: Rgba8::rgba(0xFFFFFF40),
             editor_selection_bg: Rgba8::rgba(0x264F78CC),
@@ -573,6 +576,7 @@ impl WorkbenchColors {
             editor_find_match_highlight_bg: Rgba8::rgba(0xEA5C0033),
             editor_bracket_fg: [Rgba8::rgb(0x0431FA), Rgba8::rgb(0x319331), Rgba8::rgb(0x7B3814), Rgba8::rgba(0), Rgba8::rgba(0), Rgba8::rgba(0)],
             editor_word_highlight_bg: Rgba8::rgba(0x57575740),
+            terminal_bg: None,
             terminal_initial_hint_fg: Rgba8::rgba(0x00000077),
             terminal_decoration_bg: Rgba8::rgba(0x00000040),
             editor_selection_bg: Rgba8::rgba(0xADD6FFCC),

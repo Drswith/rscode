@@ -135,6 +135,7 @@ impl WorkbenchApp {
                 self.terminal_focused = tab == PanelTab::Terminal;
                 if tab == PanelTab::Terminal {
                     self.ensure_terminal_for_panel();
+                    self.focus_panel_terminal();
                     self.focus_terminal_pending = true;
                 }
             }

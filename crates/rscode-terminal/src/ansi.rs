@@ -23,7 +23,10 @@ impl TerminalPalette {
     pub const fn from_workbench_colors(colors: &WorkbenchColors) -> Self {
         Self {
             foreground: colors.editor_fg,
-            background: colors.panel_bg,
+            background: match colors.terminal_bg {
+                Some(bg) => bg,
+                None => colors.panel_bg,
+            },
             cursor: colors.editor_cursor_fg,
             ansi: colors.terminal_ansi,
         }

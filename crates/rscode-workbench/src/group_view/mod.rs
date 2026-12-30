@@ -38,8 +38,10 @@ thread_local! {
 
 /// Per-frame interaction events collected while rendering the editor group tree.
 pub(crate) struct GroupEvents {
+    pub(crate) terminal_responses: Vec<(u64, u64, cpui::Response)>,
     pub(crate) focus_group: Option<u64>,
     pub(crate) tab_drop: Option<reorder::TabDrop>,
+    pub(crate) file_drop_group: Option<u64>,
     pub(crate) select_tab: Option<(u64, usize)>,
     pub(crate) pin_tab: Option<(u64, usize)>,
     pub(crate) close_tab: Option<(u64, usize)>,
@@ -57,8 +59,10 @@ pub(crate) struct GroupEvents {
 impl GroupEvents {
     pub(crate) fn new() -> Self {
         Self {
+            terminal_responses: Vec::new(),
             focus_group: None,
             tab_drop: None,
+            file_drop_group: None,
             select_tab: None,
             pin_tab: None,
             close_tab: None,
@@ -77,6 +81,7 @@ impl GroupEvents {
 
 /// Immutable per-frame context passed through `render_group_node` recursion.
 pub(crate) struct GroupRenderCtx<'a> {
+    pub(crate) terminal: crate::terminal_panel::editor_canvas::EditorTerminals<'a>,
     pub(crate) active_group_id: u64,
     pub(crate) leaf_count: usize,
     pub(crate) show_tips: bool,
@@ -292,6 +297,10 @@ fn render_leaf_group(
                         group_close_rects,
                         group_more_rects,
                     );
+                    if let Some(crate::TabKind::Terminal { session_id }) = group.active_tab_ref().map(|tab| tab.kind) {
+                        ctx.terminal.render(ui, group.id, session_id, ctx, &mut events.terminal_responses);
+                        return;
+                    }
                     content::render_breadcrumbs(ui, group, ctx);
                 }
                 content::render_group_body(
@@ -314,6 +323,12 @@ fn render_leaf_group(
 
         if group_resp.clicked() {
             events.focus_group = Some(group.id);
+        }
+        if ui.dropped_files().len() == 1
+            && !ui.is_dragging()
+            && ui.pointer().is_some_and(|(x, y)| group_resp.rect().contains(x, y))
+        {
+            events.file_drop_group = Some(group.id);
         }
     });
 }

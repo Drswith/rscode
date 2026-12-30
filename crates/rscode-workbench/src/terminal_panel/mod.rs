@@ -1,6 +1,8 @@
 //! Pure-CPU `Frame::cell_*` integrated terminal panel, multi-instance vertical tree,
 //! Panel top-right action bar, and input bridge (`DRS-322`, `ADR-0004` Decision G).
 
+pub(crate) mod editor_canvas;
+mod appearance;
 mod input;
 mod menu;
 mod profiles;
@@ -101,6 +103,12 @@ pub struct TerminalPaintSnapshot {
 pub enum TerminalPanelAction {
     /// No action this frame.
     None,
+    /// Move this running session to an editor tab.
+    MoveToEditor(usize),
+    /// Pick this session's tab icon.
+    ChangeIcon(usize),
+    /// Pick this session's tab color.
+    ChangeColor(usize),
     /// Edit the chosen terminal title.
     Rename(usize),
     /// Explain a terminal feature unavailable in this build.

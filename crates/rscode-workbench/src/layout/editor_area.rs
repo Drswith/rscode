@@ -80,6 +80,7 @@ impl WorkbenchApp {
     ) {
         self.diff_paint_snapshots.clear();
         let mut events = group_view::GroupEvents::new();
+        events.terminal_responses = std::mem::take(&mut self.terminal_split.editor_responses);
         let mut canvas_responses = std::mem::take(&mut self.canvas_responses);
         canvas_responses.clear();
         let mut diff_canvas_responses = std::mem::take(&mut self.diff_canvas_responses);
@@ -132,6 +133,14 @@ impl WorkbenchApp {
         let focus_moved = panel_focused || crate::vsc_ui::floating_menu::active_menu_rect().is_some();
         let blink_visible = self.cursor_blink.editor_cursor_visible() && !focus_moved;
         let ctx = group_view::GroupRenderCtx {
+            terminal: crate::terminal_panel::editor_canvas::EditorTerminals {
+                sessions: &self.terminals,
+                state: &self.terminal_split,
+                active: self.active_terminal_idx,
+                focused: self.terminal_focused,
+                blink: self.cursor_blink.terminal_cursor_visible(),
+                selection: self.terminal_selection,
+            },
             enable_preview: self.workbench_enable_preview,
             show_tips: group_area_h > 478.0 && self.shell_preferences.show_tips,
             tab_hover_delay: crate::vsc_ui::VscHoverTooltip::managed_delay(self),
@@ -237,6 +246,7 @@ impl WorkbenchApp {
         self.group_more_rects = group_more_rects;
 
         self.apply_group_events(ui, &mut events);
+        self.handle_editor_terminals(ui, events.terminal_responses);
 
         if self.panel_visible != self.prev_panel_visible {
             self.prev_panel_visible = self.panel_visible;
@@ -483,16 +493,29 @@ impl WorkbenchApp {
         self.render_m6_overlays(ui, win_size, overlay_bounds);
     }
 
+    pub(crate) fn focus_group_content(&mut self) {
+        if let Some(id) = self.terminal_editor_id() {
+            self.focus_terminal_editor(id);
+        } else {
+            self.terminal_focused = false;
+            self.focus_terminal_pending = false;
+            self.focus_editor_pending = true;
+        }
+        self.sync_active_metadata();
+    }
+
     fn apply_group_events(&mut self, ui: &mut Ui<'_>, events: &mut group_view::GroupEvents) {
         if let Some(id) = events.focus_group {
             self.editor_groups.focus_group(id);
-            self.terminal_focused = false;
-            self.focus_editor_pending = true;
-            self.sync_active_metadata();
+            self.focus_group_content();
         }
         if let Some(drop) = events.tab_drop.take() {
             events.select_tab = drop.apply(&mut self.editor_groups, self.close_empty_groups);
             ui.request_repaint();
+        } else if let Some(group) = events.file_drop_group
+            && let [file] = ui.dropped_files()
+        {
+            self.drop_editor_file(group, file);
         }
         if let Some((group_id, idx)) = events.select_tab {
             self.editor_groups.focus_group(group_id);
@@ -501,10 +524,8 @@ impl WorkbenchApp {
             {
                 group.active_tab = idx;
             }
-            self.terminal_focused = false;
-            self.focus_editor_pending = true;
             self.find_widget.mark_dirty();
-            self.sync_active_metadata();
+            self.focus_group_content();
         }
         if let Some((group_id, idx)) = events.pin_tab {
             self.editor_groups.focus_group(group_id);

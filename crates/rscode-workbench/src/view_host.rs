@@ -4,7 +4,6 @@
 mod group;
 
 use cpui::{CursorIcon, Rect, Response, Side, Sizing, Style, Ui};
-use rscode_terminal::TerminalPalette;
 use rscode_workspace::CommandId;
 
 use crate::debug::{self, DebugConsoleAction, DebugSidebarAction};
@@ -491,6 +490,18 @@ impl WorkbenchApp {
     pub(crate) fn apply_terminal_panel_action(&mut self, action: TerminalPanelAction) {
         match action {
             TerminalPanelAction::None => {}
+            TerminalPanelAction::MoveToEditor(index) => self.move_terminal_to_editor(index),
+            TerminalPanelAction::ChangeIcon(index) | TerminalPanelAction::ChangeColor(index) => {
+                if index < self.terminals.len() {
+                    self.active_terminal_idx = index;
+                    self.terminal_selection = None;
+                    if matches!(action, TerminalPanelAction::ChangeIcon(_)) {
+                        self.pick_terminal_icon();
+                    } else {
+                        self.pick_terminal_color();
+                    }
+                }
+            }
             TerminalPanelAction::Rename(index) => self.begin_terminal_rename(index),
             TerminalPanelAction::Unavailable(message) => self.terminal_notice(message),
             TerminalPanelAction::SizeToContentWidth => self.terminal_width_notice(),
@@ -539,15 +550,24 @@ impl WorkbenchApp {
                 self.open_file(std::path::Path::new(".vscode/tasks.json"), false);
             }
             TerminalPanelAction::SplitTerminal(parent) => self.split_terminal(parent),
-            TerminalPanelAction::ClearTerminal => self.clear_active_terminal(),
-            TerminalPanelAction::KillActive => self.kill_active_terminal(),
+            TerminalPanelAction::ClearTerminal => {
+                if let Some(index) = self.panel_terminal_idx() {
+                    self.terminals[index].clear();
+                    if index == self.active_terminal_idx { self.terminal_selection = None; }
+                }
+            }
+            TerminalPanelAction::KillActive => {
+                if let Some(index) = self.panel_terminal_idx() {
+                    self.kill_terminal_at(index);
+                }
+            }
             TerminalPanelAction::KillSession(idx) => self.kill_terminal_at(idx),
             TerminalPanelAction::ToggleMaximize => self.toggle_panel_maximized(),
         }
     }
 
     pub(crate) fn terminal_tabs_visible(&self) -> bool {
-        self.terminal_settings.tabs_enabled && self.terminals.len() >= 2
+        self.terminal_settings.tabs_enabled && self.terminals.len() >= self.terminal_split.editor_ids.len() + 2
     }
 
     fn render_terminal_view_body(&mut self, ui: &mut Ui<'_>, _slot: ViewSlot) {
@@ -571,9 +591,10 @@ impl WorkbenchApp {
                 terminal_panel::MIN_TERMINAL_TABS_WIDTH,
                 terminal_panel::MAX_TERMINAL_TABS_WIDTH,
             );
+        let panel_idx = self.panel_terminal_idx().unwrap_or(usize::MAX);
         let active_group_idx = self
             .terminal_split
-            .active_group_index(&self.terminals, self.active_terminal_idx);
+            .active_group_index(&self.terminals, panel_idx);
         let group_pane_count = active_group_idx
             .and_then(|gi| self.terminal_split.groups.get(gi))
             .map_or(0, TerminalSplitGroup::len)
@@ -634,26 +655,7 @@ impl WorkbenchApp {
 
         ui.container(Style::row().fill().overflow_hidden()).children(|ui| {
             if show_tabs_tree && tabs_on_left {
-                let icons = if self.is_dark_theme {
-                    &self.icon_theme_dark
-                } else {
-                    &self.icon_theme_light
-                };
-                tree_action = terminal_panel::render_terminal_tabs_list(
-                    ui,
-                    &self.terminals,
-                    &self.terminal_settings,
-                    self.active_terminal_idx,
-                    &self.terminal_split_pairs,
-                    &self.terminal_split.groups,
-                    tabs_width,
-                    false,
-                    &self.active_theme,
-                    icons,
-                    self.font_kinds,
-                    &self.keymap,
-                    when_ctx,
-                );
+                tree_action = self.panel_terminal_tabs(ui, panel_idx, tabs_width, false, when_ctx);
             }
 
             if group_pane_count == 0 {
@@ -802,26 +804,7 @@ impl WorkbenchApp {
             }
 
             if show_tabs_tree && !tabs_on_left {
-                let icons = if self.is_dark_theme {
-                    &self.icon_theme_dark
-                } else {
-                    &self.icon_theme_light
-                };
-                let act = terminal_panel::render_terminal_tabs_list(
-                    ui,
-                    &self.terminals,
-                    &self.terminal_settings,
-                    self.active_terminal_idx,
-                    &self.terminal_split_pairs,
-                    &self.terminal_split.groups,
-                    tabs_width,
-                    true,
-                    &self.active_theme,
-                    icons,
-                    self.font_kinds,
-                    &self.keymap,
-                    when_ctx,
-                );
+                let act = self.panel_terminal_tabs(ui, panel_idx, tabs_width, true, when_ctx);
                 if act != TerminalPanelAction::None {
                     tree_action = act;
                 }
@@ -918,7 +901,7 @@ impl WorkbenchApp {
                 };
                 let snap = TerminalPaintSnapshot {
                     session_index: sidx,
-                    palette: TerminalPalette::from_workbench_colors(&self.colors),
+                    palette: self.terminal_palette(self.terminals[sidx].id),
                     focused: self.terminal_focused && is_active_pane && resp.focused(),
                     blink_visible: if is_active_pane {
                         self.cursor_blink.terminal_cursor_visible()

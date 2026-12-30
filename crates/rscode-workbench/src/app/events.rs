@@ -265,9 +265,11 @@ impl WorkbenchApp {
         }
         self.refresh_open_diff_tabs();
         let _ = self.search_view.poll_job();
+        self.poll_terminal_spawns();
         for sess in &mut self.terminals {
             let _ = sess.drain_pty_output();
         }
+        self.sync_terminal_titles();
         self.poll_task_picker();
         let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         let _ = self.tasks_ui.poll_events(root, &mut self.diagnostics);

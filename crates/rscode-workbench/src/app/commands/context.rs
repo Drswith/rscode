@@ -27,12 +27,13 @@ impl WorkbenchApp {
             && !self.quick_input_open
             && !self.preferences_modal_open()
             && (current_focus_zone() == FocusZone::Panel
-                || base.contains(WhenContext::TERMINAL_FOCUS));
+                || base.contains(WhenContext::TERMINAL_FOCUS))
+            && !self.active_terminal_is_editor();
         env.terminal_tabs_singular = self.active_terminal().is_some();
         env.terminal_group_count = self
             .terminal_split_groups()
             .len()
-            .max(usize::from(env.terminal_tabs_singular));
+            .max(usize::from(self.panel_terminal_idx().is_some()));
         env.split_terminal_tab_focused = self.active_terminal_group().is_some_and(|g| g.len() > 1);
 
         env.multiple_editor_groups =
@@ -54,6 +55,7 @@ impl WorkbenchApp {
         });
         env.active_editor = tab.map(|t| match t.kind {
             TabKind::Text => "workbench.editors.files.textFileEditor",
+            TabKind::Terminal { .. } => "terminalEditor",
             TabKind::Diff { .. } => "workbench.editors.textDiffEditor",
             TabKind::SettingsEditor => "workbench.editor.settings2",
             TabKind::KeybindingsEditor => "workbench.editor.keybindings",
@@ -187,7 +189,10 @@ impl MenuWhenEnv {
             }
             CommandId::NAVIGATE_BACK => self.can_navigate_back,
             CommandId::NAVIGATE_FORWARD => self.can_navigate_forward,
-            CommandId::TERMINAL_KILL | CommandId::TERMINAL_CLEAR => self.terminal_tabs_singular,
+            crate::app::terminal::MOVE_TO_PANEL => self.active_editor == Some("terminalEditor"),
+            crate::app::terminal::MOVE_TO_EDITOR => self.terminal_group_count > 0,
+            crate::app::terminal::ICON | crate::app::terminal::COLOR
+            | CommandId::TERMINAL_KILL | CommandId::TERMINAL_CLEAR => self.terminal_tabs_singular,
             CommandId::GIT_STAGE_ALL | CommandId::GIT_UNSTAGE_ALL => self.git_available,
             CommandId::DEBUG_STEP_OVER | CommandId::DEBUG_STEP_INTO | CommandId::DEBUG_STEP_OUT => {
                 self.debug_stopped

@@ -463,6 +463,7 @@ impl PreviewState {
             | TabKind::Diff { .. }
             | TabKind::SettingsEditor
             | TabKind::KeybindingsEditor
+            | TabKind::Terminal { .. }
             | TabKind::ExtensionDetail { .. } => {}
         }
     }

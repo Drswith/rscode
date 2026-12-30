@@ -75,6 +75,14 @@ fn m3_live_pty_interactive_shell_resize_alt_screen_and_cleanup() {
     assert_eq!(harness.app.panel_tab, PanelTab::Terminal);
     assert!(harness.app.terminal_focused);
     assert_eq!(harness.app.terminals().len(), 1);
+    // The first frame owns a session immediately. The worker publishes its PTY later.
+    let session_id = harness.app.active_terminal().unwrap().id;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while harness.app.active_terminal().unwrap().child_pid().is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+        harness.app.poll_background_updates();
+    }
+    assert_eq!(harness.app.active_terminal().unwrap().id, session_id);
     let pid = harness
         .app
         .active_terminal()

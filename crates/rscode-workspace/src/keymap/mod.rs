@@ -155,6 +155,10 @@ mod tests {
                 km.dispatch(mod_w, WhenContext::TERMINAL_FOCUS),
                 ChordOutcome::Unmatched
             );
+            assert_eq!(
+                km.dispatch(mod_w, WhenContext::TERMINAL_FOCUS | WhenContext::TERMINAL_EDITOR_FOCUS),
+                ChordOutcome::Matched(CommandId::CLOSE_ACTIVE_EDITOR)
+            );
 
             let mod_shift_a =
                 KeyStroke::parse_for_platform(&format!("{primary}+shift+a"), platform).unwrap();

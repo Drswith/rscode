@@ -7,6 +7,7 @@ pub mod icon_cache;
 mod installed;
 mod lang_bridge;
 mod png_decode;
+mod query;
 pub mod view;
 mod worker;
 
@@ -141,7 +142,7 @@ pub enum ExtensionsAction {
         /// Short summary description.
         description: String,
     },
-    /// Refresh the installed list from disk.
+    /// Refresh installed extensions and the active results view.
     Refresh,
 }
 
@@ -166,9 +167,10 @@ pub struct ExtensionsState {
     pub marketplace_header: String,
     /// `true` while an Open VSX search request is in flight.
     pub searching: bool,
+    search_error: Option<query::SearchFailure>,
     /// Last informational status line.
     pub status_message: Option<String>,
-    /// Last error message shown in the sidebar.
+    /// Last package operation error. Gallery queries own a separate inline message.
     pub error_message: Option<String>,
     /// Hot-reload asset registry (themes, icons, `syntect` grammars, lang config, snippets).
     pub hot_reload: HotReloadState,
@@ -223,6 +225,7 @@ impl ExtensionsState {
             installed_header: "INSTALLED (0)".to_owned(),
             marketplace_header: "MARKETPLACE (OPEN VSX)".to_owned(),
             searching: false,
+            search_error: None,
             status_message: None,
             error_message: None,
             hot_reload: HotReloadState::new(),
@@ -310,6 +313,7 @@ impl WorkbenchApp {
     pub fn set_extensions_dir(&mut self, dir: PathBuf) {
         self.extensions.registry_dir = Some(dir);
         self.extensions.worker = None;
+        self.extensions.invalidate_query();
         self.extensions.icon_cache.reset();
         self.extensions.descriptions.clear();
     }
@@ -318,23 +322,8 @@ impl WorkbenchApp {
     pub fn set_extensions_transport(&mut self, transport: Arc<dyn HttpTransport>) {
         self.extensions.transport = transport;
         self.extensions.worker = None;
+        self.extensions.invalidate_query();
         self.extensions.icon_cache.reset();
-    }
-
-    /// Dispatches an asynchronous Open VSX search query on the background worker.
-    pub fn trigger_extensions_search(&mut self, query: &str) {
-        self.extensions.popular_fetched = true;
-        self.extensions.search_seq = self.extensions.search_seq.wrapping_add(1);
-        let seq = self.extensions.search_seq;
-        self.extensions.searching = true;
-        self.extensions.error_message = None;
-        let waker = Arc::clone(&self.shared_waker);
-        let worker = self.extensions.ensure_worker(waker);
-        worker.send(WorkerRequest::Search {
-            seq,
-            query: query.to_owned(),
-            size: 20,
-        });
     }
 
     /// Requests a background refresh of the installed `.vsix` list.
@@ -356,7 +345,7 @@ impl WorkbenchApp {
     pub(crate) fn apply_extensions_action(&mut self, action: ExtensionsAction) {
         match action {
             ExtensionsAction::None => {}
-            ExtensionsAction::Search(query) => self.trigger_extensions_search(&query),
+            ExtensionsAction::Search(query) => self.search_extensions_view(query),
             ExtensionsAction::InstallMarketplace { id, version } => {
                 let waker = Arc::clone(&self.shared_waker);
                 let worker = self.extensions.ensure_worker(waker);
@@ -386,9 +375,7 @@ impl WorkbenchApp {
             } => {
                 self.open_extension_detail_tab(id, display_name, version, description);
             }
-            ExtensionsAction::Refresh => {
-                self.refresh_installed_extensions();
-            }
+            ExtensionsAction::Refresh => self.refresh_extensions_view(),
         }
     }
 

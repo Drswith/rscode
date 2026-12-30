@@ -125,6 +125,7 @@ impl WorkbenchApp {
         notifications::register_commands(&mut commands);
         super::part_focus::register(&mut commands, platform);
         super::commands::register_layout(&mut commands);
+        super::terminal::register(&mut commands);
         let keymap = KeychordMachine::vscode_defaults(platform);
         let candidates = keymap
             .candidate_strokes()

@@ -99,6 +99,8 @@ pub(super) fn hidden_commands() -> &'static HashSet<String> {
                     .filter(|row| row.group.as_deref() == Some("9_viewmode")),
             )
             .filter_map(|row| row.command_id)
+            // terminalActions.ts:619. The group title button explicitly opts out of F1.
+            .chain(["workbench.action.createTerminalEditorSameGroup".to_owned()])
             .collect()
     })
 }

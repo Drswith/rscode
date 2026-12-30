@@ -141,13 +141,12 @@ pub(super) fn render_group_actions(
         // Standalone in-memory diffs have no workspace file and keep navigation in the diff header.
         let workspace_diff = diff.is_some() && ctx.workspace_root.is_some();
         let buttons = [
-            (
-                if workspace_diff { "git.openFile" } else { "" },
-                "Open File",
-                "go-to-file",
-                "↗",
-                None,
-            ),
+            if matches!(active_kind, Some(TabKind::Terminal { .. })) {
+                let id = crate::app::terminal::SAME_GROUP;
+                (id.0, "New Terminal", "plus", "+", Some(id))
+            } else {
+                (if workspace_diff { "git.openFile" } else { "" }, "Open File", "go-to-file", "↗", None)
+            },
             (
                 if workspace_diff {
                     CommandId::DIFF_PREV_CHANGE.0

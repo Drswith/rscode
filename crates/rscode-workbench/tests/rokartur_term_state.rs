@@ -103,7 +103,6 @@ fn term_state_move_panel_session_to_window() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn term_state_create_editor_for_drop() {
     let tmp = fixture();
     let file = tmp.0.join("drop.txt");
@@ -123,7 +122,7 @@ fn term_state_create_editor_for_drop() {
                 .rel_path
                 .to_string_lossy()
                 .starts_with("vscode-terminal:")),
-        "[RK-3202] createTerminalEditor did not create an active terminal editor for a file drop"
+        "createTerminalEditor did not create an active terminal editor for a file drop"
     );
     h.move_to((530., 240.));
     h.ctx.input.file_hover = true;
@@ -131,6 +130,18 @@ fn term_state_create_editor_for_drop() {
     h.ctx.input.file_hover = false;
     h.ctx.input.dropped.push(file.clone());
     h.settle();
+    // The file reader publishes from App::update, which Harness::frame does not call.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        cpui::doctest::update(|ctx| h.app.update(ctx));
+        h.frame();
+        if h.app.editor_groups.active_group().and_then(|g| g.active_tab_ref())
+            .is_some_and(|t| t.rel_path == file)
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert_eq!(
         h.app
             .editor_groups
@@ -141,6 +152,7 @@ fn term_state_create_editor_for_drop() {
             .rel_path,
         file
     );
+    assert_eq!(h.app.active_buffer_entry().unwrap().buffer.text(), "dropped\n");
 }
 
 #[test]

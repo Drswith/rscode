@@ -37,10 +37,11 @@ pub(super) fn grid_rect(rect: Rect, app: &crate::WorkbenchApp, line_height: f32)
 
 pub(super) fn paint_chrome(
     frame: &mut Frame<'_>, rect: Rect, grid: Rect, app: &crate::WorkbenchApp,
-    session: &TerminalSession, line_height: f32,
+    session: &TerminalSession, snap: &super::TerminalPaintSnapshot,
 ) {
     use rscode_theme::IconThemeProvider;
-    let bg = to_cpui_color(app.colors.panel_bg);
+    let line_height = snap.line_height;
+    let bg = to_cpui_color(snap.palette.background);
     frame.rect_clipped(Rect::new(rect.x, rect.y, grid.x - rect.x, rect.h), 0.0, bg, rect);
     if grid.y > rect.y {
         frame.rect_clipped(Rect::new(grid.x, rect.y, grid.w, grid.y - rect.y), 0.0, bg, rect);

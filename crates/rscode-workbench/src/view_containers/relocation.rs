@@ -34,6 +34,7 @@ impl WorkbenchApp {
         self.terminal_focused = id == ViewContainerId::Terminal;
         if self.terminal_focused {
             self.ensure_terminal_for_panel();
+            self.focus_panel_terminal();
             self.focus_terminal_pending = true;
         }
         if id == ViewContainerId::Search {

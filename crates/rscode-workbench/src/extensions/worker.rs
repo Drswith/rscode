@@ -15,7 +15,7 @@ use rscode_vsix::{
 };
 
 use crate::extensions::hot_reload::{HotReloadState, MountedPackageAssets};
-use crate::extensions::MarketplaceRow;
+use crate::extensions::{MarketplaceRow, query::SearchFailure};
 
 const WORKER_CHANNEL_CAPACITY: usize = 32;
 
@@ -58,7 +58,7 @@ pub(crate) enum WorkerEvent {
     },
     SearchError {
         seq: u64,
-        error: String,
+        error: SearchFailure,
     },
     InstalledSnapshot {
         records: Vec<PreloadedRecord>,
@@ -110,8 +110,8 @@ impl OpenVsxWorker {
         }
     }
 
-    pub(crate) fn send(&self, req: WorkerRequest) {
-        let _ = self.tx.try_send(req);
+    pub(crate) fn send(&self, req: WorkerRequest) -> bool {
+        self.tx.try_send(req).is_ok()
     }
 
     pub(crate) fn try_recv(&self) -> Result<WorkerEvent, TryRecvError> {
@@ -134,28 +134,29 @@ fn handle_worker_request(
     req: WorkerRequest,
 ) -> WorkerEvent {
     match req {
-        WorkerRequest::Search { seq, query, size } => match client.search(&query, size) {
-            Ok(resp) => {
-                let mut icon_urls = HashMap::new();
-                let mut items = Vec::with_capacity(resp.extensions.len());
-                for ext in resp.extensions {
-                    let row = MarketplaceRow::from(ext.clone());
-                    if let Some(url) = ext.icon_url() {
-                        icon_urls.insert(row.dir_key.clone(), url.to_owned());
-                    }
-                    items.push(row);
+        WorkerRequest::Search { seq, query, size } => {
+            // extensionsViews.ts:294–303: an exact-id query must not leak fuzzy matches.
+            let id = query.strip_prefix("@id:");
+            let resp = match client.search(id.unwrap_or(&query), size) {
+                Ok(resp) => resp,
+                Err(err) => return WorkerEvent::SearchError {
+                    seq, error: SearchFailure::new(&err),
+                },
+            };
+            let mut icon_urls = HashMap::new();
+            let mut items = Vec::with_capacity(resp.extensions.len());
+            for ext in resp.extensions {
+                let row = MarketplaceRow::from(ext.clone());
+                if id.is_some_and(|id| !id.eq_ignore_ascii_case(&row.dir_key)) {
+                    continue;
                 }
-                WorkerEvent::SearchResults {
-                    seq,
-                    items,
-                    icon_urls,
+                if let Some(url) = ext.icon_url() {
+                    icon_urls.insert(row.dir_key.clone(), url.to_owned());
                 }
+                items.push(row);
             }
-            Err(err) => WorkerEvent::SearchError {
-                seq,
-                error: err.to_string(),
-            },
-        },
+            WorkerEvent::SearchResults { seq, items, icon_urls }
+        }
         WorkerRequest::InstallMarketplace { id, version } => {
             let ver_opt = (!version.trim().is_empty()).then_some(version.as_str());
             let detail = match client.extension_detail(&id.publisher, &id.name, ver_opt) {

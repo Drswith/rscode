@@ -20,6 +20,7 @@ pub fn mode_for_query(current: QuickInputMode, query: &str) -> QuickInputMode {
     if matches!(
         current,
         QuickInputMode::EditorPicker | QuickInputMode::RemoveRootFolder
+        | QuickInputMode::TerminalColor(_) | QuickInputMode::TerminalIcon(_)
         | QuickInputMode::Profiles | QuickInputMode::Snippets
         | QuickInputMode::MoveView | QuickInputMode::MoveViewDestination
     ) {

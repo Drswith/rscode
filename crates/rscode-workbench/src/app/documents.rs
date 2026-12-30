@@ -556,7 +556,7 @@ impl WorkbenchApp {
                     .get(&diff_id)
                     .is_some_and(|d| d.source == DiffSource::WorkingTree),
                 TabKind::Text => true,
-                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor | TabKind::ExtensionDetail { .. } => false,
+                TabKind::Terminal { .. } | TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor | TabKind::ExtensionDetail { .. } => false,
             };
             if !is_diff && let Some(crumbs) = updated_crumbs {
                 tab.breadcrumbs = crumbs;

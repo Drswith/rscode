@@ -1,5 +1,6 @@
 //! File transfers, Quick Look and folder pickers run outside the workbench render pass.
 mod compare;
+mod dropped;
 mod editor;
 mod roots;
 #[cfg(target_os = "macos")]
@@ -20,6 +21,7 @@ pub(crate) struct Job {
 
 enum Outcome {
     Compared(Box<crate::DiffTabState>),
+    FileDropped(dropped::FileDrop, Box<rscode_core::TextBuffer>),
     Done,
     EditorLoaded(
         crate::quick_input::EditorPicker,
@@ -57,13 +59,6 @@ impl WorkbenchApp {
         &mut self,
         work: impl FnOnce(&Path) -> Result<Outcome, String> + Send + 'static,
     ) {
-        if self.multi_root.explorer_job.is_some() {
-            self.explorer_notice(
-                NotificationSeverity::Info,
-                "Another Explorer operation is still open.".into(),
-            );
-            return;
-        }
         let Some(index) = &self.workspace_index else {
             self.explorer_notice(
                 NotificationSeverity::Info,
@@ -71,7 +66,21 @@ impl WorkbenchApp {
             );
             return;
         };
-        let root = index.root().to_owned();
+        self.explorer_job_at(index.root().to_owned(), work);
+    }
+
+    fn explorer_job_at(
+        &mut self,
+        root: PathBuf,
+        work: impl FnOnce(&Path) -> Result<Outcome, String> + Send + 'static,
+    ) {
+        if self.multi_root.explorer_job.is_some() {
+            self.explorer_notice(
+                NotificationSeverity::Info,
+                "Another Explorer operation is still open.".into(),
+            );
+            return;
+        }
         let target = root.clone();
         let wake = self.make_wake_cb();
         let (tx, result) = mpsc::sync_channel(1);
@@ -110,6 +119,7 @@ impl WorkbenchApp {
             Err(error) => self.explorer_notice(NotificationSeverity::Error, error),
             Ok(Outcome::Notice(text)) => self.explorer_notice(NotificationSeverity::Info, text),
             Ok(Outcome::Done) => {}
+            Ok(Outcome::FileDropped(drop, buffer)) => self.finish_editor_drop(drop, Some(*buffer)),
             Ok(Outcome::EditorLoaded(target, buffer, preview)) => {
                 self.finish_editor_picker(target, Some(*buffer), preview);
             }

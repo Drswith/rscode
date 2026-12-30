@@ -223,6 +223,14 @@ pub(crate) fn tab_menu(
         if let Some((_, _, tab)) = position {
             env = env.for_editor_tab(tab.is_preview, tab.is_sticky, matches!(tab.kind, crate::TabKind::Diff { .. }));
             env.editor_is_dirty = tab.is_dirty;
+            if matches!(tab.kind, crate::TabKind::Terminal { .. }) {
+                env.active_editor = Some("terminalEditor");
+                env.is_filesystem_resource = false;
+                env.can_split_in_group = false;
+            } else if env.active_editor == Some("terminalEditor") {
+                env.active_editor = Some("workbench.editors.files.textFileEditor");
+                env.is_filesystem_resource = matches!(tab.kind, crate::TabKind::Text | crate::TabKind::Diff { .. });
+            }
             env.explorer_language = Some(tab.language);
         } else {
             env.editor_is_preview = is_preview;
@@ -303,6 +311,12 @@ fn map_tab_context_entry<'a>(
         "revealInExplorer" => Some((ref_title, None, true, TabContextAction::RevealInExplorerView)),
         "typescript.findAllFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("typescript.findAllFileReferences")))),
         "markdown.findAllFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("markdown.findAllFileReferences")))),
+        "workbench.action.terminal.moveToTerminalPanel" | "workbench.action.terminal.changeColor"
+        | "workbench.action.terminal.changeIcon" if env.active_editor == Some("terminalEditor") => {
+            use crate::app::terminal::{COLOR, ICON, MOVE_TO_PANEL};
+            let command = [COLOR, ICON, MOVE_TO_PANEL].into_iter().find(|id| id.0 == cmd_id)?;
+            Some((ref_title, None, true, TabContextAction::CatalogCommand(command)))
+        }
         "workbench.action.keepEditor" => Some((ref_title, Some(CommandId::KEEP_EDITOR), env.editor_is_preview, TabContextAction::KeepOpen)),
         "workbench.action.pinEditor" => Some((ref_title, Some(CommandId::PIN_EDITOR), true, TabContextAction::TogglePin)),
         "workbench.action.unpinEditor" => Some((ref_title, Some(CommandId::UNPIN_EDITOR), true, TabContextAction::TogglePin)),

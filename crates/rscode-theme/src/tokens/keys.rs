@@ -176,6 +176,7 @@ pub(crate) fn apply_color_key(
         "editorBracketHighlight.foreground6" => colors.editor_bracket_fg[5] = value,
         "editor.wordHighlightBackground" => colors.editor_word_highlight_bg = value,
         "terminalCommandDecoration.defaultBackground" => colors.terminal_decoration_bg = value,
+        "terminal.background" => colors.terminal_bg = Some(value),
         "terminal.initialHintForeground" => colors.terminal_initial_hint_fg = value,
         "editor.selectionBackground" => colors.editor_selection_bg = value,
         "editor.selectionHighlightBackground" => colors.editor_selection_highlight_bg = Some(value),
@@ -306,10 +307,12 @@ mod tests {
             "editorBracketHighlight.foreground6": "#123456",
             "editor.wordHighlightBackground": "#34567890",
             "terminalCommandDecoration.defaultBackground": "#1234",
+            "terminal.background": "#abcdef",
             "terminal.initialHintForeground": "#1234"
         }));
         assert_eq!(custom.colors.bracket_foreground(5), Some(Rgba8::rgb(0x123456)));
         assert_eq!(custom.colors.editor_word_highlight_bg, Rgba8::rgba(0x34567890));
+        assert_eq!(custom.colors.terminal_bg, Some(Rgba8::rgb(0xabcdef)));
         assert_eq!(custom.colors.terminal_initial_hint_fg, Rgba8::rgba(0x11223344));
         assert_eq!(custom.colors.terminal_decoration_bg, custom.colors.terminal_initial_hint_fg);
         let mut colors = custom.colors;
