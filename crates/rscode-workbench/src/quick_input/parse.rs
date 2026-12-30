@@ -17,7 +17,10 @@ pub struct ParsedFileQuery<'a> {
 /// (`ThemePicker`, `TaskPicker`, `InstallVsixPath`) unless the user types an explicit prefix.
 #[must_use]
 pub fn mode_for_query(current: QuickInputMode, query: &str) -> QuickInputMode {
-    if matches!(current, QuickInputMode::EditorPicker | QuickInputMode::RemoveRootFolder) {
+    if matches!(
+        current,
+        QuickInputMode::EditorPicker | QuickInputMode::RemoveRootFolder | QuickInputMode::Profiles
+    ) {
         return current;
     }
     if query.starts_with('?') {

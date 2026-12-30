@@ -51,6 +51,10 @@ mod tests {
             (&format!("{primary}+s"), CommandId::SAVE),
         ];
 
+        assert_eq!(
+            km.chord_for(CommandId::SHOW_COMMANDS, editor_ctx),
+            Some(KeyChord::parse_for_platform(&format!("{primary}+shift+p"), platform).unwrap())
+        );
         for &(stroke_str, expected_cmd) in cases {
             let stroke = KeyStroke::parse_for_platform(stroke_str, platform).unwrap();
             assert_eq!(

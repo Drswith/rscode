@@ -26,6 +26,10 @@ impl WorkbenchApp {
 
         Some(match self.quick_input_mode {
             QuickInputMode::Commands => self.palette_picks(ui),
+            QuickInputMode::Profiles => {
+                let key = ("profile-actions", &self.quick_input_query, self.nls().locale());
+                ui.local(key, || Rc::new(self.quick_input_items()))
+            }
             QuickInputMode::RemoveRootFolder => {
                 let key = ("remove-root", &self.multi_root.removal_choices, &self.quick_input_query);
                 ui.local(key, || Rc::new(self.quick_input_items()))
@@ -83,6 +87,25 @@ impl WorkbenchApp {
                 }).collect()
             }
             QuickInputMode::Commands => self.command_items(&needle_lower),
+            QuickInputMode::Profiles => {
+                use rscode_workspace::CommandId;
+                let query = self.quick_input_query.trim().to_lowercase();
+                [
+                    CommandId::IMPORT_SETTINGS_FROM_EXTERNAL_EDITOR,
+                    CommandId::OPEN_SETTINGS_JSON,
+                ]
+                .into_iter()
+                .filter_map(|id| {
+                    let label = self
+                        .commands
+                        .display_title(self.commands.get(id)?, self.nls());
+                    label.to_lowercase().contains(&query).then(|| {
+                        QuickInputItem::new(label, "", "", QuickInputAction::RunCommand(id))
+                            .with_group("Default (Current Profile)")
+                    })
+                })
+                .collect()
+            }
             QuickInputMode::Symbols => self.quick_input_symbol_items(&needle_lower, false),
             QuickInputMode::CategorizedSymbols => {
                 self.quick_input_symbol_items(&needle_lower, true)

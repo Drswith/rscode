@@ -243,9 +243,9 @@ fn zh_cn_localizes_menus_views_headers_and_invalidates_macos_fingerprint() {
         top_labels,
         vec!["文件", "编辑", "选择", "查看", "转到", "运行", "终端", "帮助"]
     );
-    assert_eq!(model.app_menu_labels.about, "关于 rscode");
-    assert_eq!(model.app_menu_labels.hide, "隐藏 rscode");
-    assert_eq!(model.app_menu_labels.quit, "退出 rscode");
+    assert_eq!(model.app_menu_labels.about, "关于 RSCode");
+    assert_eq!(model.app_menu_labels.hide, "隐藏 RSCode");
+    assert_eq!(model.app_menu_labels.quit, "退出 RSCode");
     assert_eq!(model.app_menu_labels.preferences, "首选项");
     assert_eq!(model.app_menu_labels.window, "窗口");
     assert_eq!(model.app_menu_labels.services, "服务");

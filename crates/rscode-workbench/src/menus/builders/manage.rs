@@ -27,6 +27,8 @@ pub enum ManageGearAction {
     None,
     /// Open Command Palette.
     CommandPalette,
+    /// Manage the current profile.
+    Profiles,
     /// Open Settings entry.
     Settings,
     /// Open Keyboard Shortcuts entry.
@@ -35,10 +37,6 @@ pub enum ManageGearAction {
     Extensions,
     /// Open Color Theme picker.
     ColorTheme,
-    /// Import selected settings from an external editor profile.
-    ImportProfile,
-    /// Edit user configuration.
-    SettingsJson,
     /// Start import with only snippets selected.
     ImportSnippets,
     /// Browse snippet contributions on Open VSX.
@@ -58,6 +56,9 @@ impl WorkbenchApp {
             ManageGearAction::None => {}
             ManageGearAction::Activity(action) => self.apply_chrome_context_action(action),
             ManageGearAction::CommandPalette => self.execute_command(CommandId::SHOW_COMMANDS),
+            ManageGearAction::Profiles => {
+                self.open_quick_input(QuickInputMode::Profiles, String::new())
+            }
             ManageGearAction::Settings => {
                 self.execute_command(CommandId::OPEN_SETTINGS);
             }
@@ -66,10 +67,6 @@ impl WorkbenchApp {
             }
             ManageGearAction::Extensions => self.execute_command(CommandId::VIEW_EXTENSIONS),
             ManageGearAction::ColorTheme => self.execute_command(CommandId::SELECT_THEME),
-            ManageGearAction::SettingsJson => self.execute_command(CommandId::OPEN_SETTINGS_JSON),
-            ManageGearAction::ImportProfile => {
-                self.execute_command(CommandId::IMPORT_SETTINGS_FROM_EXTERNAL_EDITOR)
-            }
             ManageGearAction::ImportSnippets => {
                 self.open_settings_import_wizard();
                 self.settings_import.selection = ImportSelection {
@@ -146,20 +143,9 @@ fn build_manage(
                 command(m, t(nk::MI_COMMAND_PALETTE), CommandId::SHOW_COMMANDS),
                 Action::CommandPalette,
             )),
-            ("workbench.profiles.actions.manageProfiles", _) => m.submenu(title, |sub| {
-                routes.push((
-                    command(
-                        sub,
-                        "Import Settings from Another Editor...",
-                        CommandId::IMPORT_SETTINGS_FROM_EXTERNAL_EDITOR,
-                    ),
-                    Action::ImportProfile,
-                ));
-                routes.push((
-                    command(sub, t(nk::MI_SETTINGS_JSON), CommandId::OPEN_SETTINGS_JSON),
-                    Action::SettingsJson,
-                ));
-            }),
+            ("workbench.profiles.actions.manageProfiles", None) => {
+                routes.push((m.item(title).id(), Action::Profiles))
+            }
             ("workbench.action.openSettings", _) => routes.push((
                 command(m, t(nk::MI_SETTINGS), CommandId::OPEN_SETTINGS),
                 Action::Settings,
@@ -268,6 +254,8 @@ fn manage_order_and_density_follow_the_invoking_window() {
         ];
         let count = if mode == ShellMode::Classic { 9 } else { 10 };
         assert_eq!(names, &expected[..count]);
+        assert!(matches!(&entries[2], Item { id, disabled: false, .. }
+            if routes.contains(&(*id, ManageGearAction::Profiles))));
         if mode != ShellMode::Classic {
             let Some(Submenu { children, .. }) = entries.last() else {
                 panic!("missing density")

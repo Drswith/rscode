@@ -155,8 +155,8 @@ impl Backend {
     ) -> (Retained<AnyObject>, Retained<AnyObject>, Retained<AnyObject>) {
         // SAFETY: guaranteed by caller; builds standard macOS Application menu hierarchy.
         unsafe {
-            let root_item = make_menu_item("rscode", None, None, "", 0);
-            let menu = new_menu("rscode");
+            let root_item = make_menu_item(MenubarModel::APP_NAME, None, None, "", 0);
+            let menu = new_menu(MenubarModel::APP_NAME);
 
             let labels = &model.app_menu_labels;
             let about = self.make_action_item(

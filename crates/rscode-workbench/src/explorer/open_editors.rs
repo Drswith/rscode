@@ -123,7 +123,11 @@ fn context_menu(
                 };
                 let mut item = menu.item(title).disabled(action.is_none());
                 if id == CommandId::SAVE.0 {
-                    if let Some(keys) = app.keymap.display_binding_for(CommandId::SAVE) {
+                    if let Some(keys) = crate::tooltip::format_command_shortcut(
+                        &app.keymap,
+                        CommandId::SAVE,
+                        app.when_context(),
+                    ) {
                         item = item.shortcut(keys);
                     }
                 } else if let Some(keys) = builders::explorer::shortcut(id, platform)

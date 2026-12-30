@@ -190,8 +190,14 @@ fn menu_registry_evaluates_all_canonical_menus_from_ref_json() {
     assert!(!blank_titles.contains(&"Cut"));
 
     // 2. EditorTitleContext + 10-item `Split & Move >` submenu.
-    let tab_env = MenuWhenEnv::from_when_context(WhenContext::EDITOR_FOCUS)
+    let mut tab_env = MenuWhenEnv::from_when_context(WhenContext::EDITOR_FOCUS)
         .for_editor_tab(true, false, false);
+    assert!(!tab_env.breadcrumbs_possible && !tab_env.breadcrumbs_has_symbols);
+    tab_env.breadcrumbs_possible = true;
+    tab_env.breadcrumbs_visible = true;
+    assert!(!reg.eval_menu_with_env(MenuId::EditorTitleContext, &tab_env)
+        .iter().any(|e| e.command_id == "breadcrumbs.copyPath"));
+    tab_env.breadcrumbs_has_symbols = true;
     let tab_items = reg.eval_menu_with_env(MenuId::EditorTitleContext, &tab_env);
     let tab_titles: Vec<&str> = tab_items.iter().map(|e| e.title_key.as_str()).collect();
     for required in [

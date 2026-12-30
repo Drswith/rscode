@@ -83,10 +83,7 @@ impl WorkbenchApp {
             .empty_selection_clipboard;
         env.can_split_in_group = env.editor_buffer && !env.side_by_side_active;
         env.editor_has_available_ids = env.is_filesystem_resource;
-        env.breadcrumbs_possible = tab.is_some_and(|t| !t.breadcrumbs.is_empty());
-        // Only text panes render outline crumbs, even when a diff shares the same buffer.
-        env.breadcrumbs_has_symbols = tab.is_some_and(|t| t.kind == TabKind::Text)
-            && entry.is_some_and(|e| !e.syntax.symbols.is_empty());
+        env.set_breadcrumbs(tab, entry);
         env.editor_has_diagnostics = tab.is_some_and(|t| {
             self.diagnostics
                 .explorer_severities()

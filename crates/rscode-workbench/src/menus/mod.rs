@@ -328,6 +328,7 @@ impl WorkbenchApp {
             return;
         }
         if !matches!(action, TabContextAction::TogglePin | TabContextAction::KeepOpen
+            | TabContextAction::CopyBreadcrumbsPath
             | TabContextAction::Close | TabContextAction::CloseSaved
             | TabContextAction::CloseAll | TabContextAction::CloseGroup) {
             group.active_tab = tab_idx;
@@ -410,16 +411,23 @@ impl WorkbenchApp {
                 }
             }
             TabContextAction::CopyBreadcrumbsPath => {
-                if let Some(crumbs) = self
-                    .editor_groups
-                    .root
-                    .find_group(group_id)
-                    .and_then(|g| g.tabs.get(tab_idx))
-                    .map(|t| t.breadcrumbs.join(" > "))
-                {
-                    ui.copy_text(&crumbs);
-                    self.clipboard_mirror = Some(crumbs.clone());
-                    self.last_copied_rel_path = Some(crumbs);
+                let Some(tab) = self.editor_groups.root.find_group(group_id)
+                    .and_then(|g| g.active_tab_ref()) else { return };
+                let Some(entry) = self.tab_buffer_entry(tab) else { return };
+                let line = tab.cursor_line.saturating_sub(1);
+                // breadcrumbsControl.ts copies the outline chain, never the file or picker label.
+                let labels: Vec<_> = entry.syntax.symbols.iter()
+                    .take_while(|s| *s.line_range.start() <= line)
+                    .filter(|s| s.line_range.contains(&line) && !s.name.is_empty())
+                    .map(|s| s.name.as_str())
+                    .collect();
+                if !labels.is_empty() {
+                    let lang = crate::language_id_to_setting_key(tab.language);
+                    let sep = self.resolved_settings.effective_value("breadcrumbs.symbolPathSeparator", Some(lang));
+                    let text = labels.join(sep.as_ref().and_then(|v| v.as_str()).unwrap_or("."));
+                    ui.copy_text(&text);
+                    self.clipboard_mirror = Some(text.clone());
+                    self.last_copied_rel_path = Some(text);
                 }
             }
             TabContextAction::RevealInFinder => {

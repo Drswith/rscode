@@ -39,12 +39,12 @@ fn margins_and_check_gutter_belong_to_the_action() {
     assert_ne!(was_open, h.app.window_command_center);
 }
 
-fn profiles_menu() -> Harness<WorkbenchApp> {
+fn themes_menu() -> Harness<WorkbenchApp> {
     let mut h = desktop();
     let bar = h.app.last_layout.activity_bar_rect.unwrap();
     h.click_at((bar.x + bar.w / 2., bar.bottom() - 22.));
     h.settle();
-    h.move_to(h.find(Role::Label, "Profiles").unwrap().center());
+    h.move_to(h.find(Role::Label, "Themes").unwrap().center());
     h.advance(SUBMENU_HOVER_DELAY);
     h.frame();
     h
@@ -52,7 +52,7 @@ fn profiles_menu() -> Harness<WorkbenchApp> {
 
 #[test]
 fn sibling_hover_keeps_the_child_for_750ms_from_first_focus_loss() {
-    let mut h = profiles_menu();
+    let mut h = themes_menu();
     let child = active_submenu_rect().unwrap();
     for row in ["Settings", "Extensions"] {
         h.move_to(h.find(Role::Label, row).unwrap().center());
@@ -73,12 +73,12 @@ fn sibling_hover_keeps_the_child_for_750ms_from_first_focus_loss() {
 
 #[test]
 fn returning_to_child_or_parent_cancels_hide_and_another_trigger_replaces_it() {
-    let mut h = profiles_menu();
-    let profiles = h.find(Role::Label, "Profiles").unwrap().center();
+    let mut h = themes_menu();
+    let density = h.find(Role::Label, "Layout Density").unwrap().center();
     let settings = h.find(Role::Label, "Settings").unwrap().center();
     let themes = h.find(Role::Label, "Themes").unwrap().center();
     let child = active_submenu_rect().unwrap();
-    for point in [profiles, (child.x + 20., child.y + 16.)] {
+    for point in [themes, (child.x + 20., child.y + 16.)] {
         h.move_to(settings);
         h.advance(Duration::from_millis(310));
         h.move_to(point);
@@ -88,7 +88,7 @@ fn returning_to_child_or_parent_cancels_hide_and_another_trigger_replaces_it() {
         h.advance(Duration::from_millis(800));
         assert_eq!(active_submenu_rect(), Some(child));
     }
-    h.move_to(themes);
+    h.move_to(density);
     h.advance(Duration::from_millis(249));
     assert_eq!(active_submenu_rect(), Some(child));
     h.advance(Duration::from_millis(1));

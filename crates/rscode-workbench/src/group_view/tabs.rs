@@ -176,7 +176,15 @@ pub(super) fn render_group_tab_bar(
                         let tab_ctx_act = tab_menu(
                             ui, &tab_resp, close_hovered && ui.input().secondary, tab.is_preview,
                             Some((idx, group.tabs.len(), tab)), ctx.leaf_count,
-                            ctx.keymap, ctx.when_ctx, ctx.extensions, ctx.nls,
+                            ctx.keymap, || {
+                                let mut env = crate::menus::MenuWhenEnv::from_when_context(ctx.when_ctx);
+                                // Breadcrumbs belong to the active pane of the group owning the menu.
+                                let pane = group.active_tab_ref();
+                                let entry = pane.and_then(|t| ctx.path_to_buffer.get(&t.rel_path))
+                                    .and_then(|id| ctx.buffers.get(id));
+                                env.set_breadcrumbs(pane, entry);
+                                env
+                            }, ctx.extensions, ctx.nls,
                         );
                         if tab_ctx_act != TabContextAction::None {
                             events.tab_context_action = Some((group.id, idx, tab_ctx_act));

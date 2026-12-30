@@ -322,6 +322,18 @@ pub(super) fn empty_syntax_snapshot(buffer_id: BufferId, version: u64, language:
     }
 }
 
+pub(super) fn enclosing_symbol(
+    symbols: &[rscode_syntax::SymbolBreadcrumb],
+    line: u32,
+) -> Option<&rscode_syntax::SymbolBreadcrumb> {
+    // Bound the per-frame scan in large, start-line-sorted outlines.
+    let upper = symbols.partition_point(|s| *s.line_range.start() <= line);
+    symbols[upper.saturating_sub(256)..upper]
+        .iter()
+        .filter(|s| s.line_range.contains(&line))
+        .min_by_key(|s| s.line_range.end().saturating_sub(*s.line_range.start()))
+}
+
 pub(super) fn build_breadcrumbs_for_path(
     rel_path: &Path,
     syntax: &SyntaxSnapshot,
@@ -332,17 +344,7 @@ pub(super) fn build_breadcrumbs_for_path(
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .filter(|s| !s.is_empty())
         .collect();
-    // `syntax.symbols` is sorted by ascending start line (DFS pre-order).
-    // Limit the backward scan from the cursor start boundary so 100k-symbol files stay O(log N).
-    let upper = syntax
-        .symbols
-        .partition_point(|s| *s.line_range.start() <= cursor_line_0based);
-    let lower = upper.saturating_sub(256);
-    if let Some(sym) = syntax.symbols[lower..upper]
-        .iter()
-        .filter(|s| s.line_range.contains(&cursor_line_0based))
-        .min_by_key(|s| s.line_range.end().saturating_sub(*s.line_range.start()))
-    {
+    if let Some(sym) = enclosing_symbol(&syntax.symbols, cursor_line_0based) {
         crumbs.push(sym.name.clone());
     }
     crumbs

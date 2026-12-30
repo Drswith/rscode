@@ -78,6 +78,8 @@ pub struct MenuWhenEnv {
     pub can_split_in_group: bool,
     /// Breadcrumbs are available for the active editor.
     pub breadcrumbs_possible: bool,
+    /// The active editor's breadcrumb strip is visible.
+    pub breadcrumbs_visible: bool,
     /// Breadcrumbs currently include at least one symbol segment.
     pub breadcrumbs_has_symbols: bool,
     /// Multiple editor tabs are selected in the group.
@@ -186,8 +188,6 @@ impl MenuWhenEnv {
             editor_enable_preview: true,
             side_by_side_active: base.contains(WhenContext::DIFF_EDITOR_FOCUS),
             can_split_in_group: true,
-            breadcrumbs_possible: true,
-            breadcrumbs_has_symbols: true,
             editor_has_available_ids: true,
             editor_writable: !ro,
             editor_read_only: ro,
@@ -351,6 +351,7 @@ impl MenuWhenEnv {
             "sideBySideEditorActive" => self.side_by_side_active,
             "activeEditorCanSplitInGroup" => self.can_split_in_group,
             "breadcrumbsPossible" => self.breadcrumbs_possible,
+            "breadcrumbsVisible" => self.breadcrumbs_visible,
             "breadcrumbsHasSymbols" => self.breadcrumbs_has_symbols,
             "multipleEditorsSelectedInGroup" => self.multiple_editors_selected,
             "twoEditorsSelectedInGroup" => false,

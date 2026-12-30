@@ -78,6 +78,8 @@ pub enum QuickInputMode {
     LocalHistoryPicker,
     /// Multi-select external editor import wizard (`ADR-0007` Decision C / `DRS-338`).
     SettingsImport,
+    /// Settings actions for the current user profile.
+    Profiles,
     /// Centered scrollable `Customize Layout...` QuickInput (`ADR-0005` Decision C).
     CustomizeLayout,
     /// Status Bar Remote window actions picker.
