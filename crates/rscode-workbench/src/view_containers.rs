@@ -77,6 +77,38 @@ impl ViewContainerId {
         }
     }
 
+    // paneCompositeBar.ts offers moves on the composite icon or tab, not its title.
+    pub(crate) fn composite_location_entries(
+        &self,
+        menu: &mut crate::vsc_ui::VscMenuBuilder,
+        current: ViewSlot,
+        mut route: impl FnMut(usize, ViewRelocationAction),
+    ) {
+        menu.submenu("Move To", |sub| {
+            for (target, label) in [
+                (ViewSlot::PrimarySideBar, "Primary Side Bar"),
+                (ViewSlot::SecondarySideBar, "Secondary Side Bar"),
+                (ViewSlot::Panel, "Panel"),
+            ] {
+                if target != current {
+                    route(sub.item(label).id(), ViewRelocationAction::MoveTo(target));
+                }
+            }
+        });
+        if let Some((id, action)) = self.reset_location_entry(menu, current) {
+            route(id, action);
+        }
+    }
+
+    pub(crate) fn reset_location_entry(
+        &self,
+        menu: &mut crate::vsc_ui::VscMenuBuilder,
+        current: ViewSlot,
+    ) -> Option<(usize, ViewRelocationAction)> {
+        let home = self.default_slot();
+        (current != home).then(|| (menu.item("Reset Location").id(), ViewRelocationAction::MoveTo(home)))
+    }
+
     /// Compile-time upstream [`rscode_workspace::nls::NlsKey`] for this view container.
     #[must_use]
     pub const fn nls_key(&self) -> Option<rscode_workspace::nls::NlsKey> {

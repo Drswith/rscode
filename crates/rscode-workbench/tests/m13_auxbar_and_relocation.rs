@@ -64,6 +64,42 @@ fn wait_for_settings_substr(harness: &mut Harness<WorkbenchApp>, path: &std::pat
 }
 
 #[test]
+fn sidebar_title_resets_only_the_relocated_container() {
+    use cpui_test::Role;
+    use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};
+
+    let (setup, kinds) = make_setup(1280, 800);
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    let mut h = Harness::with(setup, app);
+    let open_title = |h: &mut Harness<WorkbenchApp>| {
+        h.settle();
+        let r = h.app.last_layout.side_bar_rect.unwrap();
+        h.secondary_click_at((r.x + 40., r.y + 14.));
+        h.settle();
+        let labels: Vec<_> = active_menu_entries().into_iter().filter_map(|item| match item {
+            VscMenuEntry::Item { label, .. } | VscMenuEntry::Submenu { label, .. } => Some(label),
+            _ => None,
+        }).collect();
+        assert!(labels.iter().any(|s| s == "Hide Primary Side Bar"));
+        assert!(!labels.iter().any(|s| s.starts_with("Move View to ") || s == "Move To" || s == "Reset View Locations"));
+        labels.iter().any(|s| s == "Reset Location")
+    };
+
+    assert!(!open_title(&mut h));
+    h.key(cpui::Key::Escape);
+    h.settle();
+    h.app.move_view_to_slot(ViewContainerId::Search, ViewSlot::SecondarySideBar);
+    h.app.move_view_to_slot(ViewContainerId::Output, ViewSlot::PrimarySideBar);
+    assert!(open_title(&mut h));
+    h.click(Role::Label, "Reset Location");
+    h.settle();
+    let views = &h.app.view_containers;
+    assert_eq!(views.active_view(ViewSlot::Panel), Some(&ViewContainerId::Output));
+    assert_eq!(views.slot_of(&ViewContainerId::Search), ViewSlot::SecondarySideBar);
+}
+
+#[test]
 fn cmd_alt_b_toggles_auxiliary_bar_opposite_sidebar_location_both_sides() {
     let (setup, kinds) = make_setup(1440, 900);
     let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::host());

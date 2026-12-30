@@ -385,16 +385,11 @@ fn explorer_returns_from_secondary_by_drag() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn explorer_activity_move_menu_destinations() {
     let (_f, mut h) = window();
     let p = activity(&h, "files");
     let menu = move_to(&mut h, p);
-    let choices = move_entries(&h, menu);
-    assert!(
-        choices == ["Secondary Side Bar", "Panel"],
-        "[RK-9608] The default Explorer Move To menu should offer only Secondary Side Bar and Panel, got {choices:?}"
-    );
+    assert_eq!(move_entries(&h, menu), ["Secondary Side Bar", "Panel"]);
 }
 
 fn explorer_to_panel(h: &mut Desktop) {
@@ -418,32 +413,22 @@ fn explorer_context_menu_activates_panel() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn explorer_panel_tab_move_menu_destinations() {
     let (_f, mut h) = window();
     explorer_to_panel(&mut h);
     let tab = at(&h, panel(&h), "Explorer");
     let menu = move_to(&mut h, tab);
-    let choices = move_entries(&h, menu);
-    assert!(
-        choices == ["Primary Side Bar", "Secondary Side Bar"],
-        "[RK-9610] The Explorer panel tab Move To menu should show just the two side bars, got {choices:?}"
-    );
+    assert_eq!(move_entries(&h, menu), ["Primary Side Bar", "Secondary Side Bar"]);
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn explorer_tab_reset_location() {
     let (_f, mut h) = window();
     explorer_to_panel(&mut h);
     let tab = at(&h, panel(&h), "Explorer");
     let menu = right(&mut h, tab);
-    let reset = find(&h, menu, "Reset Location");
-    assert!(
-        reset.is_some(),
-        "[RK-9609] The relocated Explorer panel tab does not offer Reset Location in its context menu"
-    );
-    click(&mut h, center(reset.unwrap()));
+    let reset = at(&h, menu, "Reset Location");
+    click(&mut h, reset);
     assert!(shown(&h, primary(&h), "visible.txt"));
 }
 

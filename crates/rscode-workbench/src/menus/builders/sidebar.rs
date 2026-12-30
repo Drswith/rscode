@@ -35,6 +35,12 @@ impl WorkbenchApp {
                 self.extensions.section_menu(menu, None, &mut sections);
                 menu.separator();
             }
+            if let Some(view) = view
+                && let Some(reset) = view.reset_location_entry(menu, ViewSlot::PrimarySideBar)
+            {
+                reloc.push(reset);
+                menu.separator();
+            }
             if let Some(entry) = global_menu_registry()
                 .entries_for(MenuId::ActivityBarContext)
                 .find(|e| e.submenu_id == Some(SubmenuId::ActivityBarPositionMenu))
@@ -54,8 +60,11 @@ impl WorkbenchApp {
                     menu.item("Hide Primary Side Bar").id(),
                     ChromeContextAction::ToggleSideBar,
                 ));
-                menu.separator();
-                view_containers::relocation_entries(menu, ViewSlot::PrimarySideBar, &mut reloc);
+                // Detached panes retain their per-view actions on the standalone title.
+                if view.is_some_and(|id| !id.show_in_activity_bar()) {
+                    menu.separator();
+                    view_containers::relocation_entries(menu, ViewSlot::PrimarySideBar, &mut reloc);
+                }
             } else {
                 routes.push((
                     menu.item("Hide Secondary Side Bar").id(),

@@ -669,20 +669,8 @@ fn render_panel_title_context_menu(
             routes.push((menu.item(label).id(), PanelTitleMenuAction::ToggleBadge));
         }
         menu.separator();
-        menu.submenu("Move To", |sub| {
-            for (target, label) in [
-                (ViewSlot::PrimarySideBar, "Primary Side Bar"),
-                (ViewSlot::SecondarySideBar, "Secondary Side Bar"),
-                (ViewSlot::Panel, "Panel"),
-            ] {
-                let id = sub.item(label).disabled(target == ViewSlot::Panel).id();
-                routes.push((id, PanelTitleMenuAction::Relocate(ViewRelocationAction::MoveTo(target))));
-            }
-            sub.separator();
-            routes.push((
-                sub.item("Reset View Locations").id(),
-                PanelTitleMenuAction::Relocate(ViewRelocationAction::ResetLocations),
-            ));
+        id.composite_location_entries(menu, ViewSlot::Panel, |id, action| {
+            routes.push((id, PanelTitleMenuAction::Relocate(action)));
         });
         menu.separator();
         let mut common = Vec::new();
