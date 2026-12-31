@@ -366,10 +366,26 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn rename_open_tabs(&mut self, old_rel: &Path, new_rel: &Path, abs_new: Option<PathBuf>) {
+        // A folder rename also moves any open children, including unsaved buffers.
+        let children: Vec<_> = self.path_to_buffer.keys()
+            .filter(|path| path.as_path() != old_rel && path.starts_with(old_rel))
+            .cloned()
+            .collect();
+        for child in children {
+            let suffix = child.strip_prefix(old_rel).expect("child of renamed folder");
+            self.rename_open_file(&child, &new_rel.join(suffix), abs_new.as_ref().map(|p| p.join(suffix)));
+        }
+        self.rename_open_file(old_rel, new_rel, abs_new);
+        self.last_synced_breadcrumbs_key = None;
+        self.sync_active_metadata();
+    }
+
+    fn rename_open_file(&mut self, old_rel: &Path, new_rel: &Path, abs_new: Option<PathBuf>) {
         if let Some(buf_id) = self.path_to_buffer.remove(old_rel) {
             self.path_to_buffer.insert(new_rel.to_path_buf(), buf_id);
             if let Some(entry) = self.buffers.get_mut(&buf_id) {
                 entry.buffer.set_path(abs_new);
+                entry.invalidate_breadcrumbs();
                 entry.language = LanguageId::from_path(new_rel);
             }
         }
@@ -390,6 +406,5 @@ impl WorkbenchApp {
                 }
             }
         }
-        self.sync_active_metadata();
     }
 }

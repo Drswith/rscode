@@ -439,15 +439,19 @@ fn render_single_root_folders_pane(
             crate::vsc_ui::VscHoverTooltip::dismiss_empty_tree(ui);
         }
         // listWidget.ts TypeNavigationController listens only on the list, outside editables.
-        let tree_focused = crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Explorer
+        let tree_focused = crate::focus_zone::file_tree_focused()
             && !app.text_input_owns_focus()
+            && !app.editor_focused && !app.terminal_focused && !app.diff_focused
+            && crate::vsc_ui::action::keyboard_focus().is_none()
             && app.explorer_inline.is_none()
             && crate::vsc_ui::floating_menu::active_menu_rect().is_none();
         let ux = &mut app.explorer_panes.ux;
         if !ux.filter.open {
             ux.sync_editor_focus(rows, editor.map(|t| (t.id, t.rel_path.as_path())));
         }
+        let mut rename = None;
         if tree_focused && !ux.filter.open {
+            rename = ux.take_rename(ui, rows, app.keymap.platform());
             ux.poll_segment_keys(ui, rows);
             if ux.focused_row_idx.is_some()
                 && let Some(prefix) = ux.type_nav.poll_ui(ui, std::time::Instant::now())
@@ -485,7 +489,7 @@ fn render_single_root_folders_pane(
         } else if using_uncollapsed_buf {
             app.explorer_panes.ux.cached_flat_uncollapsed = owned_cached;
         }
-        return act;
+        return rename.unwrap_or(act);
     }
 
     render_explorer_tree(

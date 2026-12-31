@@ -128,9 +128,14 @@ impl ExplorerUxState {
             self.selection_cleared = false;
             let target = reveal.as_deref().or(editor.map(|(_, path)| path));
             self.reveal_editor = target.is_some();
-            self.focused_row_idx = target.and_then(|path| rows.iter().position(|r| r.rel_path == path));
-            self.focused_node_id = self.focused_row_idx.map(|idx| rows[idx].node_id);
-            self.focused_segment_idx = 0;
+            self.focused_row_idx = target.and_then(|path| rows.iter().position(|r| {
+                r.rel_path == path || (reveal.is_some() && r.segments.iter().any(|s| s.rel_path == path))
+            }));
+            let row = self.focused_row_idx.map(|idx| &rows[idx]);
+            self.focused_node_id = row.map(|r| r.node_id);
+            self.focused_segment_idx = row
+                .and_then(|r| r.segments.iter().position(|s| Some(s.rel_path.as_path()) == target))
+                .unwrap_or_default();
         } else if let Some(node) = self.focused_node_id
             && self.focused_row_idx.and_then(|idx| rows.get(idx)).is_none_or(|r| r.node_id != node)
         {
@@ -228,6 +233,26 @@ impl ExplorerUxState {
             return Some(seg);
         }
         row.segments.last()
+    }
+
+    // fileActions.contribution.ts:54–63. Use the focused segment even if the mouse has moved.
+    pub(super) fn take_rename(
+        &self,
+        ui: &mut Ui<'_>,
+        rows: &[CompactTreeRow],
+        platform: rscode_workspace::Platform,
+    ) -> Option<super::ExplorerAction> {
+        let row = rows.get(self.focused_row_idx?)?;
+        let key = if platform == rscode_workspace::Platform::MacOs { Key::Enter } else { Key::F2 };
+        let input = ui.input();
+        if input.command || input.shift || input.shortcuts.iter().any(|s| {
+            s.key == cpui::KeyCode::Named(key) && s.mods != cpui::Mods::default()
+        }) || !ui.take_key(key) {
+            return None;
+        }
+        let (path, name) = row.segments.get(self.focused_segment_idx)
+            .map_or((&row.rel_path, &row.name), |s| (&s.rel_path, &s.name));
+        Some(super::tree::row_command("renameFile")?(path, name, row.is_dir))
     }
 
     /// Polls `Left`/`Right`/`Home`/`End` keys on the currently focused compacted row.

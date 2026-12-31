@@ -97,8 +97,7 @@ impl WorkbenchApp {
                 return;
             }
             if self.explorer_inline.is_some() {
-                self.explorer_inline = None;
-                self.focus_editor_pending = true;
+                self.cancel_explorer_inline();
                 return;
             }
             if ctx.contains(crate::WhenContext::EDITOR_FOCUS | crate::WhenContext::HAS_MULTI_CURSOR)

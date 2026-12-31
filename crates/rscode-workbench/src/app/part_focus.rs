@@ -79,7 +79,11 @@ impl WorkbenchApp {
             self.focus_diff_pending = false;
             self.diff_focused = false;
             self.focus_terminal_pending = false;
-            focus_zone::claim_zone(zone);
+            if id == OPEN_EDITORS {
+                focus_zone::claim_open_editors();
+            } else {
+                focus_zone::claim_zone(zone);
+            }
             return;
         }
         let sidebar = match self.activity_view {
@@ -153,6 +157,73 @@ mod tests {
     use super::*;
     use cpui::{Key, Shortcut};
     use cpui_test::{Harness, Setup};
+
+    fn file_row(h: &Harness<WorkbenchApp>, name: &str) -> (f32, f32) {
+        let side = h.app.last_layout.side_bar_rect.unwrap();
+        h.all(cpui_test::Role::Label)
+            .into_iter()
+            .find(|r| r.name() == Some(name) && side.contains(r.center().0, r.center().1))
+            .expect("file tree row")
+            .center()
+    }
+
+    #[test]
+    fn explorer_rename_keeps_the_extension_and_leaves_the_buffer_untouched() {
+        let (dir, mut h) = super::rokartur::window();
+        h.click_at(file_row(&h, "a.txt"));
+        h.settle();
+        h.key(Key::Enter);
+        h.settle();
+        h.type_text("改名");
+        assert_eq!(h.app.active_buffer_entry().unwrap().buffer.text(), "one\n");
+        assert_eq!(h.focused().unwrap().node.value(), Some("改名.txt"));
+        h.key(Key::Escape);
+        h.settle();
+        assert!(dir.0.join("a.txt").is_file());
+        assert!(h.app.explorer_inline.is_none());
+
+        h.key(Key::Enter);
+        h.settle();
+        h.type_text("新名");
+        h.key(Key::Enter);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while h.app.multi_root.explorer_job.is_some() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            h.frame();
+        }
+        h.settle();
+        assert_eq!(std::fs::read_to_string(dir.0.join("新名.txt")).unwrap(), "one\n");
+        assert!(!dir.0.join("a.txt").exists());
+        let tab = h.app.editor_groups.active_group().unwrap().active_tab_ref().unwrap();
+        assert_eq!(tab.title, "新名.txt");
+        assert_eq!(tab.breadcrumbs, ["新名.txt"]);
+
+        let row = file_row(&h, "新名.txt");
+        h.click_at(row);
+        h.click_at(row);
+        h.settle();
+        assert!(h.app.editor_focused);
+        h.key(Key::Enter);
+        assert!(h.app.explorer_inline.is_none());
+        assert!(h.app.active_buffer_entry().unwrap().buffer.is_dirty());
+    }
+
+    #[test]
+    fn open_editors_does_not_rename_the_last_focused_file_tree_row() {
+        let (_dir, mut h) = super::rokartur::window();
+        h.click_at(file_row(&h, "a.txt"));
+        h.settle();
+        assert_eq!(focus_zone::current_focus_zone(), FocusZone::Explorer);
+        h.app.execute_command(OPEN_EDITORS);
+        h.settle();
+        assert_eq!(focus_zone::current_focus_zone(), FocusZone::Explorer);
+        assert!(!focus_zone::file_tree_focused());
+        h.key(Key::Enter);
+        h.settle();
+        assert!(h.app.explorer_inline.is_none());
+        assert!(!h.app.active_buffer_entry().unwrap().buffer.is_dirty());
+    }
 
     #[test]
     fn mac_f6_skips_hidden_parts_and_returns_through_the_sidebar() {

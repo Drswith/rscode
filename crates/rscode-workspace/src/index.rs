@@ -500,17 +500,45 @@ impl WorkspaceIndex {
     /// Renames or moves an entry from `old_rel` to `new_rel`, updating both disk and the
     /// in-memory tree, expanded paths, git statuses, and fuzzy index immediately.
     pub fn rename_entry(&mut self, old_rel: &Path, new_rel: &Path) -> anyhow::Result<PathBuf> {
-        let old_abs = self.resolve_safe_path(old_rel)?;
-        let new_abs = self.resolve_safe_path(new_rel)?;
-        if !old_abs.exists() {
+        let new_abs = Self::rename_entry_on_disk(&self.root, old_rel, new_rel)?;
+        self.rename_entry_in_memory(old_rel, new_rel);
+        Ok(new_abs)
+    }
+
+    /// Disk half of [`Self::rename_entry`] for Explorer's background worker.
+    pub fn rename_entry_on_disk(
+        root: &Path,
+        old_rel: &Path,
+        new_rel: &Path,
+    ) -> anyhow::Result<PathBuf> {
+        let old_abs = Self::checked_path(root, old_rel)?;
+        let new_abs = Self::checked_path(root, new_rel)?;
+        if !old_abs.try_exists()? {
             bail!("source path does not exist: {}", old_abs.display());
         }
-        if new_abs != old_abs && new_abs.exists() {
-            bail!("destination path already exists: {}", new_abs.display());
+        // Check both parents before creating directories. A workspace link must not
+        // turn a relative rename into a write outside the workspace.
+        let base = root.canonicalize()?;
+        for path in [&old_abs, &new_abs] {
+            let mut parent = path.parent().context("cannot rename a workspace root")?;
+            while !parent.try_exists()? {
+                parent = parent.parent().context("missing workspace root")?;
+            }
+            if !parent.canonicalize()?.starts_with(&base) {
+                bail!("path escapes workspace root: {}", path.display());
+            }
         }
         if let Some(parent) = new_abs.parent() {
             fs::create_dir_all(parent)
                 .with_context(|| format!("failed to create parent directory: {}", parent.display()))?;
+        }
+        if new_abs != old_abs {
+            // A dangling symlink occupies the destination too.
+            match fs::symlink_metadata(&new_abs) {
+                Ok(_) => bail!("destination path already exists: {}", new_abs.display()),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(err.into()),
+            }
         }
         fs::rename(&old_abs, &new_abs).with_context(|| {
             format!(
@@ -520,8 +548,6 @@ impl WorkspaceIndex {
             )
         })?;
 
-        self.rename_entry_in_memory(old_rel, new_rel);
-        self.rebuild_visible_rows();
         Ok(new_abs)
     }
 
@@ -609,4 +635,34 @@ fn remove_path_direct(abs: &Path) -> anyhow::Result<()> {
         fs::remove_file(abs).with_context(|| format!("failed to remove file: {}", abs.display()))?;
     }
     Ok(())
+}
+
+#[test]
+fn deferred_rename_checks_destination_and_tolerates_early_watcher_updates() {
+    let root = std::env::temp_dir().join(format!("rscode-rename-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let old = Path::new("a.txt");
+    let new = Path::new("c.txt");
+    fs::write(root.join(old), "source").unwrap();
+    let mut index = WorkspaceIndex::from_relative_paths(root.clone(), vec![old.into()]);
+    fs::write(root.join(new), "other").unwrap();
+    assert!(index.rename_entry(old, new).is_err());
+    assert_eq!(fs::read_to_string(root.join(new)).unwrap(), "other");
+    fs::remove_file(root.join(new)).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("missing", root.join(new)).unwrap();
+        assert!(WorkspaceIndex::rename_entry_on_disk(&root, old, new).is_err());
+        assert!(root.join(new).is_symlink());
+        fs::remove_file(root.join(new)).unwrap();
+    }
+    WorkspaceIndex::rename_entry_on_disk(&root, old, new).unwrap();
+    assert_eq!(fs::read_to_string(root.join(new)).unwrap(), "source");
+    assert_eq!(index.visible_tree_rows()[0].rel_path, old);
+    index.insert_file_entry(new);
+    index.rename_entry_in_memory(old, new);
+    assert_eq!(index.visible_tree_rows().len(), 1);
+    assert_eq!(index.visible_tree_rows()[0].rel_path, new);
+    assert_eq!(index.file_count(), 1);
+    fs::remove_dir_all(root).unwrap();
 }

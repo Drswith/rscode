@@ -75,7 +75,7 @@ pub fn render_explorer_tree(
                         .as_ref()
                         .is_some_and(|e| e.kind == InlineEditKind::Rename && e.target_rel == row.rel_path);
                     if is_renaming && let Some(edit) = inline_edit.as_mut() {
-                        let sub = render_inline_input(ui, edit, row.depth);
+                        let sub = super::render_name_input(ui, edit, row.depth, row.is_dir);
                         if sub != ExplorerAction::None {
                             action = sub;
                         }
@@ -137,7 +137,7 @@ pub fn render_explorer_tree(
                         .as_ref()
                         .is_some_and(|e| e.kind == InlineEditKind::Rename && e.target_rel == node.rel_path);
                     if is_renaming && let Some(edit) = inline_edit.as_mut() {
-                        let sub = render_inline_input(ui, edit, node.depth);
+                        let sub = super::render_name_input(ui, edit, node.depth, node.is_dir);
                         if sub != ExplorerAction::None {
                             action = sub;
                         }

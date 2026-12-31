@@ -892,7 +892,6 @@ RK-9314	marker_next_in_files_groups_by_resource_then_severity	With default sever
 RK-9401	explorer_filter_visible_results	Explorer rows after highlight, filter, Escape and reopen were ["sub", "a.txt", "other.md"], ["sub", "needle.rs"], ["sub", "a.txt", "other.md"], ["sub", "a.txt", "other.md"]
 RK-9402	explorer_drop_folder_import_keeps_existing_rows	Dropping inner on sub should show added.txt next to kept.txt under inner, saw ["sub", "inner", "kept.txt", "a.txt"]
 RK-9403	explorer_drag_to_folder_shows_child	Dragging a.txt into sub should leave only the nested copy, saw ["sub", "a.txt", "a.txt"]
-RK-9404	explorer_rename_after_reactivation	After Enter, window reactivation and editing the filename the Explorer should show c.txt, got ["sub", "a.txt"]
 RK-9406	search_shift_click_selects_multiple_rows	Shift-click on the fifth Search row did not highlight the first five rows together
 RK-9407	graph_change_rows_have_path_order	Commit change rows should put root files before subfolders in case-insensitive path order, got ["Tests.cs", "Program.cs", "Zeta.md", "alpha.md", "readme.md"]
 RK-9408	graph_auto_ref_picker_categories	Clicking Auto on the graph with branches a and b and tag v1 did not show the grouped reference picker
@@ -905,7 +904,6 @@ RK-9415	explorer_fallback_for_unknown_tree_container	The fallback and surviving 
 RK-9416	graph_merge_and_join_ink	The M-A/B-C graph should carry both branches between merge and join and paint the primary color at both disc centers
 RK-9417	scm_tree_shows_folder_before_nested_file	SCM tree has no visible compressed lib/sub folder row above a.ts
 RK-9418	search_preview_preserves_space_and_period	The truncated Search preview failed to preserve the last character before the ellipsis for " pixel …"
-RK-9419	explorer_menu_rename_keeps_selection	The renamed c.txt row lost its selection highlight after window reactivation and Enter
 RK-9500	explorer_context_renders_the_polish_copy_path_label	Explorer should display Kopiuj ścieżkę beside ⌥⌘C
 RK-9501	editor_tab_context_renders_the_polish_copy_path_label	Editor title should display Kopiuj ścieżkę beside ⌥⌘C
 RK-9502	palette_theme_query_ranks_the_theme_selector_first	Color theme should select Preferences: Color Theme as the first match

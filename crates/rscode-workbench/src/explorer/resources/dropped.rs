@@ -65,7 +65,7 @@ impl WorkbenchApp {
         let id = BufferId(self.next_buffer_id);
         self.next_buffer_id += 1;
         let absolute = file.to_owned();
-        self.explorer_job_at(parent.to_owned(), move |root| {
+        self.explorer_job_at(parent.to_owned(), false, move |root| {
             let bytes = super::read_workspace_file(root, &absolute)?;
             let buffer = TextBuffer::from_bytes_auto_detect(id, Some(absolute), &bytes);
             Ok(Outcome::FileDropped(drop, Box::new(buffer)))

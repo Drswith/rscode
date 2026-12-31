@@ -172,6 +172,7 @@ fn high_contrast_selection_stays_visible_without_a_second_focus_ring() {
 #[derive(Clone, Copy, Debug)]
 struct FocusZoneState {
     active_zone: FocusZone,
+    open_editors: bool,
     context_menu_target: Option<ContextMenuTarget>,
     context_menu_set_this_frame: bool,
     zone_claimed_this_frame: bool,
@@ -181,6 +182,7 @@ impl Default for FocusZoneState {
     fn default() -> Self {
         Self {
             active_zone: FocusZone::Editor,
+            open_editors: false,
             context_menu_target: None,
             context_menu_set_this_frame: false,
             zone_claimed_this_frame: false,
@@ -213,9 +215,23 @@ pub fn set_focus_zone(zone: FocusZone) {
 /// so post-frame pointer fallback does not immediately overwrite it.
 #[inline]
 pub fn claim_zone(zone: FocusZone) {
+    claim_list(zone, false);
+}
+
+// FilesExplorerFocusCondition excludes Open Editors even though both lists share one zone.
+pub(crate) fn file_tree_focused() -> bool {
+    FOCUS_STATE.with(|c| c.get().active_zone == FocusZone::Explorer && !c.get().open_editors)
+}
+
+pub(crate) fn claim_open_editors() {
+    claim_list(FocusZone::Explorer, true);
+}
+
+fn claim_list(zone: FocusZone, open_editors: bool) {
     FOCUS_STATE.with(|c| {
         let mut st = c.get();
         st.active_zone = zone;
+        st.open_editors = open_editors;
         st.zone_claimed_this_frame = true;
         c.set(st);
     });
@@ -236,6 +252,7 @@ pub fn lock_context_menu_target(zone: FocusZone, target: ContextMenuTarget) {
         let mut st = c.get();
         st.active_zone = zone;
         st.zone_claimed_this_frame = true;
+        st.open_editors = matches!(target, ContextMenuTarget::OpenEditorRow(_));
         st.context_menu_target = Some(target);
         st.context_menu_set_this_frame = true;
         c.set(st);
