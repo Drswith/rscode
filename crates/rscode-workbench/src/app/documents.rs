@@ -127,12 +127,7 @@ impl WorkbenchApp {
     pub fn when_context(&self) -> WhenContext {
         let tab = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref);
         let entry = tab.and_then(|t| self.tab_buffer_entry(t));
-        let mut context = self.compute_live_when_context(tab, entry);
-        context.set(
-            WhenContext::FROZEN_VIEWS_ENABLED,
-            self.resolved_settings().workbench_enable_frozen_views(),
-        );
-        context
+        self.compute_live_when_context(tab, entry)
     }
 
     /// Returns the loaded `ThemeRegistry`.

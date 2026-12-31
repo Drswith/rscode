@@ -470,6 +470,7 @@ impl WorkbenchApp {
         entry: Option<&crate::BufferEntry>,
     ) -> WhenContext {
         let mut ctx = WhenContext::empty();
+        ctx.set(WhenContext::FROZEN_VIEWS_ENABLED, self.resolved_settings().workbench_enable_frozen_views());
         use crate::focus_zone::{FocusZone, current_focus_zone};
         use crate::ViewContainerId;
         let diff = tab.and_then(|t| match t.kind {

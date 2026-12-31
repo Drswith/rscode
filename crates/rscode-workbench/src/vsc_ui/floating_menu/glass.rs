@@ -75,7 +75,7 @@ fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32,
             STROKE_THICKNESS / 2.0
         };
     for (_, id) in app.view_containers.panel_entries() {
-        if id.to_panel_tab().is_some_and(|t| {
+        if !app.view_container_visible(id) || id.to_panel_tab().is_some_and(|t| {
             (t == crate::PanelTab::Problems && !app.problems_visibility)
                 || (bar.unpinned[t as usize] && *id != app.view_containers.active_panel)
         }) {
@@ -443,7 +443,7 @@ fn list_ink(app: &WorkbenchApp, ui: &Ui<'_>, mut add: impl FnMut(f32, f32, f32, 
             .view_containers
             .primary
             .iter()
-            .filter(|id| app.view_containers.activity_icon(id))
+            .filter(|id| app.view_container_visible(id) && app.view_containers.activity_icon(id))
         {
             add(
                 x,

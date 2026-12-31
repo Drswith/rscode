@@ -346,6 +346,10 @@ impl ExtensionIconCache {
 }
 
 #[cfg(test)]
+#[path = "../../tests/support/stored_zip.rs"]
+mod stored_zip;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -363,34 +367,40 @@ mod tests {
     }
 
     #[test]
-    fn decodes_local_svg_icon_to_list_and_detail_bitmaps() {
-        let install_dir = std::env::temp_dir().join(format!("rscode-icon-test-{}", std::process::id()));
-        let icon_dir = install_dir.join("extension");
-        let _ = fs::remove_dir_all(&install_dir);
-        fs::create_dir_all(&icon_dir).unwrap();
-        fs::write(
-            icon_dir.join("icon.svg"),
-            r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#ff0000"/></svg>"##,
-        )
-        .unwrap();
-        fs::write(
-            icon_dir.join("package.json"),
-            r#"{"name":"icons","publisher":"rscode","version":"1.0.0","icon":"icon.svg"}"#,
-        )
-        .unwrap();
-        rscode_vsix::cache_extension_icon(&install_dir, "icon.svg")
-            .unwrap()
-            .expect("cache local icon");
-
-        let (fmt, bytes) = read_extension_icon(&install_dir).expect("read cached icon");
-        let mut cache = ExtensionIconCache::new();
-        cache.install(decode_local("rscode.icons".into(), &install_dir));
-        assert!(cache.get_list_icon("rscode.icons").is_some());
-        assert!(cache.get_detail_icon("rscode.icons").is_some());
-        let rgba = decode_icon_bytes_to_rgba(fmt, &bytes, LIST_ICON_SIZE).unwrap();
-        assert_eq!(rgba.len(), (LIST_ICON_SIZE * LIST_ICON_SIZE * 4) as usize);
-        let mid = ((LIST_ICON_SIZE / 2) * LIST_ICON_SIZE + (LIST_ICON_SIZE / 2)) as usize * 4;
-        assert!(rgba[mid] > 200 && rgba[mid + 3] > 200);
-        let _ = fs::remove_dir_all(install_dir);
+    fn decodes_vsix_icon_fixtures_png_and_svg_to_36x36_rgba() {
+        // A single opaque red RGBA pixel.
+        let png: &[u8] = &[
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
+            0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196,
+            137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240,
+            31, 0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69,
+            78, 68, 174, 66, 96, 130,
+        ];
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#ff0000"/></svg>"##;
+        for (name, icon) in [("icon.png", png), ("icon.svg", svg.as_slice())] {
+            let tmp = std::env::temp_dir().join(format!("rscode-icon-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&tmp);
+            let manifest = format!(r#"{{"name":"icons","publisher":"rscode","version":"1.0.0","icon":"{name}"}}"#);
+            let zip = stored_zip::build_stored_zip(&[
+                ("extension/package.json", manifest.as_bytes()),
+                (&format!("extension/{name}"), icon),
+            ]);
+            let pkg = rscode_vsix::extract_vsix_reader(
+                std::io::Cursor::new(zip), &tmp, rscode_vsix::ArchiveLimits::default(),
+            ).unwrap();
+            let (fmt, bytes) = read_extension_icon(&pkg.install_dir).unwrap();
+            assert_eq!(bytes, icon);
+            let mut cache = ExtensionIconCache::new();
+            cache.install(decode_local(pkg.id.dir_key(), &pkg.install_dir));
+            assert!(cache.get_list_icon(&pkg.id.dir_key()).is_some());
+            assert!(cache.get_detail_icon(&pkg.id.dir_key()).is_some());
+            let list = decode_icon_bytes_to_rgba(fmt, &bytes, LIST_ICON_SIZE).unwrap();
+            let (rgba, _) = decode_icon_pair(fmt, &bytes).unwrap();
+            assert_eq!(list.len(), rgba.len());
+            assert_eq!(rgba.len(), (LIST_ICON_SIZE * LIST_ICON_SIZE * 4) as usize);
+            let mid = ((LIST_ICON_SIZE / 2) * LIST_ICON_SIZE + (LIST_ICON_SIZE / 2)) as usize * 4;
+            assert!(rgba[mid] > 200 && rgba[mid + 3] > 200, "{name}");
+            fs::remove_dir_all(tmp).unwrap();
+        }
     }
 }

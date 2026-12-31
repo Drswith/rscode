@@ -110,7 +110,7 @@ impl WorkbenchApp {
                 if hidden[tab as usize] {
                     self.view_containers.panel_bar.unpinned[tab as usize] = false;
                     self.apply_chrome_context_action(ChromeContextAction::SelectPanelTab(tab));
-                } else if let Some(next) = self.view_containers.panel.iter().filter(|id| self.view_containers.is_container(id))
+                } else if let Some(next) = self.view_containers.panel.iter().filter(|id| self.view_container_visible(id) && self.view_containers.is_container(id))
                     .filter_map(ViewContainerId::to_panel_tab)
                     .find(|t| *t != tab && !hidden[*t as usize] && (*t != PanelTab::Problems || self.problems_visibility))
                 {
@@ -122,6 +122,7 @@ impl WorkbenchApp {
             }
             ChromeContextAction::SelectPanelTab(tab) => {
                 let id = crate::view_containers::ViewContainerId::from_panel_tab(tab);
+                if !self.view_container_visible(&id) { return; }
                 self.panel_tab = tab;
                 self.view_containers.set_active(&id);
                 match self.view_containers.slot_of(&id) {
@@ -270,7 +271,9 @@ pub(crate) fn render_status_bar_entry_menu(
                     let route = m.item(label).checked(visibility.is_visible(id)).id();
                     routes.push((route, StatusBarContextAction::ToggleItem(id)));
                 };
-                toggle(title, item_id);
+                if item_id != StatusBarItemId::RemoteHost || state.frozen_views_enabled {
+                    toggle(title, item_id);
+                }
                 // scm/browser/activity.ts:151 and extensions/git/src/blame.ts:684.
                 if item_id == StatusBarItemId::RemoteHost && state.checkout {
                     toggle("Source Control Checkout", StatusBarItemId::Checkout);

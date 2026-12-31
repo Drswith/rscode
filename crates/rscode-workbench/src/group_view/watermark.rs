@@ -68,6 +68,11 @@ pub(super) fn render(
                     ui.column().w_fill().children(|ui| {
                         let shortcuts =
                             entries.into_iter().filter_map(|(cmd, icon, key, label)| {
+                                if cmd == CommandId::DEBUG_START_CONTINUE
+                                    && !ctx.when_ctx.contains(rscode_workspace::WhenContext::FROZEN_VIEWS_ENABLED)
+                                {
+                                    return None;
+                                }
                                 let chord = ctx.keymap.chord_for(cmd, ctx.when_ctx)?;
                                 let title = NlsKey::new(
                                     "vs/workbench/browser/parts/editor/editorGroupWatermark",

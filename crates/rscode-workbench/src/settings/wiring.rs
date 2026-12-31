@@ -101,6 +101,10 @@ impl WorkbenchApp {
                 self.view_containers.set_active(&crate::view_containers::ViewContainerId::Explorer);
                 self.activity_view = crate::ActivityView::Explorer;
             }
+            if self.view_containers.active_secondary.as_ref().is_some_and(|id| id.is_frozen()) {
+                self.view_containers.active_secondary = None;
+                self.auxiliary_bar_visible = false;
+            }
             if self.view_containers.active_panel.is_frozen() {
                 self.view_containers.set_active(&crate::view_containers::ViewContainerId::Terminal);
                 self.panel_tab = crate::PanelTab::Terminal;

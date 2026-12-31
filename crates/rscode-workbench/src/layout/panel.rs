@@ -48,7 +48,7 @@ impl WorkbenchApp {
         let tab_divider = to_cpui_color(self.colors.tab_divider);
 
         let when_ctx = self.when_context();
-        let Some(active_panel_id) = self.view_containers.active_view(ViewSlot::Panel).cloned() else {
+        let Some(active_panel_id) = self.visible_active_view(ViewSlot::Panel).cloned() else {
             return self.empty_view_slot(ui);
         };
         if active_panel_id == ViewContainerId::Terminal {

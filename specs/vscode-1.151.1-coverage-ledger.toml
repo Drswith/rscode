@@ -570,8 +570,8 @@ notes = "Title and pane action icon toolbars"
 id = "src/vs/base/browser/ui/iconLabel/iconLabel"
 area = "base"
 state = "pure_cpu_semantic_equivalent"
-tests = ["tree_resource_free_folder_and_file_display_theme_icons"]
-notes = "Codicon/Seti/SVG labeled rows"
+tests = ["file_icon_and_history_row_delegate_only_decorative_hits", "seti_and_codicon_fonts_rasterize_key_glyphs_via_skrifa_and_zeno"]
+notes = "Explorer file icon hit area and Seti/Codicon glyph rasterization"
 
 [[units]]
 id = "src/vs/platform/actions/common/actions"
@@ -1769,8 +1769,8 @@ notes = "Bottom/left/right/top panel alignment"
 id = "src/vs/workbench/browser/parts/panel/panelActions"
 area = "workbench"
 state = "pure_cpu_semantic_equivalent"
-tests = ["m12_workbench_sash_drag_and_double_click_reset"]
-notes = "Toggle & maximize panel"
+tests = ["maximizing_panel_hides_editor"]
+notes = "Toggle panel with Cmd+J and maximize it"
 
 [[units]]
 id = "src/vs/workbench/browser/parts/sidebar/sidebarPart"
@@ -1811,8 +1811,8 @@ notes = "Classic/compact/toggle/hidden menubar"
 id = "src/vs/workbench/browser/parts/titlebar/titlebarActions"
 area = "workbench"
 state = "pure_cpu_semantic_equivalent"
-tests = ["title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths"]
-notes = "4 layout control toggles"
+tests = ["with_the_side_bar_on_the_right_the_rightmost_layout_toggle_toggles_it"]
+notes = "Title bar primary and secondary sidebar toggles with right-docked primary"
 
 [[units]]
 id = "src/vs/workbench/browser/parts/views/viewPaneContainer"
@@ -2853,8 +2853,8 @@ notes = "colorCustomizations overlay"
 id = "src/vs/workbench/services/themes/browser/fileIconThemeData"
 area = "workbench"
 state = "pure_cpu_semantic_equivalent"
-tests = ["tree_resource_free_folder_and_file_display_theme_icons"]
-notes = "Seti & SVG icon themes"
+tests = ["seti_and_codicon_fonts_rasterize_key_glyphs_via_skrifa_and_zeno", "custom_svg_icon_theme_rasterizes_and_caches_cpu_bitmaps"]
+notes = "Seti glyph resolution and SVG theme rasterization and caching"
 
 [[units]]
 id = "src/vs/workbench/services/themes/common/tokenClassificationExtensionPoint"
@@ -3817,8 +3817,8 @@ notes = "Toast indeterminate progress bar"
 id = "src/vs/base/browser/ui/selectBox/selectBox"
 area = "base"
 state = "pure_cpu_semantic_equivalent"
-tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
-notes = "VscFloatingMenu select box"
+tests = ["settings_minimap_checkbox_toc_and_select_dropdown"]
+notes = "VscSelect opens the Auto Save dropdown with options and footer"
 
 [[units]]
 id = "src/vs/base/browser/ui/toggle/toggle"
@@ -3838,8 +3838,8 @@ notes = "Hierarchical Outline object tree"
 id = "src/vs/base/browser/ui/tree/media/tree.css"
 area = "base"
 state = "pure_cpu_semantic_equivalent"
-tests = ["tree_resource_free_folder_and_file_display_theme_icons"]
-notes = "Tree expand/collapse chevrons"
+tests = ["tree_root_and_child_rows_after_provider_update"]
+notes = "Collapsed and expanded tree chevrons after provider updates"
 
 [[units]]
 id = "src/vs/base/browser/ui/widget"

@@ -183,11 +183,13 @@ impl WorkbenchApp {
 
         let secondary_ids = &self.view_containers.secondary;
         let active = self.view_containers.active_view(ViewSlot::SecondarySideBar);
-        let visible = |id: &ViewContainerId| self.secondary_tab_visible(id);
+        let preview_visible = self.secondary_tab_visible(&ViewContainerId::Preview);
+        let frozen = self.resolved_settings().workbench_enable_frozen_views();
+        let visible = |id: &ViewContainerId| self.view_containers.is_container(id)
+            && (frozen || !id.is_frozen()) && (*id != ViewContainerId::Preview || preview_visible);
         let active_idx = secondary_ids.iter().position(|id| Some(id) == active && visible(id))
             .or_else(|| secondary_ids.iter().position(visible));
         let count = secondary_ids.iter().filter(|id| visible(id)).count();
-        let preview_visible = visible(&ViewContainerId::Preview);
         let mut dropped = None;
         let mut clicked_tab_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
@@ -221,7 +223,7 @@ impl WorkbenchApp {
                 // An intrinsic row inside a clipping container can leave its tabs with no hit area.
                 ui.row().fill().gap(if compact { 0 } else { 4 }).items_center().overflow_hidden().children(|ui| {
                     for (idx, id) in secondary_ids.iter().enumerate() {
-                        if !self.view_containers.is_container(id) || (*id == ViewContainerId::Preview && !preview_visible) {
+                        if !visible(id) {
                             continue;
                         }
                         let is_active = active_idx == Some(idx);
@@ -329,6 +331,7 @@ impl WorkbenchApp {
         id: &ViewContainerId,
         slot: ViewSlot,
     ) {
+        if !self.view_container_visible(id) { return; }
         let _panel_body = (slot == ViewSlot::Panel).then(|| {
             crate::vsc_ui::tooltip::enter_hover_group(crate::vsc_ui::HoverGroup::PanelBody)
         });
@@ -377,7 +380,7 @@ impl WorkbenchApp {
                 if act != ExtensionsAction::None {
                     self.apply_extensions_action(act);
                 }
-                let ext_cmd = if !self.ext_ui.tree_views.is_empty() {
+                let ext_cmd = if self.resolved_settings().workbench_enable_frozen_views() && !self.ext_ui.tree_views.is_empty() {
                     let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
                     ext_ui::render::render_extension_tree_views(&mut self.ext_ui, ui, &self.active_theme, icons, self.font_kinds)
                 } else {

@@ -137,7 +137,7 @@ impl WorkbenchApp {
                             &self.icon_theme_light
                         };
                         for (idx, id) in self.view_containers.primary.iter().enumerate() {
-                            if !self.view_containers.activity_icon(id) {
+                            if !self.view_container_visible(id) || !self.view_containers.activity_icon(id) {
                                 continue;
                             }
                             let is_active = self.side_bar_visible && active_primary_id == Some(id);

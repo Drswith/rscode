@@ -458,13 +458,16 @@ fn editor_actions_and_close_buttons_are_distinct_tab_stops() {
 }
 
 #[test]
-fn frozen_remote_status_item_is_absent_by_default() {
-    let h = focus("workbench.view.explorer");
-    assert!(
-        h.all(Role::Label)
-            .iter()
-            .all(|e| e.name() != Some("Open a Remote Window"))
-    );
+fn live_status_left_edge_is_the_remote_indicator() {
+    let mut h = focus("workbench.view.explorer");
+    dwell(&mut h, (13., 757.));
+    assert!(h.find(Role::Label, "Open a Remote Window").is_none());
+    h.move_to((500., 400.));
+    h.app.apply_settings_jsonc(Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None).unwrap();
+    h.settle();
+    dwell(&mut h, (13., 757.));
+    assert!(active_tooltip_id().is_some());
+    assert!(h.find(Role::Label, "Open a Remote Window").is_some());
 }
 
 #[test]

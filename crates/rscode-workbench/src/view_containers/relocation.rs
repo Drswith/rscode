@@ -100,6 +100,14 @@ impl WorkbenchApp {
         }
     }
 
+    // Restored selections can predate the setting, including the panel's inline console.
+    pub(crate) fn visible_active_view(&self, slot: ViewSlot) -> Option<&ViewContainerId> {
+        let views = &self.view_containers;
+        views.active_view(slot).filter(|id| self.view_container_visible(id)).or_else(|| {
+            views.views_in(slot).iter().find(|id| views.is_container(id) && self.view_container_visible(id))
+        })
+    }
+
     pub(crate) fn view_visible(&self, id: &ViewContainerId) -> bool {
         let views = &self.view_containers;
         let slot = views.slot_of(id);
@@ -108,7 +116,7 @@ impl WorkbenchApp {
             ViewSlot::SecondarySideBar => self.auxiliary_bar_visible,
             ViewSlot::Panel => self.panel_visible,
         };
-        if !visible || views.collapsed.contains(id) {
+        if !visible || !self.view_container_visible(id) || views.collapsed.contains(id) {
             return false;
         }
         if let Some(pane) = self.explorer_pane(id)
@@ -125,7 +133,7 @@ impl WorkbenchApp {
         ];
         let active = pending.iter().flatten().find(|view| views.slot_of(view) == slot)
             .map(|view| views.container_of(view))
-            .or_else(|| views.active_view(slot));
+            .or_else(|| self.visible_active_view(slot));
         active == Some(views.container_of(id))
     }
 

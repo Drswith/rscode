@@ -131,7 +131,7 @@ pub fn parse_catalog(root: &Value) -> RefCommandCatalog {
         let Some(id) = item.get("id").and_then(Value::as_str) else {
             continue;
         };
-        if id.is_empty() || id.chars().any(char::is_whitespace) || id.starts_with('_') {
+        if id == "panelTitleContext.ports" || id.is_empty() || id.chars().any(char::is_whitespace) || id.starts_with('_') {
             continue;
         }
         // Filter out Copilot/Chat/Agents commands per pure-CPU clean-room policy (`ADR-0009` Decision B).

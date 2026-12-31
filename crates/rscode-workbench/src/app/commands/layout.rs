@@ -60,6 +60,11 @@ const ACTIONS: &[(&str, &str, ChromeContextAction)] = &[
 ];
 
 pub(in crate::app) fn register(commands: &mut CommandRegistry) {
+    commands.register(CommandDescriptor {
+        id: super::SHOW_REMOTE_MENU,
+        category: "Remote",
+        title: "Show Remote Menu",
+    });
     for (id, title) in ACTIONS
         .iter()
         .map(|&(id, title, _)| (CommandId(id), title))
@@ -94,7 +99,7 @@ impl WorkbenchApp {
         let containers: Vec<_> = registry
             .views_in(from)
             .iter()
-            .filter(|id| **id != ViewContainerId::Preview && registry.is_container(id))
+            .filter(|id| **id != ViewContainerId::Preview && self.view_container_visible(id) && registry.is_container(id))
             .cloned()
             .collect();
         let Some(first) = containers.first() else {
@@ -103,7 +108,7 @@ impl WorkbenchApp {
         let active = [to, from]
             .into_iter()
             .filter_map(|slot| registry.active_view(slot))
-            .find(|id| **id != ViewContainerId::Preview)
+            .find(|id| **id != ViewContainerId::Preview && self.view_container_visible(id))
             .unwrap_or(first)
             .clone();
         for id in containers {

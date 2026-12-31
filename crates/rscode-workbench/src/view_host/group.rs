@@ -9,15 +9,16 @@ impl WorkbenchApp {
     pub(super) fn render_group(&mut self, ui: &mut Ui<'_>, root: &View, slot: ViewSlot) -> bool {
         let views = &self.view_containers;
         let order = views.views_in(slot);
-        if !order.iter().any(|id| views.split_pane(root, id)) {
+        let child = |id: &View| views.split_pane(root, id) && self.view_container_visible(id);
+        if !order.iter().any(child) {
             return false;
         }
         let horizontal = slot == ViewSlot::Panel && self.panel_location.is_horizontal();
-        let panes = ui.local(("view-panes", root, &views.children, order), || {
+        let panes = ui.local(("view-panes", self.resolved_settings().workbench_enable_frozen_views(), root, &views.children, order), || {
             Rc::new(
                 order
                     .iter()
-                    .filter(|id| *id == root || views.split_pane(root, id))
+                    .filter(|id| *id == root || child(id))
                     .cloned()
                     .collect::<Vec<_>>(),
             )

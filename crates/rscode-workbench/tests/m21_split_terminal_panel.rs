@@ -386,3 +386,50 @@ fn output_selection_keeps_the_terminal_tab_and_never_renders_ports() {
     assert!(label(&h, "Ports").is_none());
     assert!(h.all(Role::Label).into_iter().all(|el| el.name() != Some("Ports")));
 }
+
+#[test]
+fn output_overflow_owns_the_hidden_tab_hit_area_and_switches_to_it() {
+    use rscode_workbench::vsc_ui::floating_menu::active_menu_rect;
+
+    let mut h = make_harness();
+    h.resize(1100, 800);
+    h.settle();
+    let panel = h.app.last_layout.panel_rect.unwrap();
+    let label = |h: &Harness<WorkbenchApp>, name: &str| {
+        h.all(Role::Label).into_iter()
+            .find(|el| el.name() == Some(name) && el.rect().y >= panel.y && el.rect().y < panel.y + 32.)
+            .map(|el| el.rect())
+    };
+    let terminal = label(&h, "Terminal").unwrap();
+    let output = label(&h, "Output").unwrap();
+    h.click_at((output.x + output.w / 2., output.y + output.h / 2.));
+    h.settle();
+    assert_eq!(h.app.panel_tab, PanelTab::Output);
+    assert!(label(&h, "Terminal").is_none());
+    assert!(label(&h, "Ports").is_none());
+    use rscode_theme::{IconThemeProvider, VsCodeIconTheme};
+    let ellipsis = VsCodeIconTheme::builtin().codicon_char("ellipsis").unwrap().to_string();
+    let more = label(&h, &ellipsis).unwrap();
+    let left = (more.x + more.w / 2. - 14.).floor();
+    let y = more.y + more.h / 2.;
+    for x in [left, left + 14., left + 27.] {
+        assert_eq!(h.move_to((x, y)).cursor, cpui::CursorIcon::Pointer);
+        h.secondary_click_at((x, y));
+        h.frame();
+        assert_eq!(active_menu_rect(), None);
+    }
+    h.click_at((left + 14., y));
+    h.frame();
+    let menu = active_menu_rect().unwrap();
+    let entry = h.all(Role::Label).into_iter()
+        .find(|el| el.name() == Some("Terminal") && menu.contains(el.center().0, el.center().1))
+        .unwrap().center();
+    assert!(h.all(Role::Label).iter().any(|el| el.name() == Some("Debug Console")
+        && menu.contains(el.center().0, el.center().1)));
+    assert!(h.all(Role::Label).iter().all(|el| el.name() != Some("Ports")));
+    h.click_at(entry);
+    h.settle();
+    assert_eq!(h.app.panel_tab, PanelTab::Terminal);
+    assert_eq!(label(&h, "Terminal"), Some(terminal));
+    assert!(label(&h, "Ports").is_none());
+}
