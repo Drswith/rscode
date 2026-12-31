@@ -51,6 +51,16 @@ pub const MENUBAR_TOP_LEVEL_MENUS: [TopLevelMenuId; 8] = [
     TopLevelMenuId::Help,
 ];
 
+pub(super) fn visible_menus(frozen_enabled: bool) -> impl Iterator<Item = TopLevelMenuId> {
+    MENUBAR_TOP_LEVEL_MENUS.into_iter().filter(move |id| frozen_enabled || *id != TopLevelMenuId::Run)
+}
+
+impl crate::WorkbenchApp {
+    pub(super) fn visible_menus(&self) -> impl Iterator<Item = TopLevelMenuId> + use<> {
+        visible_menus(self.resolved_settings().workbench_enable_frozen_views())
+    }
+}
+
 impl TopLevelMenuId {
     /// Returns the compile-time upstream [`NlsKey`] for this top-level menu.
     #[must_use]
@@ -274,10 +284,10 @@ pub struct MenubarSnapshotContext<'a> {
     pub extensions: Option<&'a ExtensionsState>,
 }
 
-/// Complete declarative 8-menu application menu bar snapshot.
+/// Complete declarative application menu bar snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenubarModel {
-    /// Exact 8 top-level menus in canonical `Code - OSS 1.151.1` order.
+    /// Visible top-level menus in canonical `Code - OSS 1.151.1` order.
     pub menus: Vec<TopLevelMenu>,
     /// Localized macOS Application & Window menu labels.
     pub app_menu_labels: AppMenuLabels,
@@ -287,20 +297,25 @@ impl MenubarModel {
     /// Matches the application bundle's display name, independent of the CLI executable.
     pub const APP_NAME: &'static str = "RSCode";
 
-    /// Builds the full 8-menu model from a live [`MenubarSnapshotContext`].
+    /// Builds the visible menu model from a live [`MenubarSnapshotContext`].
     #[must_use]
     pub fn build(ctx: &MenubarSnapshotContext<'_>) -> Self {
-        let tr = |id: TopLevelMenuId| ctx.nls.lookup_plain(id.nls_key()).to_owned();
-        let menus = vec![
-            TopLevelMenu { id: TopLevelMenuId::File, label: tr(TopLevelMenuId::File), items: build_file_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Edit, label: tr(TopLevelMenuId::Edit), items: build_edit_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Selection, label: tr(TopLevelMenuId::Selection), items: build_selection_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::View, label: tr(TopLevelMenuId::View), items: build_view_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Go, label: tr(TopLevelMenuId::Go), items: build_go_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Run, label: tr(TopLevelMenuId::Run), items: build_run_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Terminal, label: tr(TopLevelMenuId::Terminal), items: build_terminal_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Help, label: tr(TopLevelMenuId::Help), items: build_help_menu(ctx) },
-        ];
+        let menus = visible_menus(ctx.when_ctx.contains(WhenContext::FROZEN_VIEWS_ENABLED))
+            .map(|id| TopLevelMenu {
+                id,
+                label: ctx.nls.lookup_plain(id.nls_key()).to_owned(),
+                items: match id {
+                    TopLevelMenuId::File => build_file_menu(ctx),
+                    TopLevelMenuId::Edit => build_edit_menu(ctx),
+                    TopLevelMenuId::Selection => build_selection_menu(ctx),
+                    TopLevelMenuId::View => build_view_menu(ctx),
+                    TopLevelMenuId::Go => build_go_menu(ctx),
+                    TopLevelMenuId::Run => build_run_menu(ctx),
+                    TopLevelMenuId::Terminal => build_terminal_menu(ctx),
+                    TopLevelMenuId::Help => build_help_menu(ctx),
+                },
+            })
+            .collect();
         let _ = ctx.extensions;
         Self {
             menus,
@@ -348,7 +363,7 @@ impl MenubarModel {
         (entries, routes)
     }
 
-    /// Converts all 8 top-level menus into submenus for `compact` hamburger presentation.
+    /// Converts all visible top-level menus into submenus for `compact` hamburger presentation.
     #[must_use]
     pub fn to_compact_vsc_entries(&self) -> (Vec<VscMenuEntry>, Vec<(usize, MenubarAction)>) {
         let mut routes = Vec::new();

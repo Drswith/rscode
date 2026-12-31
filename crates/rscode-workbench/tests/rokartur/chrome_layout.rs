@@ -118,7 +118,7 @@ fn the_command_center_clears_the_menu_bar_in_a_narrow_window() {
     );
     let capsule = capsule.unwrap();
     let back = label(&h, bar(&h), &icon("arrow-left"));
-    let terminal = h.app.menubar_state.last_top_rects[6];
+    let terminal = h.app.menubar_state.last_top_rects[5];
     assert!(
         terminal.right() <= center(back).0 - 11.
             && center(back).0 + 11. <= capsule.x
@@ -137,19 +137,19 @@ fn titles(h: &Desktop) -> usize {
 fn the_windows_menu_bar_overflows_before_the_command_center_and_restores_on_resize() {
     let mut h = classic();
     resize(&mut h, 1920, 600);
-    assert_eq!(titles(&h), 8);
-    h.click_at(center(h.app.menubar_state.last_top_rects[7]));
+    assert_eq!(titles(&h), TITLES.len());
+    h.click_at(center(h.app.menubar_state.last_top_rects[6]));
     h.settle();
-    assert_eq!(h.app.menubar_state.open_menu_idx, Some(7));
+    assert_eq!(h.app.menubar_state.open_menu_idx, Some(6));
     h.key(Key::Escape);
     h.settle();
     resize(&mut h, 1055, 600);
     let folded = titles(&h);
     let center_visible = h.app.last_command_center_rect.is_some();
     resize(&mut h, 1920, 600);
-    assert_eq!(titles(&h), 8);
+    assert_eq!(titles(&h), TITLES.len());
     assert!(
-        folded < 8 && center_visible,
+        folded < TITLES.len() && center_visible,
         "[RK-1623] Expected overflow and command center at 1055px, got {folded} titles and center visible = {center_visible}"
     );
 }
@@ -166,7 +166,7 @@ fn the_windows_toggle_menu_bar_keeps_folded_help_open_after_redraw() {
         let direct = h.app.menubar_state.open_menu_idx;
         let nested = h.app.menubar_state.compact_open_submenu_idx;
         assert!(
-            !help && nested == Some(7),
+            !help && nested == Some(6),
             "[RK-1624] Expected Alt+H to open Help in overflow at 700px, got visible title = {help}, direct = {direct:?}, nested = {nested:?}"
         );
         h.frame();

@@ -37,6 +37,14 @@ impl ViewContainerRegistry {
         self.is_container(view) && !matches!(view, View::ExtensionTree(_))
     }
 
+    pub(crate) fn restore_unfrozen_children(&mut self) {
+        while let Some((child, _)) = self.children.iter()
+            .find(|(child, owner)| !child.is_frozen() && owner.is_frozen())
+        {
+            self.move_to_slot(child.clone(), child.default_slot());
+        }
+    }
+
     pub(super) fn normalize_groups(&mut self) {
         // Older sessions store detached Explorer panes only in the destination slot.
         for (child, parent) in std::mem::take(&mut self.children) {

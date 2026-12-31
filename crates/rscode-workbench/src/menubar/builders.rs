@@ -242,9 +242,6 @@ pub(super) fn build_go_menu(ctx: &MenubarSnapshotContext<'_>) -> Vec<MenubarItem
 
 pub(super) fn build_run_menu(ctx: &MenubarSnapshotContext<'_>) -> Vec<MenubarItem> {
     let t = |k| ctx.nls.lookup_plain(k);
-    if !ctx.when_ctx.contains(rscode_workspace::WhenContext::FROZEN_VIEWS_ENABLED) {
-        return Vec::new();
-    }
     vec![
         cmd_item(ctx, t(nk::MI_START_DEBUG), CommandId::DEBUG_START_CONTINUE, false, true),
         cmd_item(ctx, t(nk::MI_STOP_DEBUG), CommandId::DEBUG_STOP, false, true),

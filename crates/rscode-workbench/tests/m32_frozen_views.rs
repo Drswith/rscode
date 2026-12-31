@@ -112,6 +112,29 @@ fn frozen_secondary_tab_and_body_disappear_after_opt_out() {
 }
 
 #[test]
+fn search_returns_home_when_its_debug_owner_is_hidden() {
+    use rscode_workbench::{QuickInputAction, QuickInputMode, ViewContainerId::{RunAndDebug, Search}};
+    let mut app = WorkbenchApp::new(vec![]);
+    freeze_setting(&mut app, true);
+    app.move_view_to_slot(RunAndDebug, ViewSlot::SecondarySideBar);
+    app.dock_view_in(Search, RunAndDebug);
+    assert_eq!(app.view_containers.container_of(&Search), &RunAndDebug);
+    let mut h = harness(app);
+    freeze_setting(&mut h.app, false);
+    h.settle();
+    let views = &h.app.view_containers;
+    assert_eq!(views.slot_of(&Search), ViewSlot::PrimarySideBar);
+    assert_eq!(views.active_view(ViewSlot::PrimarySideBar), Some(&Search));
+    assert!(h.app.when_context().contains(WhenContext::SEARCH_VIEWLET_VISIBLE));
+    assert!(!h.app.command_enabled(CommandId::VIEW_DEBUG));
+    assert!(h.find(Role::Label, "JavaScript Debug Terminal").is_none());
+    h.app.open_quick_input(QuickInputMode::MoveView, String::new());
+    let items = h.app.quick_input_items();
+    assert!(items.iter().any(|i| i.action == QuickInputAction::MoveView(Search)));
+    assert!(!items.iter().any(|i| i.action == QuickInputAction::MoveView(RunAndDebug)));
+}
+
+#[test]
 fn frozen_menus_command_center_and_palette_follow_setting_without_ports() {
     use rscode_workbench::{
         PanelTab, QuickInputAction, QuickInputMode,
@@ -133,7 +156,9 @@ fn frozen_menus_command_center_and_palette_follow_setting_without_ports() {
                 enabled
             );
         }
-        assert_eq!(menu(TopLevelMenuId::Run).is_empty(), !enabled);
+        assert_eq!(model.menus.iter().any(|m| m.id == TopLevelMenuId::Run), enabled);
+        assert_eq!(model.menus.iter().any(|m| m.label == "Run"), enabled);
+        assert!(model.menus.iter().all(|m| !m.items.is_empty()));
         app.open_quick_input_from_command_center();
         assert_eq!(
             app.quick_input_items()

@@ -375,7 +375,8 @@ fn tab_hover_uses_the_cursor_instead_of_the_middle_of_the_tab() {
     let tab = h
         .all(Role::Label)
         .into_iter()
-        .find(|el| el.name().is_some_and(|name| name.contains("notes.txt")) && el.rect().y < 72.)
+        .filter(|el| (h.app.last_layout.editor_rect.y..72.).contains(&el.rect().y))
+        .find(|el| el.name().is_some_and(|name| name.contains("notes.txt")))
         .expect("the new tab is drawn")
         .rect();
     let count = super::hover_caret_render_count();
@@ -555,15 +556,15 @@ fn identical_split_labels_keep_the_old_card_only_until_mouseout() {
         .apply_settings_jsonc(Some(r#"{"workbench.hover.delay":150}"#), None)
         .unwrap();
     h.app.open_memory_buffer("src/app.ts".into(), "interface Greeting {}", false);
-    h.app
-        .execute_command(CommandId("workbench.action.splitEditor"));
+    h.app.execute_command(CommandId("workbench.action.splitEditor"));
     h.settle();
     let points = |name: &str, tab: bool| {
         let mut points: Vec<_> = h
             .all(Role::Label)
             .into_iter()
-            .filter(|e| e.name() == Some(name) && (e.center().1 < 68.) == tab)
+            .filter(|e| e.name() == Some(name))
             .map(|e| e.center())
+            .filter(|&(_, y)| y >= h.app.last_layout.editor_rect.y && (y < 68.) == tab)
             .collect();
         points.sort_by(|a, b| a.0.total_cmp(&b.0));
         assert_eq!(points.len(), 2, "{name} {tab:?}");

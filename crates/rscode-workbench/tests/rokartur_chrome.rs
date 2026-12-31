@@ -39,13 +39,12 @@ use rscode_workbench::{MenubarModel, WorkbenchApp, menubar::MenubarSnapshotConte
 use rscode_workspace::Platform;
 use std::path::Path;
 
-const TITLES: [&str; 8] = [
+const TITLES: [&str; 7] = [
     "File",
     "Edit",
     "Selection",
     "View",
     "Go",
-    "Run",
     "Terminal",
     "Help",
 ];
@@ -88,7 +87,7 @@ fn the_terminal_menu_lists_the_commands_the_port_has() {
     let app = empty();
     assert!(app.active_terminal().is_none());
     let model = app.build_menubar_model();
-    let menu = &model.menus[6];
+    let menu = &model.menus[5];
     assert_eq!(menu.label, "Terminal");
     let commands = menu
         .items
@@ -198,7 +197,7 @@ fn native_menus_show_keybindings_as_key_equivalents_or_in_the_label() {
 #[ignore = "explicit difference suite"]
 fn the_custom_help_menu_shows_the_update_state_before_about() {
     let model = classic().app.build_menubar_model();
-    let help = model.menus[7]
+    let help = model.menus[6]
         .items
         .iter()
         .map(item_name)
@@ -545,7 +544,7 @@ fn a_native_menu_ignores_compact() {
 // Preserve the menu, action id, title, ordering and enabled state together.
 fn reference_differences(model: &MenubarModel, file: bool) -> Vec<&'static str> {
     let mut different = Vec::new();
-    let mut cursors = [0; 8];
+    let mut cursors = [0; TITLES.len()];
     for (idx, id, expected, enabled) in [
         (0, "workbench.action.files.save", "Save", file),
         (
@@ -575,17 +574,17 @@ fn reference_differences(model: &MenubarModel, file: bool) -> Vec<&'static str> 
             true,
         ),
         (4, "workbench.action.quickOpen", "Go to File...", true),
-        (6, "workbench.action.terminal.new", "New Terminal", true),
+        (5, "workbench.action.terminal.new", "New Terminal", true),
         (
-            6,
+            5,
             "workbench.action.terminal.split",
             "Split Terminal",
             false,
         ),
-        (6, "workbench.action.tasks.runTask", "Run Task...", true),
-        (6, "workbench.action.tasks.build", "Run Build Task...", true),
+        (5, "workbench.action.tasks.runTask", "Run Task...", true),
+        (5, "workbench.action.tasks.build", "Run Build Task...", true),
         (
-            7,
+            6,
             "workbench.action.showCommands",
             "Show All Commands",
             true,

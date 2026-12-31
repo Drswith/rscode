@@ -92,24 +92,15 @@ impl WorkbenchApp {
     /// Hot-rewires editor, Diff, cursor blink, auto-save, index/search filters, terminal,
     /// explorer, git, and problems subsystems from an immutable [`ResolvedSettings`] snapshot.
     pub fn apply_resolved_settings(&mut self, resolved: ResolvedSettings) {
+        if resolved.workbench_enable_frozen_views() != self.resolved_settings().workbench_enable_frozen_views() {
+            self.menubar_state.close_all(true);
+        }
         if resolved.workbench_enable_frozen_views() {
             self.view_containers.enable_frozen_views();
             let tree_ids = self.ext_ui.tree_views.iter().map(|view| view.view_id.clone()).collect::<Vec<_>>();
             self.view_containers.sync_extension_trees(&tree_ids);
         } else {
-            if self.view_containers.active_primary.is_frozen() {
-                self.view_containers.set_active(&crate::view_containers::ViewContainerId::Explorer);
-                self.activity_view = crate::ActivityView::Explorer;
-            }
-            if self.view_containers.active_secondary.as_ref().is_some_and(|id| id.is_frozen()) {
-                self.view_containers.active_secondary = None;
-                self.auxiliary_bar_visible = false;
-            }
-            if self.view_containers.active_panel.is_frozen() {
-                self.view_containers.set_active(&crate::view_containers::ViewContainerId::Terminal);
-                self.panel_tab = crate::PanelTab::Terminal;
-                self.terminal_focused = true;
-            }
+            self.hide_frozen_views();
         }
         let default_eff = EffectiveEditorSettings::from_resolved(&resolved, None);
         let mut lang_map = std::collections::HashMap::with_capacity(ALL_LANGUAGES.len());

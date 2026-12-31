@@ -564,17 +564,16 @@ impl WorkbenchApp {
         {
             app.apply_user_keybindings_jsonc(Some(raw));
         }
-        if let Some(idx) = &app.workspace_index {
-            app.multi_root.ensure_synced_single_folder(idx.root());
+        let ws_root = app.workspace_index.as_ref().map(WorkspaceIndex::root);
+        if let Some(root) = ws_root {
+            app.multi_root.ensure_synced_single_folder(root);
         }
-        if app.settings_path.is_some() || app.workspace_index.is_some() {
-            let ws_root = app.workspace_index.as_ref().map(WorkspaceIndex::root);
-            if let Ok(resolved) = rscode_workspace::ResolvedSettings::load_from_paths(
-                app.settings_path.as_deref(),
-                ws_root,
-            ) {
-                app.apply_resolved_settings(resolved);
-            }
+        if (app.settings_path.is_some() || ws_root.is_some())
+            && let Ok(resolved) = rscode_workspace::ResolvedSettings::load_from_paths(app.settings_path.as_deref(), ws_root)
+        {
+            app.apply_resolved_settings(resolved);
+        } else if loaded_session.is_some() {
+            app.hide_frozen_views();
         }
 
         // Restore session split tree / tabs / cursors (and untitled multi-root workspace).

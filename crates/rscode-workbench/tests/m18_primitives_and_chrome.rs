@@ -96,7 +96,7 @@ fn title_bar_and_command_center_stay_centered_with_custom_classic_menubar() {
     let cc = h.app.last_command_center_rect.expect("command center rect");
     let cc_cx = cc.x + cc.w * 0.5;
     let first_menu = h.app.menubar_state.last_top_rects[0];
-    let last_menu = h.app.menubar_state.last_top_rects[7];
+    let last_menu = h.app.menubar_state.last_top_rects[6];
     assert!(
         (cc_cx - 666.0).abs() <= 1.0,
         "classic menubar mode: command center center_x={cc_cx:.2} (cc={cc:?}, rendered_w={}, first={first_menu:?}, last={last_menu:?}) drifted from 666.0",

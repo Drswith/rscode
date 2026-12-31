@@ -125,9 +125,9 @@ impl Backend {
             let _: () = msg_send![&*ns_app, setServicesMenu: &*services_menu];
             let _ = app_menu;
 
-            // 2. Canonical 8 Vanilla `Code - OSS 1.151.1` menus (inserted before `Window` per HIG).
+            // 2. Visible Vanilla `Code - OSS 1.151.1` menus (inserted before `Window` per HIG).
             let mut help_menu_ref: Option<Retained<AnyObject>> = None;
-            for top in &model.menus {
+            for top in model.menus.iter().filter(|top| !top.items.is_empty()) {
                 if top.id == TopLevelMenuId::Help {
                     let window_item = self.build_window_menu(&ns_app, model);
                     let _: () = msg_send![&*main_menu, addItem: &*window_item];
@@ -457,7 +457,20 @@ unsafe fn rust_string(string: Option<&AnyObject>) -> String {
 }
 
 #[cfg(test)]
-mod mnemonic_tests {
+mod tests {
+    #[test]
+    fn native_menu_refreshes_when_run_visibility_changes() {
+        let mut app = rscode_workbench::WorkbenchApp::new(vec![]);
+        let before = app.menubar_state_fingerprint();
+        let has_run = |app: &rscode_workbench::WorkbenchApp| {
+            app.build_menubar_model().menus.iter().any(|m| m.id == super::TopLevelMenuId::Run)
+        };
+        assert!(!has_run(&app));
+        app.apply_settings_jsonc(Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None).unwrap();
+        assert_ne!(before, app.menubar_state_fingerprint());
+        assert!(has_run(&app));
+    }
+
     use super::strip_trailing_ascii_mnemonic;
 
     #[test]

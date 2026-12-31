@@ -74,7 +74,8 @@ fn mac_application_menu_uses_the_bundle_name_and_primary_palette_shortcut() {
 
 #[test]
 fn menubar_model_matches_vanilla_8_menus_and_submenus() {
-    let app = WorkbenchApp::new(Vec::new());
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.apply_settings_jsonc(Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None).unwrap();
     let model = app.build_menubar_model();
 
     let labels: Vec<&str> = model.menus.iter().map(|m| m.label.as_str()).collect();
@@ -159,7 +160,7 @@ fn menubar_syncs_checked_disabled_shortcuts_and_ext_injection() {
     ));
 
     // Injected extension hook obeys WhenExpr.
-    assert!(find_item(&model.menus[7].items, "Acme Extension Help").is_some());
+    assert!(find_item(&model.menus[6].items, "Acme Extension Help").is_some());
     assert!(find_item(&model.menus[1].items, "Selection Only Ext").is_none());
 
     // Shortcut strings match live keymap dynamically (zero duplication).
@@ -200,9 +201,21 @@ fn classic_mode_hover_switch_and_keyboard_navigation() {
     let mut h = make_harness(MenuBarVisibility::Classic);
     assert!(h.app.menubar_state.rendered_visible);
     assert_eq!(h.app.menubar_state.rendered_mode, Some(MenuBarVisibility::Classic));
-    for label in ["File", "Edit", "Selection", "View", "Go", "Run", "Terminal", "Help"] {
+    for label in ["File", "Edit", "Selection", "View", "Go", "Terminal", "Help"] {
         assert!(h.find(Role::Label, label).is_some(), "missing classic menu label {label}");
     }
+    assert!(h.find(Role::Label, "Run").is_none());
+    h.shortcut(Shortcut::parse("alt-r").unwrap());
+    assert_eq!(h.app.menubar_state.open_menu_idx, None);
+    h.shortcut(Shortcut::parse("alt-t").unwrap());
+    assert_eq!(h.app.menubar_state.open_menu_idx, Some(5));
+    assert!(h.find(Role::Label, "New Terminal").is_some());
+    h.key(Key::Right);
+    assert_eq!(h.app.menubar_state.open_menu_idx, Some(6));
+    h.key(Key::Escape);
+    h.click_at(h.find(Role::Label, "Help").unwrap().center());
+    assert_eq!(h.app.menubar_state.open_menu_idx, Some(6));
+    h.key(Key::Escape);
     let file_rect = h.app.menubar_state.last_top_rects[0];
     let edit_rect = h.app.menubar_state.last_top_rects[1];
     assert!(

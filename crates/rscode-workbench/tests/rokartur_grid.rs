@@ -140,7 +140,10 @@ fn cmd_j_shows_the_saved_panel_below_the_editor() {
 #[test]
 fn maximizing_panel_hides_editor() {
     let (_ws, mut h) = session(false);
-    shortcut(&mut h, "cmd-j");
+    for visible in [true, false, true] {
+        shortcut(&mut h, "cmd-j");
+        assert_eq!(h.app.panel_visible, visible);
+    }
     run(&mut h, MAX_PANEL);
     assert!(h.app.is_panel_maximized());
     assert_eq!(h.app.last_layout.editor_rect.h, 0.);

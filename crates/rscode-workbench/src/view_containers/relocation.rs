@@ -100,6 +100,23 @@ impl WorkbenchApp {
         }
     }
 
+    pub(crate) fn hide_frozen_views(&mut self) {
+        self.view_containers.restore_unfrozen_children();
+        if self.view_containers.active_primary.is_frozen() {
+            self.view_containers.set_active(&ViewContainerId::Explorer);
+            self.activity_view = crate::ActivityView::Explorer;
+        }
+        if self.view_containers.active_secondary.as_ref().is_some_and(|id| id.is_frozen()) {
+            self.view_containers.active_secondary = None;
+            self.auxiliary_bar_visible = false;
+        }
+        if self.view_containers.active_panel.is_frozen() {
+            self.view_containers.set_active(&ViewContainerId::Terminal);
+            self.panel_tab = crate::PanelTab::Terminal;
+            self.terminal_focused = true;
+        }
+    }
+
     // Restored selections can predate the setting, including the panel's inline console.
     pub(crate) fn visible_active_view(&self, slot: ViewSlot) -> Option<&ViewContainerId> {
         let views = &self.view_containers;
