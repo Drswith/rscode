@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use cpui::{Color, CursorIcon, Key, Style, Ui};
 use rscode_dap::DapVariable;
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::debug::DebugState;
 use crate::explorer::row::{RowInteraction, row_menu};
@@ -78,19 +78,8 @@ pub fn render_debug_sidebar(
     let border = to_cpui_color(theme.colors.side_bar_border);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let active_bg = to_cpui_color(theme.colors.list_active_selection_bg);
-    let pal_dbg = crate::vsc_ui::VscPalette::current();
-    let accent = if pal_dbg.modern_ui {
-        if pal_dbg.is_dark {
-            Color::hex(0x48A0C7)
-        } else {
-            Color::hex(0x0069CC)
-        }
-    } else if pal_dbg.is_dark {
-        // `dark_modern.json` `textLink.foreground` (`#4DAAFC`).
-        Color::hex(0x4DAAFC)
-    } else {
-        to_cpui_color(theme.colors.tab_active_border_top)
-    };
+    let pal = crate::vsc_ui::VscPalette::current();
+    let accent = to_cpui_color(theme.colors.text_link_fg);
     let stop_fg = to_cpui_color(theme.colors.editor_error_fg);
 
     let mut action = DebugSidebarAction::None;
@@ -101,20 +90,14 @@ pub fn render_debug_sidebar(
                 ui.container(
                     Style::column()
                         .w_fill()
-                        .px(if pal_dbg.modern_ui { 21 } else { 20 })
-                        .pt(if pal_dbg.modern_ui { 14 } else { 13 })
+                        .px(if pal.modern_ui { 21 } else { 20 })
+                        .pt(if pal.modern_ui { 14 } else { 13 })
                         .gap(14),
                 )
                     .children(|ui| {
                         // `views.css:92-115`: full-width primary welcome button (`max-width: 300px`, no border).
-                        let pal = crate::vsc_ui::VscPalette::current();
-                        let btn_border = if !pal.modern_ui && pal.is_dark {
-                            // `rgba(255,255,255,0.10)` composited over `#0078D4` (`dark_modern.json` `button.border`).
-                            cpui::Color::hex(0x1A86D8)
-                        } else {
-                            cpui::Color::hex(0x000000).alpha(0.0)
-                        };
-                        let btn_border_w = if !pal.modern_ui && pal.is_dark { 1.0 } else { 0.0 };
+                        let btn_border = to_cpui_color(theme.colors.button.border);
+                        let btn_border_w = if btn_border.a > 0.0 { 1.0 } else { 0.0 };
                         let (_, run_r) = ui
                             .container(
                                 Style::row()
@@ -304,11 +287,7 @@ pub fn render_debug_sidebar(
             // Launch config selector and launch.json button (NO permanent fake sidebar debug toolbar!).
             ui.container(Style::row().w_fill().h(26).gap(4).items_center())
                 .children(|ui| {
-                    let play_fg = to_cpui_color(if theme.is_dark {
-                        Rgba8::rgb(0x89D185)
-                    } else {
-                        Rgba8::rgb(0x388A34)
-                    });
+                    let play_fg = to_cpui_color(theme.colors.debug_start_fg);
                     if icon_btn(ui, icons, font_kinds, "debug-start", "▶", play_fg, hover_bg) {
                         action = DebugSidebarAction::StartOrContinue;
                     }
@@ -858,16 +837,8 @@ pub(crate) fn render_floating_debug_toolbar(
     let font_kinds = app.font_kinds;
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let stop_fg = to_cpui_color(theme.colors.editor_error_fg);
-    let play_fg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x89D185)
-    } else {
-        Rgba8::rgb(0x388A34)
-    });
-    let step_fg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x75BEFF)
-    } else {
-        Rgba8::rgb(0x005FB8)
-    });
+    let play_fg = to_cpui_color(theme.colors.debug_start_fg);
+    let step_fg = to_cpui_color(theme.colors.editor_info_fg);
     let bar_w = 180.0_f32;
     let left = ((editor_w - bar_w) * 0.5).max(8.0);
     let mut act = DebugSidebarAction::None;

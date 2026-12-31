@@ -261,7 +261,7 @@ pub fn cpui_theme_from_workbench(colors: &WorkbenchColors, is_dark: bool) -> The
         accent,
         accent_hover: accent,
         accent_active: accent,
-        accent_foreground: Color::hex(0xFFFFFF),
+        accent_foreground: rgba_to_color(colors.button.foreground),
         secondary: hover,
         secondary_foreground: fg,
         selection: sel,

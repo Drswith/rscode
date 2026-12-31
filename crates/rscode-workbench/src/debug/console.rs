@@ -3,7 +3,7 @@
 use crate::panels_shell::surfaces;
 use crate::vsc_ui::action;
 use cpui::{CursorIcon, Key, Style, Ui};
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::ThemePackage;
 
 use crate::debug::DebugOutputKind;
 use crate::vsc_ui::{VscTextInput, vsc_dropdown_menu};
@@ -75,16 +75,8 @@ pub fn render_debug_console(
     let input_border = to_cpui_color(theme.colors.input_border);
     let err_fg = to_cpui_color(theme.colors.editor_error_fg);
     let accent = to_cpui_color(theme.colors.activity_bar_active_border);
-    let eval_fg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x4EC9B0)
-    } else {
-        Rgba8::rgb(0x0E7466)
-    });
-    let echo_fg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x569CD6)
-    } else {
-        Rgba8::rgb(0x005FB8)
-    });
+    let eval_fg = to_cpui_color(theme.colors.text_link_fg);
+    let echo_fg = to_cpui_color(theme.colors.editor_info_fg);
 
     let selected = if view_state.active_channel.is_empty() {
         DEBUG_CONSOLE_CHANNELS[0]

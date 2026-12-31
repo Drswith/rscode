@@ -129,7 +129,7 @@ impl WorkbenchApp {
                         Ok(())
                     });
                     crate::vsc_ui::VscHoverTooltip::show_mouse_label(ui, &heading, hint);
-                    let classic_more_fg = cpui::Color::hex(0xACACAC);
+                    let classic_more_fg = to_cpui_color(self.colors.icon_fg);
                     if is_explorer {
                         let more_fg = if is_modern { muted.alpha(0.83) } else { classic_more_fg };
                         let (_, resp) = ui

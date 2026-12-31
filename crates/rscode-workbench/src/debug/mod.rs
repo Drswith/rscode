@@ -13,7 +13,7 @@ use rscode_dap::{
     DapEvent, DapLaunchConfig, DapScope, DapStackFrame, DapSupervisor, DapVariable,
     load_launch_configs, strip_windows_verbatim_prefix,
 };
-use rscode_theme::Rgba8;
+use rscode_theme::WorkbenchColors;
 use rscode_workspace::{CommandId, WorkspaceIndex};
 
 use crate::editor_canvas::EditorLayout;
@@ -312,10 +312,11 @@ pub fn paint_gutter_debug_markers(
 ) {
     paint_debug_markers_with_layout(
         frame, rect, &EditorLayout::compute(line_count, cell_w), visible_lines,
-        scroll_y, breakpoints, stopped_line_1,
+        scroll_y, breakpoints, stopped_line_1, &WorkbenchColors::vs_dark_defaults(),
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_debug_markers_with_layout(
     frame: &mut Frame<'_>,
     rect: Rect,
@@ -324,13 +325,14 @@ pub(crate) fn paint_debug_markers_with_layout(
     scroll_y: f32,
     breakpoints: Option<&BTreeSet<u32>>,
     stopped_line_1: Option<u32>,
+    colors: &WorkbenchColors,
 ) {
     if breakpoints.is_none_or(BTreeSet::is_empty) && stopped_line_1.is_none() {
         return;
     }
-    let bp_color = to_cpui_color(Rgba8::rgb(0xE51400));
-    let stop_bg = to_cpui_color(Rgba8::rgba(0xE6C0002E));
-    let arrow_color = to_cpui_color(Rgba8::rgb(0xFFCC00));
+    let bp_color = to_cpui_color(colors.debug_breakpoint_fg);
+    let stop_bg = to_cpui_color(colors.debug_stack_frame_bg);
+    let arrow_color = to_cpui_color(colors.debug_stack_frame_fg);
 
     frame.within(rect, |frame| {
         for &(display_row, line_0) in visible_lines {

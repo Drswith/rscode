@@ -9,7 +9,7 @@ use std::time::Instant;
 use cpui::{CursorIcon, Key, Place, Rect, Style, Ui};
 use rscode_core::BufferId;
 use rscode_lsp::{LspRequestId, PureCpuHoverBlock, StyledTextRun};
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
@@ -226,16 +226,8 @@ pub fn render_hover_card(
     let bg = to_cpui_color(colors.quick_input_bg);
     let fg = to_cpui_color(colors.quick_input_fg);
     let border = to_cpui_color(colors.side_bar_border);
-    let code_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x1A1A1A)
-    } else {
-        Rgba8::rgb(0xF3F3F3)
-    });
-    let inline_code_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0xFFFFFF1C)
-    } else {
-        Rgba8::rgba(0x00000014)
-    });
+    let code_bg = to_cpui_color(theme.colors.editor_bg);
+    let inline_code_bg = to_cpui_color(theme.colors.list_hover_bg);
 
     let card_w = 480.0_f32.min((viewport.w - 8.0).max(240.0));
     let est_h = estimate_hover_height(&state.blocks).min((viewport.h - 20.0).max(120.0));

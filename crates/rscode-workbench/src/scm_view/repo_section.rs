@@ -19,7 +19,7 @@ use crate::menus::MenuId;
 use crate::menus::ScmRowContextAction;
 use crate::menus::builders::rows::render_scm_resource_menu;
 use crate::{
-    WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon,
+    WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon_slot,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -333,7 +333,7 @@ pub(super) fn render_scm_file_row(
         .children_with_response(|ui| {
             ui.container(Style::row().w_fill().gap(0).items_center().overflow_hidden())
                 .children(|ui| {
-                    render_resolved_icon(ui, file_icon, font_kinds, icon_bitmaps, 18.0);
+                    render_resolved_icon_slot(ui, file_icon, font_kinds, icon_bitmaps, 18.0, Style::row().size(20, ROW_HEIGHT).center());
                     let name_font = crate::vsc_ui::system_font::system_font();
                     let name_w = ui.font_system().measure(name_font, file_name);
                     ui.text(file_name)

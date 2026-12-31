@@ -6,7 +6,7 @@ use lsp_types::{Diagnostic, DiagnosticSeverity};
 use rscode_core::{Selection, TextBuffer};
 use rscode_lsp::{PositionEncoding, lsp_position_to_char_idx};
 use rscode_syntax::HighlightSpan;
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::ThemePackage;
 
 use super::{CursorStyleMode, RenderWhitespaceMode, char_cell_width};
 use crate::to_cpui_color;
@@ -493,16 +493,8 @@ pub(crate) fn draw_line_diagnostic_squiggles(
         let color = match sev {
             DiagnosticSeverity::ERROR => to_cpui_color(theme.colors.editor_error_fg),
             DiagnosticSeverity::WARNING => to_cpui_color(theme.colors.editor_warning_fg),
-            DiagnosticSeverity::INFORMATION => to_cpui_color(if theme.is_dark {
-                Rgba8::rgb(0x3794FF)
-            } else {
-                Rgba8::rgb(0x1A85FF)
-            }),
-            _ => to_cpui_color(if theme.is_dark {
-                Rgba8::rgba(0x9E9E9ECC)
-            } else {
-                Rgba8::rgba(0x6E6E6ECC)
-            }),
+            DiagnosticSeverity::INFORMATION => to_cpui_color(theme.colors.editor_info_fg),
+            _ => to_cpui_color(theme.colors.editor_ghost_text_fg),
         };
 
         squiggle_path.clear();

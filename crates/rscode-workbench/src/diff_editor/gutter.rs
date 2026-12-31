@@ -76,7 +76,7 @@ pub(crate) fn render(
     }
     let points = ctx.debug.breakpoints_for_path(&state.rel_path);
     if points.is_some() || hint.is_some() {
-        let color = to_cpui_color(rscode_theme::Rgba8::rgb(0xE51400));
+        let color = to_cpui_color(ctx.theme.colors.debug_breakpoint_fg);
         let first = ((state.scroll_y - DIFF_PAD_TOP) / line).floor() as usize;
         let visible = (rect.h / line).ceil() as usize + 1;
         let right = left + DIFF_CENTER_STRIP_W;

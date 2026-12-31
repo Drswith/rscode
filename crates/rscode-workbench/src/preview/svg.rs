@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use cpui::{Bitmap, Color, CursorIcon, Style, Ui};
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::ThemePackage;
 
 use crate::to_cpui_color;
 
@@ -193,11 +193,7 @@ pub fn render_svg_preview(
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let border = to_cpui_color(theme.colors.side_bar_border);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-    let backdrop_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x2A2A2D)
-    } else {
-        Rgba8::rgb(0xEAEAEF)
-    });
+    let backdrop_bg = to_cpui_color(theme.colors.editor_bg);
     let mut action = SvgPreviewAction::None;
 
     ui.container(Style::column().fill().bg(bg).overflow_hidden())

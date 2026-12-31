@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use cpui::{Color, Key, Rect, Style, Ui};
 use rscode_syntax::LanguageId;
-use rscode_theme::{IconThemeProvider, Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{IconThemeProvider, ThemePackage, VsCodeIconTheme};
 use rscode_workspace::GitFileStatus;
 
 use crate::menus::builders::ExplorerMenuCommand;
@@ -277,51 +277,17 @@ pub enum ExplorerAction {
 }
 
 pub(crate) fn git_status_badge(status: GitFileStatus, theme: &ThemePackage) -> Option<(&'static str, Color)> {
-    let is_dark = theme.is_dark;
-    match status {
-        GitFileStatus::Clean | GitFileStatus::Ignored => None,
-        GitFileStatus::Modified => Some(("M", to_cpui_color(theme.colors.git_modified_fg))),
-        GitFileStatus::Untracked => Some((
-            "U",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0x73C991)
-            } else {
-                Rgba8::rgb(0x007100)
-            }),
-        )),
-        GitFileStatus::Added => Some((
-            "A",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0x81B88B)
-            } else {
-                Rgba8::rgb(0x587C0C)
-            }),
-        )),
-        GitFileStatus::Deleted => Some((
-            "D",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0xC74E39)
-            } else {
-                Rgba8::rgb(0xAD0707)
-            }),
-        )),
-        GitFileStatus::Renamed => Some((
-            "R",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0x73C991)
-            } else {
-                Rgba8::rgb(0x007100)
-            }),
-        )),
-        GitFileStatus::Conflicted => Some((
-            "!",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0xE4676B)
-            } else {
-                Rgba8::rgb(0xAD0707)
-            }),
-        )),
-    }
+    let c = &theme.colors;
+    let (label, color) = match status {
+        GitFileStatus::Clean | GitFileStatus::Ignored => return None,
+        GitFileStatus::Modified => ("M", c.git_modified_fg),
+        GitFileStatus::Untracked => ("U", c.git_untracked_fg),
+        GitFileStatus::Added => ("A", c.git_added_fg),
+        GitFileStatus::Deleted => ("D", c.git_deleted_fg),
+        GitFileStatus::Renamed => ("R", c.git_renamed_fg),
+        GitFileStatus::Conflicted => ("!", c.git_conflicting_fg),
+    };
+    Some((label, to_cpui_color(color)))
 }
 
 // fontRamp.css:202-206 overrides decorationsService.ts:121 and iconlabel.css:152.

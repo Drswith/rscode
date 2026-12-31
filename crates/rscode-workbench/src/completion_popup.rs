@@ -253,53 +253,33 @@ pub fn completion_kind_codicon(
     kind: Option<CompletionItemKind>,
     is_dark: bool,
 ) -> (&'static str, Rgba8) {
-    let blue = if is_dark {
-        Rgba8::rgb(0x75BEFF)
+    let colors = if is_dark {
+        &const { rscode_theme::WorkbenchColors::vs_dark_defaults() }
     } else {
-        Rgba8::rgb(0x007ACC)
+        &const { rscode_theme::WorkbenchColors::vs_light_defaults() }
     };
-    let purple = if is_dark {
-        Rgba8::rgb(0xB180D7)
-    } else {
-        Rgba8::rgb(0x652D90)
-    };
-    let orange = if is_dark {
-        Rgba8::rgb(0xEE9D28)
-    } else {
-        Rgba8::rgb(0xD67E00)
-    };
-    let green = if is_dark {
-        Rgba8::rgb(0x89D185)
-    } else {
-        Rgba8::rgb(0x388A34)
-    };
-    let muted = if is_dark {
-        Rgba8::rgb(0xCCCCCC)
-    } else {
-        Rgba8::rgb(0x424242)
-    };
-
-    match kind {
+    let name = match kind {
         Some(CompletionItemKind::METHOD | CompletionItemKind::FUNCTION | CompletionItemKind::CONSTRUCTOR) => {
-            ("symbol-method", purple)
+            "symbol-method"
         }
-        Some(CompletionItemKind::FIELD | CompletionItemKind::PROPERTY) => ("symbol-field", blue),
-        Some(CompletionItemKind::VARIABLE) => ("symbol-variable", blue),
-        Some(CompletionItemKind::CLASS) => ("symbol-class", orange),
-        Some(CompletionItemKind::INTERFACE) => ("symbol-interface", blue),
-        Some(CompletionItemKind::STRUCT) => ("symbol-structure", orange),
-        Some(CompletionItemKind::MODULE) => ("symbol-namespace", muted),
-        Some(CompletionItemKind::ENUM) => ("symbol-enum", orange),
-        Some(CompletionItemKind::ENUM_MEMBER) => ("symbol-enum-member", blue),
-        Some(CompletionItemKind::KEYWORD) => ("symbol-keyword", muted),
-        Some(CompletionItemKind::CONSTANT) => ("symbol-constant", blue),
-        Some(CompletionItemKind::SNIPPET) => ("symbol-snippet", green),
-        Some(CompletionItemKind::TYPE_PARAMETER) => ("symbol-type-parameter", blue),
-        Some(CompletionItemKind::TEXT) => ("symbol-text", muted),
-        Some(CompletionItemKind::FILE) => ("file", muted),
-        Some(CompletionItemKind::FOLDER) => ("folder", muted),
-        _ => ("symbol-misc", muted),
-    }
+        Some(CompletionItemKind::FIELD | CompletionItemKind::PROPERTY) => "symbol-field",
+        Some(CompletionItemKind::VARIABLE) => "symbol-variable",
+        Some(CompletionItemKind::CLASS) => "symbol-class",
+        Some(CompletionItemKind::INTERFACE) => "symbol-interface",
+        Some(CompletionItemKind::STRUCT) => "symbol-structure",
+        Some(CompletionItemKind::MODULE) => "symbol-namespace",
+        Some(CompletionItemKind::ENUM) => "symbol-enum",
+        Some(CompletionItemKind::ENUM_MEMBER) => "symbol-enum-member",
+        Some(CompletionItemKind::KEYWORD) => "symbol-keyword",
+        Some(CompletionItemKind::CONSTANT) => "symbol-constant",
+        Some(CompletionItemKind::SNIPPET) => "symbol-snippet",
+        Some(CompletionItemKind::TYPE_PARAMETER) => "symbol-type-parameter",
+        Some(CompletionItemKind::TEXT) => "symbol-text",
+        Some(CompletionItemKind::FILE) => "file",
+        Some(CompletionItemKind::FOLDER) => "folder",
+        _ => "symbol-misc",
+    };
+    (name, colors.symbol_icon_fg(name))
 }
 
 /// Renders the cursor-following pure-CPU completion popup overlay clamped inside `viewport`.
@@ -390,7 +370,7 @@ pub fn render_completion_popup(
                                     if is_sel {
                                         sel_fg
                                     } else {
-                                        to_cpui_color(entry.icon_color)
+                                        to_cpui_color(colors.symbol_icon_fg(entry.icon_name))
                                     },
                                 );
                                 ui.text(entry.item.label.as_str())

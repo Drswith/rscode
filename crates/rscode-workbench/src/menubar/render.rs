@@ -49,7 +49,7 @@ impl WorkbenchApp {
         let fg = to_cpui_color(self.colors.title_bar_fg);
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let open_bg = to_cpui_color(self.colors.quick_input_list_focus_bg);
-        let open_fg = cpui::Color::hex(0xFFFFFF);
+        let open_fg = to_cpui_color(self.colors.quick_input_list_focus_fg);
         let was_open = self.menubar_state.open_menu_idx;
         let focused_top = self.menubar_state.focused_top_idx;
         let pointer = ui.pointer();
@@ -201,7 +201,7 @@ impl WorkbenchApp {
                     "menu",
                     "≡",
                     14.0,
-                    if is_open { cpui::Color::hex(0xFFFFFF) } else { fg },
+                    if is_open { to_cpui_color(self.colors.quick_input_list_focus_fg) } else { fg },
                 );
             });
         let rect = resp.rect();

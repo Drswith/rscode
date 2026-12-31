@@ -30,28 +30,7 @@ const CIRCLE_STROKE_WIDTH: f32 = 2.0;
 
 /// Upstream `scmHistory.ts` `colorRegistry` palette (`foreground1..5`, ref, remote, tag).
 fn swimlane_color(color_idx: u8, theme: &ThemePackage) -> Color {
-    match color_idx {
-        0 => Color::hex(0xFFB000), // scmGraph.foreground1
-        1 => Color::hex(0xDC267F), // scmGraph.foreground2
-        2 => Color::hex(0x994F00), // scmGraph.foreground3
-        3 => Color::hex(0x40B0A6), // scmGraph.foreground4
-        4 => Color::hex(0xB66DFF), // scmGraph.foreground5
-        5 => {
-            if theme.is_dark {
-                Color::hex(0x3794FF) // historyItemRefColor (chartsBlue)
-            } else {
-                Color::hex(0x1A85FF)
-            }
-        }
-        6 => {
-            if theme.is_dark {
-                Color::hex(0xB180D7) // historyItemRemoteRefColor (chartsPurple)
-            } else {
-                Color::hex(0x652D90)
-            }
-        }
-        _ => Color::hex(0xEA5C00), // historyItemBaseRefColor
-    }
+    to_cpui_color(theme.colors.scm_graph[color_idx.min(7) as usize])
 }
 
 /// Recorded SCM Graph header and body geometry for deterministic M25 tests.
@@ -352,7 +331,7 @@ fn render_ref_capsule(
     font_kinds: WorkbenchFontKinds,
 ) {
     let pill_bg = swimlane_color(git_ref.color_idx, theme);
-    let pill_fg = Color::hex(0xFFFFFF);
+    let pill_fg = to_cpui_color(theme.colors.badge_fg);
     let (icon_name, fallback) = match git_ref.kind {
         GitRefKind::Head => ("target", "◎"),
         GitRefKind::LocalBranch => ("git-branch", "⑂"),
@@ -406,16 +385,8 @@ fn render_commit_details(
             });
         for (fi, file) in details.files.iter().enumerate() {
             let badge_color = match file.status {
-                rscode_workspace::GitFileStatus::Added => to_cpui_color(if theme.is_dark {
-                    rscode_theme::Rgba8::rgb(0x81B88B)
-                } else {
-                    rscode_theme::Rgba8::rgb(0x587C0C)
-                }),
-                rscode_workspace::GitFileStatus::Deleted => to_cpui_color(if theme.is_dark {
-                    rscode_theme::Rgba8::rgb(0xC74E39)
-                } else {
-                    rscode_theme::Rgba8::rgb(0xAD0707)
-                }),
+                rscode_workspace::GitFileStatus::Added => to_cpui_color(theme.colors.git_added_fg),
+                rscode_workspace::GitFileStatus::Deleted => to_cpui_color(theme.colors.git_deleted_fg),
                 _ => to_cpui_color(theme.colors.git_modified_fg),
             };
             let display = file

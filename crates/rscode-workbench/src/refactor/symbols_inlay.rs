@@ -10,7 +10,7 @@ use cpui_render::{Font, Frame};
 use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel, SymbolInformation};
 use rscode_core::BufferId;
 use rscode_lsp::uri_to_path;
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::ThemePackage;
 
 use crate::to_cpui_color;
 
@@ -472,16 +472,8 @@ pub fn paint_line_inlay_hints(
         return;
     }
 
-    let bg: Color = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0x96969628)
-    } else {
-        Rgba8::rgba(0x00000014)
-    });
-    let fg: Color = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0xA6A6A6CC)
-    } else {
-        Rgba8::rgba(0x5A5A5ACC)
-    });
+    let bg: Color = to_cpui_color(theme.colors.list_hover_bg);
+    let fg: Color = to_cpui_color(theme.colors.editor_ghost_text_fg);
 
     // Draw trailing/inline ghost pills cleanly without heap allocation.
     let mut extra_x = 0.0_f32;

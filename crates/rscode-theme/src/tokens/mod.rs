@@ -258,6 +258,26 @@ pub struct WorkbenchColors {
     pub quick_input_bg: Rgba8,
     /// `gitDecoration.modifiedResourceForeground`
     pub git_modified_fg: Rgba8,
+    /// Debugger breakpoint glyph.
+    pub debug_breakpoint_fg: Rgba8,
+    /// Current stack frame marker.
+    pub debug_stack_frame_fg: Rgba8,
+    /// Current stack frame line highlight.
+    pub debug_stack_frame_bg: Rgba8,
+    /// Run and continue actions.
+    pub debug_start_fg: Rgba8,
+    /// Git untracked resource decoration.
+    pub git_untracked_fg: Rgba8,
+    /// Git added resource decoration.
+    pub git_added_fg: Rgba8,
+    /// Git deleted resource decoration.
+    pub git_deleted_fg: Rgba8,
+    /// Git renamed resource decoration.
+    pub git_renamed_fg: Rgba8,
+    /// Git conflicting resource decoration.
+    pub git_conflicting_fg: Rgba8,
+    /// SCM graph lanes and local, remote and base references.
+    pub scm_graph: [Rgba8; 8],
     /// `modernActivityBarItem.hoverBackground`
     pub modern_activity_bar_hover_bg: Rgba8,
     /// `modernActivityBarItem.hoverForeground`
@@ -446,6 +466,25 @@ impl WorkbenchColors {
             status_bar_border: Rgba8::rgb(0x2B2B2B),
             quick_input_bg: Rgba8::rgb(0x222222),
             git_modified_fg: Rgba8::rgb(0xE2C08D),
+            debug_breakpoint_fg: Rgba8::rgb(0xE51400),
+            debug_stack_frame_fg: Rgba8::rgb(0xFFCC00),
+            debug_stack_frame_bg: Rgba8::rgba(0xE6C0002E),
+            debug_start_fg: Rgba8::rgb(0x89D185),
+            git_untracked_fg: Rgba8::rgb(0x73C991),
+            git_added_fg: Rgba8::rgb(0x81B88B),
+            git_deleted_fg: Rgba8::rgb(0xC74E39),
+            git_renamed_fg: Rgba8::rgb(0x73C991),
+            git_conflicting_fg: Rgba8::rgb(0xE4676B),
+            scm_graph: [
+                Rgba8::rgb(0xFFB000),
+                Rgba8::rgb(0xDC267F),
+                Rgba8::rgb(0x994F00),
+                Rgba8::rgb(0x40B0A6),
+                Rgba8::rgb(0xB66DFF),
+                Rgba8::rgb(0x3794FF),
+                Rgba8::rgb(0xB180D7),
+                Rgba8::rgb(0xEA5C00),
+            ],
             modern_activity_bar_hover_bg: Rgba8::rgb(0x28292A),
             modern_activity_bar_hover_fg: Rgba8::rgb(0xEDEDED),
             picker_group_fg: Rgba8::rgb(0x3794FF),
@@ -611,6 +650,25 @@ impl WorkbenchColors {
             status_bar_border: Rgba8::rgb(0xE5E5E5),
             quick_input_bg: Rgba8::rgb(0xF8F8F8),
             git_modified_fg: Rgba8::rgb(0x895503),
+            debug_breakpoint_fg: Rgba8::rgb(0xE51400),
+            debug_stack_frame_fg: Rgba8::rgb(0xFFCC00),
+            debug_stack_frame_bg: Rgba8::rgba(0xE6C0002E),
+            debug_start_fg: Rgba8::rgb(0x388A34),
+            git_untracked_fg: Rgba8::rgb(0x007100),
+            git_added_fg: Rgba8::rgb(0x587C0C),
+            git_deleted_fg: Rgba8::rgb(0xAD0707),
+            git_renamed_fg: Rgba8::rgb(0x007100),
+            git_conflicting_fg: Rgba8::rgb(0xAD0707),
+            scm_graph: [
+                Rgba8::rgb(0xFFB000),
+                Rgba8::rgb(0xDC267F),
+                Rgba8::rgb(0x994F00),
+                Rgba8::rgb(0x40B0A6),
+                Rgba8::rgb(0xB66DFF),
+                Rgba8::rgb(0x1A85FF),
+                Rgba8::rgb(0x652D90),
+                Rgba8::rgb(0xEA5C00),
+            ],
             modern_activity_bar_hover_bg: Rgba8::rgb(0xF2F2F2),
             modern_activity_bar_hover_fg: Rgba8::rgb(0x3B3B3B),
             picker_group_fg: Rgba8::rgb(0x0066BF),

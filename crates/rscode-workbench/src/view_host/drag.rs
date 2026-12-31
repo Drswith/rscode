@@ -207,7 +207,7 @@ impl WorkbenchApp {
                     }
                 }
             }
-            let fill = super::drop_fill(self.is_dark_theme);
+            let fill = crate::vsc_ui::VscPalette::current().side_bar_drop_bg;
             ui.container(
                 Style::row()
                     .absolute()
