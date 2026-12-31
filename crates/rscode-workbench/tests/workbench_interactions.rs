@@ -102,6 +102,39 @@ fn picker_text_menu_ignores_disabled_clicks_and_releases_keys_on_outside_click()
 }
 
 #[test]
+fn opening_a_picker_keeps_the_clicked_status_hint_dismissed_until_motion() {
+    let mut h = desktop();
+    let glyph = VsCodeIconTheme::builtin_for_appearance(true)
+        .codicon_char("remote")
+        .unwrap()
+        .to_string();
+    let bar = h.app.last_layout.status_bar_rect.unwrap();
+    let point = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name() == Some(glyph.as_str()) && bar.contains(e.center().0, e.center().1))
+        .unwrap()
+        .center();
+    let dwell = Duration::from_secs(2);
+    h.move_to(point);
+    h.advance(dwell);
+    assert!(active_tooltip_id().is_some());
+
+    h.click_at(point);
+    h.settle();
+    let picker = h.app.quick_input_rect().unwrap();
+    assert!(!picker.contains(point.0, point.1));
+    h.advance(dwell);
+    assert!(active_tooltip_id().is_none());
+
+    h.key(Key::Escape);
+    h.move_to((point.0, bar.y - 10.0));
+    h.move_to(point);
+    h.advance(dwell);
+    assert!(active_tooltip_id().is_some());
+}
+
+#[test]
 fn only_input_boxes_offer_the_placeholder_as_a_hover() {
     use rscode_workspace::CommandId;
     for (command, expected) in [

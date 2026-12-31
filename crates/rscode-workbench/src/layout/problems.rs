@@ -178,7 +178,7 @@ pub fn render_problems_header_actions(
         crate::vsc_ui::action::bind(ui, &tbl_resp, command, title);
         if tbl_resp.clicked() {
             store.table ^= true;
-            crate::vsc_ui::VscHoverTooltip::enter_surface(ui);
+            crate::vsc_ui::VscHoverTooltip::enter_surface(ui, tbl_resp.rect());
         }
     });
 

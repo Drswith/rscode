@@ -45,6 +45,7 @@ impl WorkbenchApp {
         let height = (2. + title_h + 30. + SEARCH_HEIGHT + SCROLL_HEIGHT).min(win_h - 8.);
         let x = ((win_w - inner) * 0.5).round();
         let y = self.quick_input_top(win_h, height);
+        self.enter_picker_hover(ui, Rect::new(x, y, width, height));
         let items = self
             .cached_quick_input_items(ui)
             .expect("cached terminal icons");

@@ -195,9 +195,13 @@ export function compare(e, r, drift) {
     cursor(v.cursor) !== r.cursor
   )
     found.push('pointer');
-  if (e.phase === 'dwell') {
+  // A picker can open under the pointer, or leave it over the original button.
+  const pickerOpen = (e.phase === 'entry' || e.phase === 'release') && v.quick && r.quick;
+  if (e.phase === 'dwell' || (pickerOpen && 'tip' in v && 'tooltip' in r)) {
     if (v.tip && !r.tooltip) found.push('tip');
     if (!v.tip && r.tooltip) found.push('extraTip');
+  }
+  if (e.phase === 'dwell') {
     if (v.menus.length > 1 !== !!r.submenu) found.push('submenu');
     if (r.delta?.[0] > 0 && r.delta[1] === 0) found.push('paint');
   }
