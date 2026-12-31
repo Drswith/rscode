@@ -295,14 +295,17 @@ fn maximized_panel_occupies_the_full_editor_column() {
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn compact_activity_bar_has_a_forty_pixel_column() {
-    let mut metrics = ShellMetrics::modern_compact();
-    metrics.activity_bar_compact = true;
-    let r = compute_workbench_rects(Rect::new(0., 0., 1024., 770.), reference(), metrics);
-    let rail = r.activity_bar_rect.unwrap();
-    assert!(
-        rail == Rect::new(0., 35., 40., 707.),
-        "[RK-2012] compact rail {rail:?}"
-    );
+    // Upstream sets only layout density. The 768px window leaves 707px for the grid.
+    let metrics = ShellMetrics::modern_compact();
+    let r = compute_workbench_rects(Rect::new(0., 0., 1024., 768.), reference(), metrics);
+    assert_eq!(r.activity_bar_rect.unwrap(), Rect::new(0., 35., 40., 707.));
+
+    // The original adapter also enabled small activity icons in a 770px window.
+    let small = ShellMetrics {
+        activity_bar_compact: true,
+        ..metrics
+    };
+    let r = compute_workbench_rects(Rect::new(0., 0., 1024., 770.), reference(), small);
+    assert_eq!(r.activity_bar_rect.unwrap(), Rect::new(0., 35., 32., 709.));
 }

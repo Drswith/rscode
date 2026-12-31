@@ -227,20 +227,30 @@ impl ShellMetrics {
         if matches!(self.mode, ShellMode::ModernCompact) { width - 4.0 } else { width }
     }
 
-    /// Returns the effective Status Bar height (`28px` Modern, `22px` Classic).
+    /// `statusbarPart.ts` adds 6px to the 22px base in Modern UI, 4px in Compact.
     #[must_use]
     pub const fn status_bar_height(&self) -> f32 {
-        if self.is_modern() {
-            STATUS_BAR_MODERN_HEIGHT
-        } else {
-            STATUS_BAR_CLASSIC_HEIGHT
+        match self.mode {
+            ShellMode::ModernDefault => STATUS_BAR_MODERN_HEIGHT,
+            ShellMode::ModernCompact => STATUS_BAR_CLASSIC_HEIGHT + 4.0,
+            ShellMode::Classic => STATUS_BAR_CLASSIC_HEIGHT,
         }
     }
 
-    /// Returns the effective Status Bar item height (`24px` Modern, `22px` Classic).
+    /// Top and bottom padding from `floatingPanels.css` for the shell-colored status bar.
+    pub(crate) const fn status_bar_padding(&self) -> (f32, f32) {
+        match self.mode {
+            ShellMode::ModernDefault => (0.0, 4.0),
+            ShellMode::ModernCompact => (2.0, 2.0),
+            ShellMode::Classic => (0.0, 0.0),
+        }
+    }
+
+    /// Height shared by the painted items and their hit targets.
     #[must_use]
     pub const fn status_bar_item_height(&self) -> f32 {
-        if self.is_modern() { 24.0 } else { 22.0 }
+        let (top, bottom) = self.status_bar_padding();
+        self.status_bar_height() - top - bottom
     }
 
     /// Returns the effective Pane/Accordion header height (`28px` Modern, `22px` Classic).
@@ -356,6 +366,7 @@ mod tests {
         assert!(!m_def.activity_bar_compact);
         assert_eq!(m_def.activity_bar_width(), 44.0);
         assert_eq!(m_def.status_bar_height(), 28.0);
+        assert_eq!(m_def.status_bar_item_height(), 24.0);
         assert_eq!(m_def.pane_header_height(), 28.0);
         assert_eq!(m_def.editor_tab_height(), 31.0);
         assert_eq!(m_def.header_label("EXPLORER", "Explorer"), "Explorer");
@@ -400,6 +411,8 @@ mod tests {
         assert_eq!(m_cmp.corner_radius, 0.0);
         assert_eq!(m_cmp.spacing, 0.0);
         assert_eq!(m_cmp.activity_bar_width(), 40.0);
+        assert_eq!(m_cmp.status_bar_height(), 26.0);
+        assert_eq!(m_cmp.status_bar_item_height(), 22.0);
         assert_eq!(ShellMetrics { activity_bar_compact: true, ..m_cmp }.activity_bar_width(), 32.0);
         assert!(m_cmp.is_modern());
         assert!(!m_cmp.is_floating_cards());
@@ -418,6 +431,7 @@ mod tests {
         assert_eq!(m_cls.header_label("PROBLEMS", "Problems"), "PROBLEMS");
         assert_eq!(m_cls.activity_bar_width(), 48.0);
         assert_eq!(m_cls.status_bar_height(), 22.0);
+        assert_eq!(m_cls.status_bar_item_height(), 22.0);
         assert_eq!(m_cls.pane_header_height(), 22.0);
         assert_eq!(m_cls.editor_tab_height(), 35.0);
     }
