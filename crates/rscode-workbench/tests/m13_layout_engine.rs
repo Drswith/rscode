@@ -227,11 +227,12 @@ fn strict_four_order_panel_alignment_slicing_geometry() {
         LayoutConfig { panel_alignment: PanelAlignment::Center, ..base },
         metrics,
     );
+    assert_eq!(c.status_bar_rect, Some(Rect::new(0.0, 774.0, 1280.0, 26.0)));
     let sb = c.side_bar_rect.unwrap();
     let aux = c.secondary_side_bar_rect.unwrap();
     let p = c.panel_rect.unwrap();
-    assert_eq!(sb.h, 800.0 - 35.0 - 28.0);
-    assert_eq!(aux.h, 800.0 - 35.0 - 28.0);
+    assert_eq!(sb.h, 800.0 - 35.0 - 26.0);
+    assert_eq!(aux.h, 800.0 - 35.0 - 26.0);
     assert_eq!(p.x, sb.x + sb.w);
     assert_eq!(p.x + p.w, aux.x);
 
@@ -258,7 +259,7 @@ fn strict_four_order_panel_alignment_slicing_geometry() {
     let sb = l.side_bar_rect.unwrap();
     let aux = l.secondary_side_bar_rect.unwrap();
     let p = l.panel_rect.unwrap();
-    assert_eq!(aux.h, 800.0 - 35.0 - 28.0);
+    assert_eq!(aux.h, 800.0 - 35.0 - 26.0);
     assert_eq!(p.x, 0.0);
     assert_eq!(p.x + p.w, aux.x);
     assert_eq!(sb.y + sb.h, p.y);
@@ -272,7 +273,7 @@ fn strict_four_order_panel_alignment_slicing_geometry() {
     let sb = r.side_bar_rect.unwrap();
     let aux = r.secondary_side_bar_rect.unwrap();
     let p = r.panel_rect.unwrap();
-    assert_eq!(sb.h, 800.0 - 35.0 - 28.0);
+    assert_eq!(sb.h, 800.0 - 35.0 - 26.0);
     assert_eq!(p.x, sb.x + sb.w);
     assert_eq!(p.x + p.w, 1280.0);
     assert_eq!(aux.y + aux.h, p.y);

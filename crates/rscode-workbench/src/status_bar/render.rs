@@ -52,6 +52,7 @@ impl WorkbenchApp {
         let normal = (crate::transparent(), fg, hover_fg, hover_bg);
         let bar_h = metrics.status_bar_height();
         let item_h = metrics.status_bar_item_height();
+        let (top, bottom) = metrics.status_bar_padding();
 
         let tab = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref);
         let text_status = !matches!(tab.map(|t| t.kind), Some(crate::TabKind::Terminal { .. }));
@@ -182,7 +183,7 @@ impl WorkbenchApp {
                 ui.container(Style::row().w_fill().h(bar_h)
                     .pl(if is_modern { 12 } else { 8 })
                     .pr(if is_modern { 12 } else { 2 })
-                    .pb(if is_modern { 4 } else { 0 }).items_center().justify_between())
+                    .pt(top).pb(bottom).items_center().justify_between())
                 .children(|ui| {
                     // Left group: Remote, Git Branch, Problems, active chord/LSP status, ext items.
                     ui.row().gap(left_gap).items_center().children(|ui| {

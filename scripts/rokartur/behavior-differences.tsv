@@ -300,7 +300,6 @@ RK-2007	fixed_center_gutters_obey_the_minimum	fixed margins at 1001 (70.5, 70.5)
 RK-2008	narrow_centered_editor_reserves_both_margins	narrow editor margins (0.0, 0.0)
 RK-2009	dragging_below_half_minimum_hides_primary	primary sidebar after drag to 84px (true, Some(170.0))
 RK-2010	oversized_sidebar_drag_reserves_the_editor_minimum	editor minimum column width 200
-RK-2012	compact_activity_bar_has_a_forty_pixel_column	compact rail Rect { x: 0.0, y: 35.0, w: 32.0, h: 707.0 }
 RK-2013	no_folder_starts_with_a_hidden_sidebar	empty window showed the sidebar
 RK-2014	cmd_j_closes_and_unmaximizes_the_panel	closing maximized panel left (false, true)
 RK-2015	dragging_panel_to_the_title_snaps_the_editor	panel snap at title (false, 217.0)
