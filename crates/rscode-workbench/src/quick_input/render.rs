@@ -50,6 +50,13 @@ impl WorkbenchApp {
         self.last_quick_input_rect
     }
 
+    // Response::rect() is empty on the opening frame. Use the incoming overlay bounds.
+    pub(super) fn enter_picker_hover(&self, ui: &Ui<'_>, bounds: cpui::Rect) {
+        if self.last_quick_input_rect.is_none() {
+            crate::vsc_ui::VscHoverTooltip::enter_surface(ui, bounds);
+        }
+    }
+
     pub(super) fn quick_input_top(&self, window_h: f32, picker_h: f32) -> f32 {
         // quickInputController.ts snaps the top edge to 25% regardless of list length.
         if self.quick_input_centered {
@@ -66,9 +73,6 @@ impl WorkbenchApp {
             scrollbar::fade(ui, List::Closed);
             self.last_quick_input_rect = None;
             return;
-        }
-        if self.last_quick_input_rect.is_none() {
-            crate::vsc_ui::VscHoverTooltip::enter_surface(ui);
         }
         let pal = VscPalette::current();
         let modern_ui = pal.modern_ui;
@@ -171,6 +175,7 @@ impl WorkbenchApp {
         let bottom = if is_customize_layout { 12.0 } else { 8.0 };
         let modal_h = header_h + list_h + bottom;
         let modal_y = self.quick_input_top(win_h, modal_h);
+        self.enter_picker_hover(ui, cpui::Rect::new(modal_x, modal_y, modal_w, modal_h));
 
         // quickInput.css clips the partial last row at the outer edge of the list padding.
         let padding = 7.0;

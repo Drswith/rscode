@@ -475,8 +475,11 @@ impl Controller {
 
 impl VscHoverTooltip {
     /// A newly revealed surface can receive a stationary pointer after its opener was clicked.
-    pub(crate) fn enter_surface(ui: &Ui<'_>) {
-        if ui.window_focused() && ui.input().released {
+    pub(crate) fn enter_surface(ui: &Ui<'_>, bounds: Rect) {
+        if ui.window_focused()
+            && ui.input().released
+            && ui.pointer().is_some_and(|(x, y)| bounds.contains(x, y))
+        {
             let mut state = STATE.get();
             state.pointer_dismissed = false;
             STATE.set(state);

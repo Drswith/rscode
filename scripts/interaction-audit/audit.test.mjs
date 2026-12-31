@@ -337,6 +337,19 @@ test('terminal split button uses the innermost adjacent hit pixels and requires 
   assert.throws(() => seam(targets), /split-button/);
 });
 
+test('opening a picker checks both stale opener hints and missing input hints', () => {
+  const state = { menus: [], tabs: [], quick: true, tip: '' };
+  for (const phase of ['entry', 'release']) {
+    const event = { phase, state };
+    const replay = { ...state, tooltip: true };
+    assert.deepEqual(compare(event, replay), ['extraTip']);
+    assert.deepEqual(compare(event, { ...replay, tooltip: false }), []);
+    assert.deepEqual(compare({ phase, state: { ...state, tip: 'Search files' } },
+      { ...replay, tooltip: false }), ['tip']);
+    assert.deepEqual(compare(event, replay, true), ['uncertain']);
+  }
+});
+
 test('a visible picker or two terminals alone do not establish the same result', () => {
   const state = { menus: [], tabs: [], quick: true, pickerRows: ['LF', 'CRLF'] };
   const event = { phase: 'release', state };
