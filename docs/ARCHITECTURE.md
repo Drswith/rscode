@@ -1,9 +1,9 @@
-# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V3.6）
+# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V4.0）
 
-> **状态**：`V1.0–V3.5`（`M0–M24`，`DRS-290–DRS-366`，`v0.3.5`）已**全部已完成 / Done**；当前活跃攻坚里程碑为 **`V3.6`（`M25` / `ADR-0013`：承认 `Route B` 跨引擎物理基线与真机 9 项确定性 UI/交互修复）**
+> **状态**：`V1.0–V3.6`（`M0–M29`、`M31`，`v0.3.6`）已完成；`M30` 全量像素对拍策略正式归档收口，当前活跃战略里程碑为 **`V4.0`（`M32` / `ADR-0014`：路线 B 定稿——`2026 Modern UI` 去脆弱化、零硬编码 `.vsix` 动态生态、六轴自由布局组合矩阵门禁与半成品 UI 诚实冻结）**
 > **开源协议**：`Apache-2.0`
 
-工作台跨引擎验证见[上游脚本、行为测试与 CI 对拍](../scripts/rokartur/README.md)和[分区交互审计](../scripts/interaction-audit/README.md)。这些测试只在本地或 CI 使用隔离的 Electron 参考进程，产品仍由 cpui 纯 CPU 渲染。
+工作台验证自 `V4.0`（`ADR-0014`）起正式退役耗时的 Electron 截图像素对拍流水线，升级为毫秒级纯 Rust **六轴自由布局组合几何不变量矩阵门禁**（`v4_layout_permutation_matrix_gate`）与声明式 `.vsix` 动态主题/图标兼容断言。
 
 ## 一、项目定位与核心刚性红线
 
@@ -114,4 +114,19 @@
   - `M22 [V3.3]`（`DRS-353`–`DRS-355`，Done）：侧栏列表行 `4px` 水平内缩、修改目录 `•` 圆点装饰、一致树缩进导轨、Modern `8px` 内缩手风琴分隔线、`12px` 输入/提交边距；`20px` 侧栏标题栏留白、Modern 命令中心左对齐去放大镜、宽松标签与尾随 `⋯`、`16px` 面包屑、`28px` 状态栏 `pb(4)`、拆分独立 `panel_tab_bar.rs`、底栏 `8px/12px` 与终端 `10px/8px` 内边距；浮动模态顶栏分隔与底边、`Settings` 全宽搜索/内缩 TOC、`Keyboard Shortcuts` `26px` 行边距；Pass 5 四支柱 `180/180` 收敛（`min=0.44%`, `med=5.49%`, `p95=15.82%`, `max=29.22%`）并向下棘轮收紧 Pillar 4 上限（中位数 `<= 6.0%`，`FloatingModalPrefs <= 32.5%`，升版 `v0.3.3`）。
   - `M23 [V3.4]`（`DRS-356`–`DRS-359`，Done，详见 `docs/ADR-0011-v3-4-vscode-src-direct-porting-macos-cua-pair-auto-diff-and-immutable-gate-lock.md`）：本地只读挂载 `$VSCODE_SRC`（`Code - OSS 1.151.1` MIT）直接移植 `.css`/`.ts`/`.test.ts`；构建 macOS 真机双窗口 `CGEvent` 物理输入驱动与 `CGWindowID` 独立抓图 + 连通域自动差异切片器（`scripts/macos-cua-pair/` + `cargo xtask cua-pair`）；彻底清除测试 `h.app.*` 状态注入后门与全宽代码/终端行遮罩；Wave 4 修复 Modern `32px` 标签接缝、`fw_16` 真实点击对齐、Toast Hover `.monaco-list-row:hover` 合成（`07_04` `88.96% → 8.99%`）、`VscSelect` `#297AA0` 列表焦点填充及 `sash.rs` 拖拽捕获，`180/180` 实测 **`median=4.00%` / `p95=12.95%` / `max=16.13%`** 并陡降棘轮上限（中位数 `<= 4.3%`，`PanelSplitTerminal <= 12.0%`，`FloatingModalPrefs <= 17.0%`），以 `scripts/gate-lock.sha256` 封存 4 份不可变门禁文件并发布 `v0.3.4`（4 项跨引擎残差诚实延后至 `M24`）。
   - `M24 [V3.5 Backlog]`（`DRS-360`–`DRS-366`，Done，`v0.3.5`，详见 `docs/ADR-0012-v3-5-144-crop-zero-blindspot-hard-gate-dom-geometry-contract-and-full-workbench-1to1-parity.md`）：针对 `v0.3.4` 审计暴露的局部切片 `0/126` 失守与 6 大显性 UI 偏差，落地四把零逃逸机械锁——强制 `$VSCODE_SRC` 落盘只读校验、补齐 Suite `08` 将局部无掩码切片扩至 `144/144`（`48 × 3`，含 Search Replace 头、SCM `26px` 单行自适应框与 `[✓ Commit | ▾]` 分体按钮、Extensions `42×42` 真实 PNG/SVG 位图图标、Debug 面板、Classic/Modern Tab Hover 内缩胶囊与 `0px` 位移、底栏 `22px` 内缩胶囊）独立 `<= 0.5%` 生死线、`1.0px` 活体 DOM 盒模型与 `2/255` 色板硬断言（拔除 `modern.rs` `28%` 纯黑混色）、失败自动输出三联诊断图（Triptych PNG）以及协调层 SHA-256 冻结防篡改门禁，收官发布 `v0.3.5`。
-  - `M25 [V3.6 Backlog]`（规划就绪，详见 `docs/ADR-0013-v3-6-honest-cross-engine-baseline-and-nine-deterministic-desktop-fixes.md`）：正式追认并固化 `ADR-0012 Route B` 跨渲染引擎物理容差基线（保留双侧紧墨迹 `1px` AA 环、`MAX_FG_PEAK_DELTA = 30` 与文本密集整窗 `1.6%–2.5%` 物理上限，彻底消除纯 CPU `skrifa+zeno` 对战 macOS `CoreText` 的物理死锁），并以毫秒级确定性单测/几何/Token 状态断言一次性清零 macOS 真机实测暴露的 9 项 UI 与交互缺陷（终端 `+` `22×22` 对称悬停热区、终端 `${process}` `zsh` 与 OSC `${sequence}` 标题分离、SCM `Graph` 头部垂直居中 + 全仓 `Codicon` 码位 100% 存在性门禁 + 后台 `git log` 纯 CPU 分支泳道图、Explorer 无尖角悬停与 `VscHoverTooltip` 同帧零跳变尖角、全局 `workbench.hover.delay` `1500ms` 按栏隔离 `HoverGroup`、底栏非激活 Tab Hover 隐藏两侧 `|` 分割线与对称间距、Explorer 固定列宽图标槽目录/文件同轴对齐、桌面端 `SF Pro` 统一激活与平台默认等宽字号、状态栏 `statusBarItem.hoverForeground` 悬停文字提亮），收官发布 `v0.3.6`。
+  - `M25 [V3.6]`（`DRS-375`–`DRS-379`，Done，`v0.3.6`，详见 `docs/ADR-0013-v3-6-honest-cross-engine-baseline-and-nine-deterministic-desktop-fixes.md`）：正式追认并固化 `ADR-0012 Route B` 跨渲染引擎物理容差基线（保留双侧紧墨迹 `1px` AA 环、`MAX_FG_PEAK_DELTA = 30` 与文本密集整窗 `1.6%–2.5%` 物理上限，彻底消除纯 CPU `skrifa+zeno` 对战 macOS `CoreText` 的物理死锁），并以毫秒级确定性单测/几何/Token 状态断言一次性清零 macOS 真机实测暴露的 9 项 UI 与交互缺陷（终端 `+` `22×22` 对称悬停热区、终端 `${process}` `zsh` 与 OSC `${sequence}` 标题分离、SCM `Graph` 头部垂直居中 + 全仓 `Codicon` 码位 100% 存在性门禁 + 后台 `git log` 纯 CPU 分支泳道图、Explorer 无尖角悬停与 `VscHoverTooltip` 同帧零跳变尖角、全局 `workbench.hover.delay` `1500ms` 按栏隔离 `HoverGroup`、底栏非激活 Tab Hover 隐藏两侧 `|` 分割线与对称间距、Explorer 固定列宽图标槽目录/文件同轴对齐、桌面端 `SF Pro` 统一激活与平台默认等宽字号、状态栏 `statusBarItem.hoverForeground` 悬停文字提亮），收官发布 `v0.3.6`。
+
+## 八、V4.0 路线 B 战略收敛：`2026 Modern UI` 去脆弱化、全自由布局矩阵门禁与半成品模块诚实冻结（`M32` / `ADR-0014`）
+
+在完成 `M0–M29` / `M31`（`v0.3.6`）功能铺设与 `M30` 跨引擎像素对拍实验后，项目在 `V4.0`（`M32`，详见 `docs/ADR-0014-v4-0-modern-pill-defragilization-free-layout-matrix-and-honest-feature-freeze.md`）正式确立 **“不与浏览器拼 CSS 黑魔法截图，深耕纯 CPU 现代圆角美学与 VS Code / Cursor 肌肉记忆自由流”** 的路线 B 定稿架构：
+
+1. **`2026 Modern UI` 去脆弱化（对称 `Modern Pill` + 纯净无尾浮层）**：
+   - 保留 `ModernDefault` 悬浮圆角分层卡片（`4px` 间距、`8px` 圆角、`1px` `card_border`、左右自动镜像的 `ActivityBar + PrimarySideBar` 一体式复合卡片）及 `ModernCompact` / `Classic` 模式。
+   - 编辑器与面板选项卡在 Modern 模式下全面统一为四圆角对称内缩胶囊（`Modern Pill`），彻底移除双圆裁剪凹肩（`concave_shoulder`）、跨帧相邻 `:hover` `|` 分割线隐藏与亚像素借位；物理移除 `vsc_ui/tooltip/glass.rs` CPU 高斯模糊与 `render_caret` 旋转菱形尾巴，统一为 `1500ms`/`500ms` 延迟、视口四边自适应防遮挡（完美支持右置/顶置/底置活动栏）的纯净圆角浮层。
+2. **零硬编码与 100% `.vsix` 声明式生态兼容**：
+   - 几何组件严禁硬编码业务颜色与写死图标；100% 动态消费内置及第三方 `.vsix` 颜色主题（含缺失 2026 令牌自动对比度派生）、文件图标主题、产品图标主题、`tree-sitter + syntect` 双轨语法、Open VSX 语言包 NLS 与 `settings.json` / `keybindings.json`。
+3. **100% 保留六轴自由 `Customize Layout` + 多布局组合矩阵门禁**：
+   - 完整保留 `SideBar(Left/Right)`（契合 Cursor 右置资源管理器习惯）、`ActivityBar(Default/Top/Bottom/Hidden)`、`SecondarySideBar`、`Panel(Bottom/Top/Left/Right)` × `Alignment(Center/Justify/Left/Right)` 与跨栏 `Move View` 自由拖拽。
+   - 退役 324 帧黄金截图与 `rokartur` 240 分钟 CI 像素对拍作业，以毫秒级纯 Rust `v4_layout_permutation_matrix_gate` 遍历 `>= 48` 种布局组合 × 3 套主题/图标配置，硬性断言零重叠、恒定 `4px` 卡片间隙、Sash 可命中零遮挡与四边 Tooltip 零越界。
+4. **半成品次级 UI 诚实冻结**：
+   - 移除空壳 `Ports` 面板标签；保留底层无头 `rscode-dap` / `rscode-ext-host` / `rscode-server` Crate，通过 `workbench.experimental.enableFrozenViews`（默认 `false`）默认隐藏未打磨闭环的 `RunAndDebug`、`DebugConsole`、`Remote SSH` UI 与 `wasmi` 动态 `ExtensionTree` UI，使出厂界面纯粹聚焦 **4 大核心侧边栏（Explorer / Search / Source Control / Extensions）+ 3 大核心面板（Problems / Output / Split Terminal）** 的极致顺手体验。
