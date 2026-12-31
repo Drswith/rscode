@@ -39,21 +39,22 @@ pub struct VscInsetTabPillStyle {
 
 impl Default for VscInsetTabPillStyle {
     fn default() -> Self {
+        let palette = super::VscPalette::current();
         Self {
             slot_height: 32.0,
             inset_y: 3.5,
             pad_x: 8.0,
             radius: CORNER_RADIUS_SMALL,
-            bg: Color::hex(0x000000).alpha(0.0),
-            hover_bg: Color::hex(0x202122),
-            fg: Color::hex(0x8C8C8C),
-            hover_fg: Color::hex(0xBFBFBF),
+            bg: crate::transparent(),
+            hover_bg: palette.tab_hover_bg,
+            fg: palette.muted_fg,
+            hover_fg: palette.tab_hover_fg,
             active: false,
         }
     }
 }
 
-/// Uniform 4-corner inset tab pill primitive (zero `.rounded_t`, zero `concave_shoulder`).
+/// Uniform 4-corner inset tab pill primitive.
 pub struct VscInsetTabPill;
 
 impl VscInsetTabPill {

@@ -6,7 +6,6 @@ pub(crate) use content::{breadcrumb_picker, render_breadcrumbs};
 pub(crate) use content::breadcrumb_picker::symbol_preview;
 mod reorder;
 mod tab_actions;
-mod tab_geometry;
 mod tabs;
 mod watermark;
 

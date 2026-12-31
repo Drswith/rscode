@@ -1,7 +1,7 @@
 //! M21 Wave 1C (`DRS-349`) integration tests:
 //! - True side-by-side multi-canvas `TerminalSplitGroup` + `1px` vertical draggable sash
 //! - Independent per-pane `(cols, rows)` resize and `┌ / ├ / └` tree connectors
-//! - Modern bottom panel concave-shoulder connected tabs + `screen-full` maximize button
+//! - Modern bottom panel pill tabs + `screen-full` maximize button
 //! - `Problems` 2-level collapsible tree + `Filter` input
 //! - `Output` & `Debug Console` channel dropdown + filter + scroll-lock/clear actions
 
@@ -310,7 +310,7 @@ fn modern_panel_tabs_and_problems_output_debug_console_upgrades() {
 }
 
 #[test]
-fn connected_panel_items_keep_their_edges_across_hover_click_and_context_menu() {
+fn pill_panel_items_keep_their_edges_across_hover_click_and_context_menu() {
     let mut h = make_harness();
     // Leave all four tabs visible even beside the wider Output toolbar.
     h.resize(1500, 800);
@@ -339,7 +339,7 @@ fn connected_panel_items_keep_their_edges_across_hover_click_and_context_menu() 
     .into_iter()
     .enumerate()
     {
-        // The active predecessor owns the last fractional pixel.
+        // Hit testing starts at the left edge of the full slot.
         let start = (initial[i] - 16.0).ceil();
         for x in start as i32..initial[i].floor() as i32 {
             let point = (x as f32, y);
@@ -410,15 +410,15 @@ fn output_overflow_owns_the_hidden_tab_hit_area_and_switches_to_it() {
     use rscode_theme::{IconThemeProvider, VsCodeIconTheme};
     let ellipsis = VsCodeIconTheme::builtin().codicon_char("ellipsis").unwrap().to_string();
     let more = label(&h, &ellipsis).unwrap();
-    let left = (more.x + more.w / 2. - 14.).floor();
+    let left = (more.x + more.w / 2. - 11.).floor();
     let y = more.y + more.h / 2.;
-    for x in [left, left + 14., left + 27.] {
+    for x in [left, left + 11., left + 21.] {
         assert_eq!(h.move_to((x, y)).cursor, cpui::CursorIcon::Pointer);
         h.secondary_click_at((x, y));
         h.frame();
         assert_eq!(active_menu_rect(), None);
     }
-    h.click_at((left + 14., y));
+    h.click_at((left + 11., y));
     h.frame();
     let menu = active_menu_rect().unwrap();
     let entry = h.all(Role::Label).into_iter()

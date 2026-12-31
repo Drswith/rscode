@@ -22,7 +22,7 @@ use crate::tooltip::workbench_tooltip;
 pub(super) fn render_group_actions(
     ui: &mut Ui<'_>,
     group: &EditorGroup,
-    is_connected: bool,
+    is_modern: bool,
     row_h: f32,
     settings_scope_tab: SettingsScopeTab,
     pal: &TabPalette,
@@ -33,12 +33,12 @@ pub(super) fn render_group_actions(
 ) {
     let group_id = group.id;
     let active_kind = group.active_tab_ref().map(|t| t.kind);
-    let action_fg = if is_connected {
+    let action_fg = if is_modern {
         pal.inactive_fg
     } else {
         crate::to_cpui_color(ctx.theme.colors.editor_fg)
     };
-    let container_style = if is_connected {
+    let container_style = if is_modern {
         Style::row()
             .h(row_h)
             .pr(5)
@@ -49,19 +49,9 @@ pub(super) fn render_group_actions(
         Style::row().h(35.0).pr(12).pt(2).gap(4).items_center()
     };
     ui.container(container_style).children(|ui| {
-        ui.container(
-            Style::row()
-                .absolute()
-                .left(0.0)
-                .right(0.0)
-                .bottom(0.0)
-                .h(1.0)
-                .bg(if is_connected {
-                    pal.card_border
-                } else {
-                    pal.border
-                }),
-        );
+        if !is_modern {
+            ui.container(Style::row().absolute().left(0).right(0).bottom(0).h(1).bg(pal.border));
+        }
         // Top-right `editor-actions` Open JSON buttons for Settings & Keyboard Shortcuts tabs
         // (`ADR-0009` Decision E / `DRS-351`).
         match active_kind {

@@ -282,7 +282,7 @@ fn connected_editor_tabs_use_the_modern_panel_border_override() {
     );
     assert_eq!(
         ShellMetrics::from_resolved(h.app.resolved_settings()).tab_style,
-        EditorTabStyle::Connected
+        EditorTabStyle::Pill
     );
     let actual = h.app.active_theme().colors.card_border;
     assert!(

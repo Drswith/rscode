@@ -320,7 +320,7 @@ pub fn render_timeline_toolbar(
 ) -> bool {
     let muted = to_cpui_color(colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
-    let (_, resp) = ui.container(Style::row().size(18, 18).rounded(3).center())
+    let (_, resp) = ui.container(Style::row().size(22, 22).rounded(4).center())
         .hover(|s| s.bg(hover_bg))
         .children_with_response(|ui| {
             render_codicon(ui, icons, font_kinds, "refresh", "↻", 12.0, muted);

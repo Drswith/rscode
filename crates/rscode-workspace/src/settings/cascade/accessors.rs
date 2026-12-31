@@ -288,7 +288,7 @@ impl ResolvedSettings {
     /// Effective `workbench.experimental.modernUIEditorTabStyle` (`"connected"` | `"pill"`).
     #[must_use]
     pub fn workbench_modern_ui_tab_style(&self) -> String {
-        self.string_or("workbench.experimental.modernUIEditorTabStyle", None, "connected")
+        self.string_or("workbench.experimental.modernUIEditorTabStyle", None, "pill")
     }
     /// Effective `workbench.experimental.modernUIUppercaseViewHeaders`.
     #[must_use]

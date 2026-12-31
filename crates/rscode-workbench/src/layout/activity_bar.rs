@@ -5,7 +5,7 @@ use cpui::{CursorIcon, Style, Ui};
 
 use crate::menus::builders::render_manage_gear_menu;
 use crate::tooltip::workbench_tooltip;
-use crate::{EditorTabStyle, ViewSlot, WorkbenchApp, render_codicon, to_cpui_color, transparent};
+use crate::{ViewSlot, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 impl WorkbenchApp {
     /// Horizontal Activity Bar strip rendered at the top or bottom row of the Primary Side Bar
@@ -16,26 +16,18 @@ impl WorkbenchApp {
         let active_fg = to_cpui_color(self.colors.activity_bar_fg);
         let inactive_fg = to_cpui_color(self.colors.activity_bar_inactive_fg);
         let active_border = to_cpui_color(self.colors.activity_bar_active_border);
-        // paneCompositePart.css:55 and connectedPaneTabs.css:129,147,170.
-        let connected = is_modern && metrics.tab_style == EditorTabStyle::Connected;
-        let active_chip_bg = to_cpui_color(if connected {
-            self.colors.side_bar_bg
-        } else {
-            self.colors.modern_activity_bar_active_bg
-        });
+        let active_chip_bg = to_cpui_color(self.colors.side_bar_bg);
         let border = to_cpui_color(self.colors.side_bar_border);
-        let bg = if connected {
-            to_cpui_color(self.colors.connected_tabs_bg)
-        } else if is_modern {
-            to_cpui_color(self.colors.side_bar_bg)
+        let bg = to_cpui_color(if is_modern {
+            self.colors.connected_tabs_bg
         } else {
-            to_cpui_color(self.colors.activity_bar_bg)
-        };
+            self.colors.activity_bar_bg
+        });
         let when_ctx = self.when_context();
         let tip_side = crate::vsc_ui::VscHoverTooltip::activity_side(self);
         let nls = std::sync::Arc::clone(&self.nls_catalog);
-        let row = metrics.panel_header_height();
-        let (width, height) = if connected { (36, row - 1.) } else { (28, 26.) };
+        let row = metrics.activity_bar_row_height();
+        let (width, height) = if is_modern { (36, row - 1.) } else { (28, 26.) };
         let active = self.view_containers.active_view(ViewSlot::PrimarySideBar);
         let mut clicked = None;
         let mut dropped = None;
@@ -51,7 +43,7 @@ impl WorkbenchApp {
                     Style::row()
                         .w_fill()
                         .h(row - 1.0)
-                        .pl(if connected { 0 } else { 4 })
+                        .pl(if is_modern { 0 } else { 4 })
                         .pr(4)
                         .items_center()
                         .justify_between(),

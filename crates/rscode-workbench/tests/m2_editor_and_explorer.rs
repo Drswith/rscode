@@ -79,7 +79,9 @@ fn m2_e2e_explorer_preview_multicursor_save_find_replace_and_undo_redo() {
     // 3. A single click keeps focus on the file tree. Editing the preview pins it.
     use rscode_workbench::focus_zone::{current_focus_zone, FocusZone};
     assert_eq!(current_focus_zone(), FocusZone::Explorer);
-    let body = harness.app.last_layout.editor_content_rect;
+    harness.settle();
+    // The layout rect includes the tab header and its Close action.
+    let body = harness.app.active_tab_view().unwrap().last_rect;
     harness.click_at((body.x + 100.0, body.y + 12.0));
     harness.settle();
     assert_eq!(current_focus_zone(), FocusZone::Editor);

@@ -13,13 +13,13 @@ use crate::view_containers::{
     ViewContainerId, ViewRelocationAction, ViewSlot,
 };
 use crate::vsc_ui::{
-    PANEL_HEADER_CLASSIC_HEIGHT, PANEL_HEADER_MODERN_HEIGHT,
-    PANEL_TAB_CLASSIC_HEIGHT, PANEL_TAB_MODERN_HEIGHT,
+    CORNER_RADIUS_SMALL, VscInsetTabPillStyle, VscIconButton,
+    PANEL_TAB_CLASSIC_HEIGHT,
 };
 use crate::{PanelTab, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 use super::panel_tab_bar::{
-    render_modern_connected_panel_tab, render_panel_action_divider,
+    render_modern_pill_panel_tab, render_panel_action_divider,
     render_problem_count_badge, panel_label, panel_slot_width,
 };
 
@@ -45,7 +45,7 @@ impl WorkbenchApp {
         let badge_fg = to_cpui_color(self.colors.badge_fg);
         let rail_bg = to_cpui_color(self.colors.connected_tabs_bg);
         let card_border = to_cpui_color(self.active_theme().workbench_card_border());
-        let tab_divider = to_cpui_color(self.colors.tab_divider);
+        let active_pill_bg = to_cpui_color(self.colors.modern_editor_tab_active_bg);
 
         let when_ctx = self.when_context();
         let Some(active_panel_id) = self.visible_active_view(ViewSlot::Panel).cloned() else {
@@ -108,17 +108,13 @@ impl WorkbenchApp {
         };
         let font_kinds = self.font_kinds;
 
-        let hdr_total_h = if is_modern {
-            PANEL_HEADER_MODERN_HEIGHT + 1.0
-        } else {
-            PANEL_HEADER_CLASSIC_HEIGHT
-        };
+        let hdr_total_h = shell_metrics.panel_header_height() + if is_modern { 1. } else { 0. };
         // panelpart.css:11-18: only a bottom panel adjacent to the editor has a top rule.
         let top_rule = !is_modern && self.panel_location == crate::PanelLocation::Bottom
             && last_layout.editor_rect.h > 0.0;
         let hdr_inner_h = if top_rule { hdr_total_h - 1.0 } else { hdr_total_h };
         let tab_h = if is_modern {
-            PANEL_TAB_MODERN_HEIGHT
+            shell_metrics.panel_header_height()
         } else {
             PANEL_TAB_CLASSIC_HEIGHT - 1.0
         };
@@ -172,52 +168,31 @@ impl WorkbenchApp {
                                 .map(|(label, count)| panel_slot_width(ui, is_modern, bar.icons, label, count));
                             // panelPart.ts:152 reserves 44px even for the narrower overflow icon.
                             let slots = crate::vsc_ui::tabs::fitting_tabs(widths, active, available, 44.);
-                            let active_vis_pos = active.and_then(|i| slots.position(i));
                             let total = candidates.clone().count();
                             let overflow = (0..total).any(|i| slots.position(i).is_none());
-                            let mut carry = 0.0;
-                            let mut prev_is_hovered = false;
                             for (pos, entry) in candidates.clone().enumerate() {
-                                let Some(my_vis) = slots.position(pos) else { continue; };
-                                let prev_is_active = active_vis_pos.is_some_and(|a| my_vis > 0 && a + 1 == my_vis);
-                                let next_is_active = active_vis_pos.is_some_and(|a| a == my_vis + 1);
+                                if slots.position(pos).is_none() { continue; }
                                 let (idx, id) = entry;
                                 let label = label_for(idx);
                                 let icon = bar.icons.then(|| id.codicon());
                                 let active = *id == active_panel_id;
                                 let tab_key = 0x7a00_0000_u64 + idx as u64;
                                 let tab_hovered = crate::vsc_ui::hit::ink_hover(ui, tab_key, None);
-                                let show_left_divider = my_vis > 0
-                                    && !active
-                                    && !prev_is_active
-                                    && !tab_hovered
-                                    && !prev_is_hovered;
-                                let show_badge = badge(id) > 0;
-                                let (item, resp) = if is_modern {
-                                    render_modern_connected_panel_tab(
-                                        ui,
-                                        tab_key,
-                                        tab_hovered,
-                                        &mut carry,
-                                        label,
-                                        icon,
+                                let count = badge(id);
+                                let resp = if is_modern {
+                                    let pill = VscInsetTabPillStyle {
+                                        slot_height: tab_h,
+                                        inset_y: (tab_h - 22.) / 2.,
+                                        pad_x: if icon.is_some() { 10. } else { 16. },
+                                        radius: CORNER_RADIUS_SMALL,
+                                        bg: active_pill_bg,
+                                        hover_bg: panel_hover_pill_bg,
+                                        fg: if active { active_fg } else { inactive_fg },
+                                        hover_fg: panel_hover_fg,
                                         active,
-                                        prev_is_active,
-                                        next_is_active,
-                                        show_left_divider,
-                                        tab_h,
-                                        bg,
-                                        rail_bg,
-                                        card_border,
-                                        tab_divider,
-                                        panel_hover_pill_bg,
-                                        active_fg,
-                                        panel_hover_fg,
-                                        inactive_fg,
-                                        show_badge,
-                                        problems_total,
-                                        badge_bg,
-                                        badge_fg,
+                                    };
+                                    render_modern_pill_panel_tab(
+                                        ui, tab_key, tab_hovered, label, icon, pill, count, badge_bg, badge_fg,
                                     )
                                 } else {
                                     let (_, resp) = ui.container(Style::column().h(tab_h).px(10).py(2).justify_between().items_center())
@@ -225,8 +200,8 @@ impl WorkbenchApp {
                                             ui.container(Style::row().h(1)).children(|_| {});
                                             ui.row().gap(4).items_center().children(|ui| {
                                                 let fg = if active || tab_hovered { active_fg } else { inactive_fg };
-                                                panel_label(ui, label, icon, fg, None);
-                                                if show_badge {
+                                                panel_label(ui, label, icon, fg, false);
+                                                if count > 0 {
                                                     render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
                                                 }
                                             });
@@ -237,9 +212,8 @@ impl WorkbenchApp {
                                             }))
                                             .children(|_| {});
                                         });
-                                    (resp.rect(), resp)
+                                    resp
                                 };
-                                prev_is_hovered = tab_hovered;
                                 crate::vsc_ui::hit::record_ink(ui, tab_key, &resp);
                                 let tip_label = if nls.is_empty() {
                                     id.tooltip_label()
@@ -278,7 +252,6 @@ impl WorkbenchApp {
                                 let pt_act = render_panel_title_context_menu(
                                     ui,
                                     &resp,
-                                    item,
                                     id,
                                     nls.as_ref(),
                                     id.to_panel_tab().is_some_and(|t| bar.badge_hidden[t as usize]),
@@ -296,15 +269,11 @@ impl WorkbenchApp {
                             }
 
                             if overflow {
-                                // The icon owns its entire slot, including both fractional edges.
-                                let (_, more) = ui.key("panel-overflow", |ui| {
-                                    ui.container(Style::row().w(28. + carry.ceil()).h(tab_h).center())
-                                        .hover(|s| s.bg(panel_hover_pill_bg))
-                                        .children_with_response(|ui| {
-                                            render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16., inactive_fg);
-                                        })
+                                let more = ui.key("panel-overflow", |ui| {
+                                    VscIconButton::show(ui, panel_hover_pill_bg, |ui, _| {
+                                        render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16., inactive_fg);
+                                    })
                                 });
-                                if more.hovered() { ui.set_cursor(CursorIcon::Pointer); }
                                 tab_secondary_clicked |= more.secondary_clicked();
                                 tooltip::workbench_tooltip(ui, &more, "Additional Views", None, Side::Top, keymap, when_ctx);
                                 crate::vsc_ui::action::button(ui, &more, "panel.tabs", true);
@@ -321,22 +290,6 @@ impl WorkbenchApp {
                                     clicked_idx = Some(idx);
                                 }
                             }
-
-                            // Trailing rail carrying bottom 1px border.
-                            if is_modern {
-                                ui.container(Style::row().w_fill().h(tab_h).bg(rail_bg))
-                                    .children(|ui| {
-                                        ui.container(
-                                            Style::row()
-                                                .absolute()
-                                                .left(0.0)
-                                                .right(0.0)
-                                                .bottom(0.0)
-                                                .h(1.0)
-                                                .bg(card_border),
-                                        );
-                                    });
-                            }
                         });
 
                     ui.container(
@@ -348,17 +301,6 @@ impl WorkbenchApp {
                             .bg(if is_modern { rail_bg } else { transparent() }),
                     )
                     .children(|ui| {
-                        if is_modern {
-                            ui.container(
-                                Style::row()
-                                    .absolute()
-                                    .left(0.0)
-                                    .right(0.0)
-                                    .bottom(0.0)
-                                    .h(1.0)
-                                    .bg(card_border),
-                            );
-                        }
                         if active_panel_id == ViewContainerId::Terminal
                             && show_terminal_title
                             && let Some(index) = panel_terminal
@@ -430,30 +372,18 @@ impl WorkbenchApp {
                             } else {
                                 ("screen-full", "⤢", "Maximize Panel Size")
                             };
-                            // part.css: each Classic action owns its 4px trailing margin.
-                            ui.row().gap(if is_modern { 4 } else { 0 }).children(|ui| {
-                                let margin = if is_modern { 0 } else { 4 };
-                                let global_button = Style::row().w(22 + margin).pr(margin).h(22).rounded(4).center();
-                                let (_, max_resp) = ui
-                                    .container(global_button)
-                                    .hover(|s| s.bg(hover_bg))
-                                    .children_with_response(|ui| {
-                                        render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 16.0, panel_action_fg);
-                                    });
+                            ui.row().gap(4).pr(if is_modern { 0 } else { 4 }).children(|ui| {
+                                let max_resp = VscIconButton::show(ui, hover_bg, |ui, _| {
+                                    render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 16.0, panel_action_fg);
+                                });
                                 crate::vsc_ui::action::bind(ui, &max_resp, "workbench.action.toggleMaximizedPanel", max_tip);
-                                if max_resp.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
                                 if crate::vsc_ui::action::button(ui, &max_resp, "panel.actions", true) {
                                     maximize_clicked = true;
                                 }
 
-                                let (_, close_resp) = ui
-                                    .container(global_button)
-                                    .hover(|s| s.bg(hover_bg))
-                                    .children_with_response(|ui| {
-                                        render_codicon(ui, icons, font_kinds, "close", "×", 16.0, panel_action_fg);
-                                    });
+                                let close_resp = VscIconButton::show(ui, hover_bg, |ui, _| {
+                                    render_codicon(ui, icons, font_kinds, "close", "×", 16.0, panel_action_fg);
+                                });
                                 tooltip::workbench_tooltip(
                                     ui,
                                     &close_resp,
@@ -464,9 +394,6 @@ impl WorkbenchApp {
                                     when_ctx,
                                 );
                                 crate::vsc_ui::action::context(ui, &close_resp, "workbench.action.closePanel");
-                                if close_resp.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
                                 if crate::vsc_ui::action::button(ui, &close_resp, "panel.actions", true) {
                                     close_clicked = true;
                                 }
@@ -474,6 +401,9 @@ impl WorkbenchApp {
                         });
                     });
                 });
+            if is_modern {
+                ui.container(Style::row().absolute().left(0).right(0).bottom(0).h(1).bg(card_border));
+            }
             if !tab_secondary_clicked {
                 let ca = menus::builders::render_chrome_visibility_menu(
                     ui,
@@ -588,14 +518,13 @@ enum PanelTitleMenuAction {
 fn render_panel_title_context_menu(
     ui: &mut Ui<'_>,
     resp: &cpui::Response,
-    item: cpui::Rect,
     id: &ViewContainerId,
     nls: &rscode_workspace::nls::NlsCatalog,
     badge_hidden: bool,
     can_hide: bool,
 ) -> PanelTitleMenuAction {
     let mut routes: Vec<(usize, PanelTitleMenuAction)> = Vec::new();
-    let chosen = crate::vsc_ui::floating_menu::composite_item_menu(ui, resp, item, |menu| {
+    let chosen = crate::vsc_ui::floating_menu::composite_item_menu(ui, resp, resp.rect(), |menu| {
         routes.push((menu.item("Configure Keybinding").id(), PanelTitleMenuAction::ConfigureKeybinding));
         if let Some(tab) = id.to_panel_tab() {
             let hide = menu.item(format!("Hide '{}'", id.localized_title(nls))).disabled(!can_hide);

@@ -230,8 +230,7 @@ pub fn compute_workbench_rects(
     }
 
     if let Some(primary) = out.primary_outer_rect {
-        // part.ts:413,422: the composite header/footer uses the same area height as the title.
-        let row = metrics.panel_header_height().min(primary.h);
+        let row = metrics.activity_bar_row_height().min(primary.h);
         match config.activity_bar_location {
             ActivityBarLocation::Top if !config.zen_mode => {
                 let (ab, sb) = slice_top(primary, row);

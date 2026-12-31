@@ -2,11 +2,12 @@
 use cpui::{Rect, Response, Style, Ui};
 
 use crate::editor_groups::{EditorGroup, EditorTab};
-use crate::shell_metrics::{EditorTabStyle, ShellMetrics};
+use crate::shell_metrics::ShellMetrics;
 use crate::vsc_ui::{VscPalette, scroll_area::compute_thumb_geometry};
 
 pub(super) const SHRINK: f32 = 80.;
 pub(super) const FIT: f32 = 120.;
+const PILL_INSET: f32 = 6.;
 const MAX_FIT: f32 = 400.;
 
 // multieditortabscontrol.css:216–220. The 1px separator is a separate node.
@@ -25,7 +26,6 @@ pub(super) fn classic_slot(
     }
 }
 
-// connectedEditorTabs.css:634–636 reserves both shoulders before clipping the title.
 fn modern_slot(ui: &Ui<'_>, tab: &EditorTab, metrics: ShellMetrics, width: f32) -> Option<f32> {
     if !metrics.is_modern() {
         return None;
@@ -33,13 +33,7 @@ fn modern_slot(ui: &Ui<'_>, tab: &EditorTab, metrics: ShellMetrics, width: f32) 
     if tab.is_sticky && metrics.shrink_pinned_tabs {
         return Some(SHRINK);
     }
-    let connected = metrics.tab_style == EditorTabStyle::Connected;
-    let shoulders = if connected {
-        2. * (super::SHOULDER_RADIUS + crate::vsc_ui::STROKE_THICKNESS)
-    } else {
-        0.
-    };
-    let available = (width - shoulders).max(0.);
+    let available = (width - PILL_INSET).max(0.);
     let limit = if metrics.fit_tabs {
         available.min(MAX_FIT)
     } else {
@@ -67,7 +61,7 @@ pub(super) fn render(
 ) -> Response {
     let key = ("tab-scroll", group.id);
     let old = ui.local_mut(key, Scroll::default, |s| *s);
-    let pill = metrics.is_modern() && metrics.tab_style == EditorTabStyle::Pill;
+    let inset = if metrics.is_modern() { PILL_INSET } else { 0. };
     let count = group.sticky_count();
     let fixed_prefix = |width: f32| {
         if metrics.shrink_pinned_tabs && width - count as f32 * SHRINK >= FIT {
@@ -95,7 +89,7 @@ pub(super) fn render(
                 .w_fill()
                 .items_center()
                 .offset(-old.offset, 0);
-            ui.container(if pill { row.pl(6).gap(4) } else { row })
+            ui.container(if metrics.is_modern() { row.pl(inset).gap(4) } else { row })
                 .children(|ui| {
                     for (idx, item) in group.tabs.iter().enumerate().skip(pinned) {
                         let slot = modern_slot(ui, item, metrics, width);
@@ -111,7 +105,7 @@ pub(super) fn render(
                     tail(ui);
                 });
         });
-        let available = viewport.rect().w;
+        let available = (viewport.rect().w - inset).max(0.);
         if ui
             .pointer()
             .is_some_and(|(x, y)| viewport.rect().contains(x, y))
@@ -130,7 +124,7 @@ pub(super) fn render(
         }
         viewport
     });
-    let available = viewport.rect().w;
+    let available = (viewport.rect().w - inset).max(0.);
     state.width = response.rect().w;
     let mut offset = old.offset;
     if (state.active != old.active || state.extent != old.extent || state.width != old.width)
