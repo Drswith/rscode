@@ -31,6 +31,7 @@ struct MinimapBitmapCache {
     theme_id: String,
     is_dark: bool,
     default_fg: Option<Rgba8>,
+    syntax_hash: u64,
     columns: u32,
     height_px: u32,
     max_draw_lines: u32,
@@ -51,6 +52,7 @@ impl Default for MinimapBitmapCache {
             theme_id: String::new(),
             is_dark: true,
             default_fg: None,
+            syntax_hash: 0,
             columns: 0,
             height_px: 0,
             max_draw_lines: 0,
@@ -58,6 +60,16 @@ impl Default for MinimapBitmapCache {
             rgba: Vec::new(),
         }
     }
+}
+
+fn minimap_syntax_hash(theme: &ThemePackage) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    theme.syntax_table.len().hash(&mut h);
+    for style in &theme.syntax_table {
+        style.fg.map(|c| (c.r, c.g, c.b, c.a)).hash(&mut h);
+    }
+    h.finish()
 }
 
 fn minimap_sample_hash(buf: &TextBuffer, line_count: u32) -> u64 {
@@ -240,6 +252,7 @@ pub(super) fn paint_editor_minimap_with_tabs(
         if columns > 0 && height_px > 0 && (frame.scale() - 1.0).abs() < f32::EPSILON {
             let len_bytes = buf.rope().len_bytes();
             let sample_hash = minimap_sample_hash(buf, line_count);
+            let syntax_hash = minimap_syntax_hash(theme);
             BITMAP_CACHE.with_borrow_mut(|cache| {
                 let valid = cache.buffer_id == syntax.buffer_id
                     && cache.buffer_version == buf.version()
@@ -250,6 +263,7 @@ pub(super) fn paint_editor_minimap_with_tabs(
                     && cache.sample_hash == sample_hash
                     && cache.is_dark == theme.is_dark
                     && cache.default_fg == Some(default_fg_rgba)
+                    && cache.syntax_hash == syntax_hash
                     && cache.columns == columns
                     && cache.height_px == height_px
                     && cache.max_draw_lines == max_draw_lines
@@ -320,6 +334,7 @@ pub(super) fn paint_editor_minimap_with_tabs(
                     }
                     cache.is_dark = theme.is_dark;
                     cache.default_fg = Some(default_fg_rgba);
+                    cache.syntax_hash = syntax_hash;
                     cache.columns = columns;
                     cache.height_px = height_px;
                     cache.max_draw_lines = max_draw_lines;
@@ -464,4 +479,46 @@ pub(super) fn paint_editor_minimap_with_tabs(
             frame.rect(slider, color.alpha(color.a * 0.5));
         }
     });
+}
+
+#[test]
+fn minimap_cache_invalidates_on_token_color_customizations() {
+    use rscode_syntax::{LanguageId, SyntaxEngine};
+
+    let id = BufferId(9001);
+    let buf = TextBuffer::from_str(id, "fn main() {}\n");
+    let syntax = SyntaxEngine::new().parse_full(id, buf.version(), LanguageId::Rust, buf.rope());
+    let base = ThemePackage::dark_2026();
+    let custom = base.with_token_color_customizations(&serde_json::json!({
+        "keywords": "#FF00AA"
+    }));
+    assert_eq!(base.id, custom.id);
+    assert_eq!(base.is_dark, custom.is_dark);
+    assert_eq!(base.colors.editor_fg, custom.colors.editor_fg);
+
+    let fonts = cpui::FontSet::default();
+    let mut renderer = cpui_render::Renderer::offscreen_with(
+        MINIMAP_TOTAL_WIDTH,
+        32.0,
+        1.0,
+        to_cpui_color(base.colors.editor_bg),
+        &fonts,
+    )
+    .unwrap();
+    let rect = Rect::new(0.0, 0.0, MINIMAP_TOTAL_WIDTH, 32.0);
+    let sample = |r: &mut cpui_render::Renderer, theme: &ThemePackage| {
+        let img = r.draw_transparent(MINIMAP_TOTAL_WIDTH, 32.0, |frame| {
+            paint_editor_minimap(frame, rect, &buf, &syntax, theme, 0.0, 20.0, 32.0);
+        });
+        let px = img.pixels[8];
+        [(px >> 16) & 0xff, (px >> 8) & 0xff, px & 0xff]
+    };
+
+    let before = sample(&mut renderer, &base);
+    let after = sample(&mut renderer, &custom);
+    assert_ne!(before, after, "minimap cache must invalidate when tokenColorCustomizations changes");
+    assert!(
+        after[2] > before[2] + 15 && after[1] + 40 < before[1],
+        "expected custom #FF00AA keyword shift, before={before:?} after={after:?}"
+    );
 }
