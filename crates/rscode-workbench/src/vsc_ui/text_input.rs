@@ -7,7 +7,7 @@
 //! - `src/vs/base/browser/ui/toggle/toggle.css`
 //!
 //! Wraps `ui.text_input(value).unframed()` inside a single `1px`-bordered `ui.row()` container
-//! (`26px` height per `specs/vscode-1.151.1-live-dom.json`, Modern `4px` / Classic `2px` radius).
+//! (`26px` height per `specs/vscode-1.151.1-ref/ref-dom-boxes.json`, Modern `4px` / Classic `2px` radius).
 //! Guarantees:
 //! - Zero double border (inner `text_input` is strictly `.unframed()`)
 //! - Zero `3px` outer glow halo (focus uses `.focus_within(|s| s.border(1.0, pal.focus_border))`)

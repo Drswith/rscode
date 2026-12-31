@@ -15,7 +15,7 @@ run = "cargo check --workspace --all-targets"
 
 [tasks."gate:test"]
 description = "Run all workspace unit, integration, zero-alloc, and headless cpui-test suites"
-run = "python3 -B scripts/rokartur/cleanup.py -- cargo test --workspace --no-fail-fast"
+run = "cargo test --workspace --no-fail-fast"
 
 [tasks."gate:clippy"]
 description = "Run Clippy across all workspace crates and targets with -D warnings"
@@ -24,7 +24,6 @@ run = "cargo clippy --workspace --all-targets -- -D warnings"
 [tasks.gate]
 description = "Run the complete rscode local quality and compliance gate suite"
 depends = ["gate:guardrails", "gate:deny", "gate:check", "gate:test", "gate:clippy"]
-run = "python3 -B scripts/rokartur/cleanup.py"
 
 [tasks.bench]
 description = "Run release-mode bare-metal performance benchmarks with strict SLA assertions"

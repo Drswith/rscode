@@ -3,7 +3,7 @@
 //! Zero external crates, `#![forbid(unsafe_code)]`. Supports non-interlaced and Adam7-interlaced
 //! 8-bit Grayscale (`0`), RGB (`2`), Indexed Palette (`3`, with `tRNS`), Grayscale+Alpha (`4`),
 //! and RGBA (`6`) PNGs, reusing the RFC 1951 DEFLATE inflation algorithm from
-//! `crates/xtask/src/visual_audit/png_codec.rs`.
+//! A focused decoder kept local to extension icon loading.
 
 const PNG_SIG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 const MAX_DIMENSION: u32 = 4096;

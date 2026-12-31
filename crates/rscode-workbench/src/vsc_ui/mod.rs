@@ -68,7 +68,7 @@ pub use tooltip::{
     reset_hover_tooltip_state,
 };
 
-// Typed pixel metrics synchronized with live Electron `specs/vscode-1.151.1-live-dom.json`.
+// Typed pixel metrics synchronized with live Electron `specs/vscode-1.151.1-ref/ref-dom-boxes.json`.
 
 /// `--vscode-cornerRadius-small` (`4px`).
 pub const CORNER_RADIUS_SMALL: f32 = 4.0;

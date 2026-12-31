@@ -1,6 +1,6 @@
 //! Pure-CPU Title Bar rendering for `classic`, `compact`, and revealed `toggle` menu bars.
 //!
-//! Uses exact DOM geometry from `specs/vscode-1.151.1-live-dom.json`:
+//! Uses exact DOM geometry from `specs/vscode-1.151.1-ref/ref-dom-boxes.json`:
 //! - `menu_bar_classic`: height `22px`, `px(8)`, corner radius `4px`, font size `13px`
 //! - `menu_bar_compact`: `22px × 22px`, corner radius `4px`, `codicon-menu` (`≡`)
 //! - Zero heap allocations when closed or suppressed (`native_menubar_active` / `Hidden` / unrevealed `Toggle`).

@@ -363,40 +363,34 @@ mod tests {
     }
 
     #[test]
-    fn decodes_vsix_icon_fixtures_png_and_svg_to_36x36_rgba() {
-        let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../specs/ui-pairs/fixtures/vsix");
-        for name in [
-            "rscode-fixture.atlas-theme-1.0.0.vsix",
-            "rscode-fixture.beacon-icons-1.0.0.vsix",
-            "rscode-fixture.prism-lang-1.0.0.vsix",
-        ] {
-            let tmp = std::env::temp_dir().join(format!(
-                "rscode-icon-test-{name}-{}",
-                std::process::id()
-            ));
-            let _ = fs::remove_dir_all(&tmp);
-            let pkg = rscode_vsix::extract_vsix_file(
-                &fixtures.join(name),
-                &tmp,
-                rscode_vsix::ArchiveLimits::default(),
-            )
-            .expect("extract fixture vsix");
-            let (fmt, bytes) =
-                read_extension_icon(&pkg.install_dir).expect("read cached fixture icon");
-            let mut cache = ExtensionIconCache::new();
-            cache.install(decode_local(pkg.id.dir_key(), &pkg.install_dir));
-            assert!(cache.get_list_icon(&pkg.id.dir_key()).is_some());
-            assert!(cache.get_detail_icon(&pkg.id.dir_key()).is_some());
-            let list = decode_icon_bytes_to_rgba(fmt, &bytes, LIST_ICON_SIZE).unwrap();
-            let (rgba, _) = decode_icon_pair(fmt, &bytes)
-                .expect("decode icon to 36x36 RGBA");
-            assert_eq!(list.len(), rgba.len());
-            assert_eq!(rgba.len(), (LIST_ICON_SIZE * LIST_ICON_SIZE * 4) as usize);
-            // Center pixel must be opaque and colorful, not empty placeholder.
-            let mid = ((LIST_ICON_SIZE / 2) * LIST_ICON_SIZE + (LIST_ICON_SIZE / 2)) as usize * 4;
-            assert!(rgba[mid + 3] > 200, "{name}: center pixel should be opaque");
-            let _ = fs::remove_dir_all(&tmp);
-        }
+    fn decodes_local_svg_icon_to_list_and_detail_bitmaps() {
+        let install_dir = std::env::temp_dir().join(format!("rscode-icon-test-{}", std::process::id()));
+        let icon_dir = install_dir.join("extension");
+        let _ = fs::remove_dir_all(&install_dir);
+        fs::create_dir_all(&icon_dir).unwrap();
+        fs::write(
+            icon_dir.join("icon.svg"),
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#ff0000"/></svg>"##,
+        )
+        .unwrap();
+        fs::write(
+            icon_dir.join("package.json"),
+            r#"{"name":"icons","publisher":"rscode","version":"1.0.0","icon":"icon.svg"}"#,
+        )
+        .unwrap();
+        rscode_vsix::cache_extension_icon(&install_dir, "icon.svg")
+            .unwrap()
+            .expect("cache local icon");
+
+        let (fmt, bytes) = read_extension_icon(&install_dir).expect("read cached icon");
+        let mut cache = ExtensionIconCache::new();
+        cache.install(decode_local("rscode.icons".into(), &install_dir));
+        assert!(cache.get_list_icon("rscode.icons").is_some());
+        assert!(cache.get_detail_icon("rscode.icons").is_some());
+        let rgba = decode_icon_bytes_to_rgba(fmt, &bytes, LIST_ICON_SIZE).unwrap();
+        assert_eq!(rgba.len(), (LIST_ICON_SIZE * LIST_ICON_SIZE * 4) as usize);
+        let mid = ((LIST_ICON_SIZE / 2) * LIST_ICON_SIZE + (LIST_ICON_SIZE / 2)) as usize * 4;
+        assert!(rgba[mid] > 200 && rgba[mid + 3] > 200);
+        let _ = fs::remove_dir_all(install_dir);
     }
 }

@@ -62,13 +62,13 @@ pub const DEFAULT_CARD_RADIUS: f32 = 8.0;
 pub const DEFAULT_CARD_SPACING: f32 = 4.0;
 /// Standard Classic Activity Bar width in logical pixels.
 pub const ACTIVITY_BAR_WIDTH: f32 = 48.0;
-/// Modern UI Activity Bar width in logical pixels (`specs/vscode-1.151.1-live-dom.json`).
+/// Modern UI Activity Bar width in logical pixels (`specs/vscode-1.151.1-ref/ref-dom-boxes.json`).
 pub const ACTIVITY_BAR_MODERN_WIDTH: f32 = 44.0;
 /// Compact Activity Bar width in logical pixels (`workbench.activityBar.compact = true`).
 pub const COMPACT_ACTIVITY_BAR_WIDTH: f32 = 36.0;
 /// Classic Status Bar height in logical pixels.
 pub const STATUS_BAR_CLASSIC_HEIGHT: f32 = 22.0;
-/// Modern UI Status Bar height in logical pixels (`specs/vscode-1.151.1-live-dom.json`).
+/// Modern UI Status Bar height in logical pixels (`specs/vscode-1.151.1-ref/ref-dom-boxes.json`).
 pub const STATUS_BAR_MODERN_HEIGHT: f32 = 28.0;
 
 /// Copyable shell geometry and chrome configuration snapshot consumed on every frame.
