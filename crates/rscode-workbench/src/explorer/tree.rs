@@ -396,6 +396,10 @@ pub(super) fn render_inline_input(
     edit: &mut ExplorerInlineEdit,
     depth: u16,
 ) -> ExplorerAction {
+    render_name_input(ui, edit, depth, false)
+}
+
+fn render_name_input(ui: &mut Ui<'_>, edit: &mut ExplorerInlineEdit, depth: u16, is_dir: bool) -> ExplorerAction {
     let indent = 6.0 + f32::from(depth) * 14.0;
     let placeholder = match edit.kind {
         InlineEditKind::NewFile => "New file name...",
@@ -416,6 +420,11 @@ pub(super) fn render_inline_input(
                 autofocus,
             )
             .response;
+            if autofocus && edit.kind == InlineEditKind::Rename {
+                // explorerViewer.ts:1068 selects the filename up to its last non-leading dot.
+                let end = edit.input.rfind('.').filter(|&dot| !is_dir && dot > 0).unwrap_or(edit.input.len());
+                ui.select_text(&resp, 0..end);
+            }
             edit.focused = resp.focused();
             if resp.focused() {
                 if ui.take_key(Key::Enter) {

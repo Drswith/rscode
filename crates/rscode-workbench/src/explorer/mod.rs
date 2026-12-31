@@ -53,6 +53,14 @@ impl WorkbenchApp {
         }
     }
 
+    pub(crate) fn cancel_explorer_inline(&mut self) {
+        if self.explorer_inline.take().is_some_and(|e| e.kind == InlineEditKind::Rename) {
+            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
+        } else {
+            self.focus_editor_pending = true;
+        }
+    }
+
     pub(crate) fn apply_explorer_action(&mut self, action: ExplorerAction, ui: &mut Ui<'_>) {
         match action {
             ExplorerAction::None => {}
@@ -65,7 +73,16 @@ impl WorkbenchApp {
                 }
             }
             ExplorerAction::OpenFile { rel_path, preview } => {
-                self.open_file(&rel_path, preview);
+                if self.open_file(&rel_path, preview) {
+                    // listService.ts:730,751 keeps focus on a single click, never on a double click.
+                    if preview {
+                        ui.clear_focus();
+                        self.focus_editor_pending = false;
+                        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
+                    } else {
+                        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Editor);
+                    }
+                }
             }
             ExplorerAction::BeginCreateFile { parent_dir } => {
                 if let Some(index) = &mut self.workspace_index {
@@ -97,6 +114,7 @@ impl WorkbenchApp {
                 rel_path,
                 current_name,
             } => {
+                self.focus_editor_pending = false;
                 self.explorer_inline = Some(ExplorerInlineEdit {
                     kind: InlineEditKind::Rename,
                     base_dir: rel_path.parent().map_or_else(PathBuf::new, Path::to_path_buf),
@@ -167,10 +185,7 @@ impl WorkbenchApp {
             ExplorerAction::ExtensionCommand(cmd) => {
                 self.invoke_extension_command(&cmd);
             }
-            ExplorerAction::CancelInline => {
-                self.explorer_inline = None;
-                self.focus_editor_pending = true;
-            }
+            ExplorerAction::CancelInline => self.cancel_explorer_inline(),
             ExplorerAction::SubmitInline => {
                 self.commit_explorer_inline();
             }
@@ -286,29 +301,9 @@ impl WorkbenchApp {
                 }
             }
             InlineEditKind::Rename => {
-                let new_rel = if edit.base_dir.as_os_str().is_empty() {
-                    PathBuf::from(name)
-                } else {
-                    edit.base_dir.join(name)
-                };
-                let old_rel = edit.target_rel;
-                if new_rel == old_rel {
-                    return;
-                }
-                match index.rename_entry(&old_rel, &new_rel) {
-                    Ok(_) => {
-                        let (abs_old, abs_new) = self
-                            .workspace_index
-                            .as_ref()
-                            .map(|i| (i.root().join(&old_rel), i.root().join(&new_rel)))
-                            .unzip();
-                        self.rename_open_tabs(&old_rel, &new_rel, abs_new.clone());
-                        if let (Some(old_p), Some(new_p)) = (abs_old, abs_new) {
-                            self.record_local_history_on_rename(old_p, new_p);
-                        }
-                        self.refresh_git_scm();
-                    }
-                    Err(err) => self.last_settings_error = Some(err.to_string()),
+                let new_rel = edit.base_dir.join(name);
+                if new_rel != edit.target_rel {
+                    self.rename_explorer_resource(edit.target_rel, new_rel);
                 }
             }
         }

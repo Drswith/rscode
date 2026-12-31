@@ -2,6 +2,7 @@
 mod compare;
 mod dropped;
 mod editor;
+mod rename;
 mod roots;
 #[cfg(target_os = "macos")]
 mod trash;
@@ -16,6 +17,7 @@ use rscode_workspace::{MultiRootGitAggregator, MultiRootWorkspace, WorkspaceInde
 
 pub(crate) struct Job {
     root: PathBuf,
+    pub(crate) before_watch: bool,
     result: Receiver<Result<Outcome, String>>,
 }
 
@@ -31,6 +33,7 @@ enum Outcome {
     Notice(String),
     Confirmed(Transfer),
     Moved(PathBuf),
+    Rename(Result<(PathBuf, PathBuf), String>),
     #[cfg(target_os = "macos")]
     TrashConfirmed(trash::Request),
     #[cfg(target_os = "macos")]
@@ -66,12 +69,13 @@ impl WorkbenchApp {
             );
             return;
         };
-        self.explorer_job_at(index.root().to_owned(), work);
+        self.explorer_job_at(index.root().to_owned(), false, work);
     }
 
     fn explorer_job_at(
         &mut self,
         root: PathBuf,
+        before_watch: bool,
         work: impl FnOnce(&Path) -> Result<Outcome, String> + Send + 'static,
     ) {
         if self.multi_root.explorer_job.is_some() {
@@ -90,7 +94,7 @@ impl WorkbenchApp {
                 let _ = tx.send(work(&target));
                 wake();
             }) {
-            Ok(_) => self.multi_root.explorer_job = Some(Job { root, result }),
+            Ok(_) => self.multi_root.explorer_job = Some(Job { root, result, before_watch }),
             Err(e) => self.explorer_notice(NotificationSeverity::Error, e.to_string()),
         }
     }
@@ -150,6 +154,7 @@ impl WorkbenchApp {
                     "The workspace changed during this operation.".into(),
                 );
             }
+            Ok(Outcome::Rename(result)) => self.finish_explorer_rename(result),
             #[cfg(target_os = "macos")]
             Ok(Outcome::TrashConfirmed(request)) => self.submit_explorer_trash(request),
             #[cfg(target_os = "macos")]

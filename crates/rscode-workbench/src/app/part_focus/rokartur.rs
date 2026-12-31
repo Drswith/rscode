@@ -7,13 +7,13 @@ use std::{fs, path::PathBuf};
 type Window = Harness<WorkbenchApp>;
 const PANEL: &str = "workbench.action.togglePanel";
 const PROBLEMS: &str = "workbench.actions.view.problems";
-struct Folder(PathBuf);
+pub(super) struct Folder(pub(super) PathBuf);
 impl Drop for Folder {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
     }
 }
-fn window() -> (Folder, Window) {
+pub(super) fn window() -> (Folder, Window) {
     let path = std::env::temp_dir().join(format!(
         "rscode-nav-{}-{:?}",
         std::process::id(),

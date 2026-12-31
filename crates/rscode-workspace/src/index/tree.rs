@@ -312,7 +312,12 @@ impl WorkspaceIndex {
         self.rebuild_tree(dirs, files);
     }
 
-    pub(super) fn rename_entry_in_memory(&mut self, old_rel: &Path, new_rel: &Path) {
+    /// Applies a successful [`Self::rename_entry_on_disk`] to this index without disk access.
+    pub fn rename_entry_in_memory(&mut self, old_rel: &Path, new_rel: &Path) {
+        // A watcher can report one or both paths before the worker result arrives.
+        if old_rel == new_rel || !self.path_to_node.contains_key(old_rel) {
+            return;
+        }
         let is_dir = self
             .path_to_node
             .get(old_rel)
@@ -369,7 +374,11 @@ impl WorkspaceIndex {
             }
         }
 
-        self.fuzzy.rename_entry(old_rel, new_rel);
+        if self.path_to_node.contains_key(new_rel) {
+            self.fuzzy = crate::fuzzy::FuzzyIndex::from_rel_paths(files.clone());
+        } else {
+            self.fuzzy.rename_entry(old_rel, new_rel);
+        }
         self.rebuild_tree(dirs, files);
     }
 

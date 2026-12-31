@@ -265,7 +265,6 @@ fn explorer_drag_to_folder_shows_child() {
     assert!(!f.0.join("repo/a.txt").exists());
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn explorer_rename_after_reactivation() {
     let f = repo(&[("a.txt", "hello")]);
     let mut h = window(&f, Platform::MacOs);
@@ -283,7 +282,7 @@ fn explorer_rename_after_reactivation() {
     let rows = short(&h);
     assert!(
         rows == ["sub", "c.txt"],
-        "[RK-9404] After Enter, window reactivation and editing the filename the Explorer should show c.txt, got {rows:?}"
+        "After Enter, window reactivation and editing the filename the Explorer should show c.txt, got {rows:?}"
     );
     assert_ne!(background(&h, "sub"), background(&h, "c.txt"));
 }
@@ -860,7 +859,6 @@ fn search_preview_preserves_space_and_period() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn explorer_menu_rename_keeps_selection() {
     let f = repo(&[("a.txt", "hello")]);
     let mut h = window(&f, Platform::MacOs);
@@ -900,6 +898,6 @@ fn explorer_menu_rename_keeps_selection() {
     assert_eq!(rows, ["sub", "c.txt"]);
     assert!(
         background(&h, "c.txt") != background(&h, "sub"),
-        "[RK-9419] The renamed c.txt row lost its selection highlight after window reactivation and Enter"
+        "The renamed c.txt row lost its selection highlight after window reactivation and Enter"
     );
 }

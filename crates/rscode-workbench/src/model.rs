@@ -98,6 +98,10 @@ impl BufferEntry {
         }
     }
 
+    pub(super) fn invalidate_breadcrumbs(&mut self) {
+        self.breadcrumbs_cache_key = None;
+    }
+
     pub(super) fn cached_breadcrumbs(&mut self, rel_path: &Path, cursor_line_0based: u32) -> &[String] {
         let key = (self.syntax.version, cursor_line_0based);
         if self.breadcrumbs_cache_key != Some(key) {

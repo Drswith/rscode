@@ -137,7 +137,7 @@ pub(crate) fn render_with_resources(
                             || row.segments.iter().any(|s| s.rel_path == e.target_rel))
                 });
                 if is_renaming && let Some(edit) = inline_edit.as_mut() {
-                    let sub = render_inline_input(ui, edit, row.depth);
+                    let sub = super::render_name_input(ui, edit, row.depth, row.is_dir);
                     if sub != ExplorerAction::None {
                         *action = sub;
                     }
@@ -373,6 +373,11 @@ pub(crate) fn render_with_resources(
                     if !is_selected {
                         ux.clear_selection();
                     }
+                    ux.focused_row_idx = Some(row_idx);
+                    ux.focused_node_id = Some(row.node_id);
+                    ux.focused_segment_idx = target_seg
+                        .and_then(|seg| row.segments.iter().position(|s| s.node_id == seg.node_id))
+                        .unwrap_or_default();
                     crate::focus_zone::lock_context_menu_target(
                         crate::focus_zone::FocusZone::Explorer,
                         crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),

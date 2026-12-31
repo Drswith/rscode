@@ -159,6 +159,10 @@ impl WorkbenchApp {
                 }
             }
         }
+        // Update open buffers and tree focus before the watcher reconciles the same rename.
+        if self.multi_root.explorer_job.as_ref().is_some_and(|job| job.before_watch) {
+            self.poll_explorer_job();
+        }
         if let Some(index) = &mut self.workspace_index {
             self.modified_paths_scratch.clear();
             let _ = index.poll_updates_with_paths(&mut self.modified_paths_scratch);
