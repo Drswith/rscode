@@ -215,35 +215,87 @@ fn toolbar_icons_are_centered_in_square_hover_targets() {
         (panel, "screen-full"),
         (panel, "close"),
     ] {
-        let glyph = icons.codicon_char(name).unwrap().to_string();
-        let (cx, cy) = label(&h, zone, &glyph).center();
-        h.move_to((0., 0.));
-        h.settle();
-        let idle = h.snapshot().pixels.clone();
-        h.move_to((cx, cy));
-        h.settle();
-        let mut bounds = (i32::MAX, i32::MAX, 0, 0);
-        let s = h.snapshot();
-        for y in cy as i32 - 13..=cy as i32 + 13 {
-            for x in cx as i32 - 13..=cx as i32 + 13 {
-                let index = y as usize * s.width as usize + x as usize;
-                if s.pixels[index] != idle[index] {
-                    bounds = (
-                        bounds.0.min(x),
-                        bounds.1.min(y),
-                        bounds.2.max(x + 1),
-                        bounds.3.max(y + 1),
-                    );
+        check_toolbar_icon(&mut h, &icons, zone, name, (0., 0.));
+    }
+}
+
+#[test]
+fn outline_and_timeline_actions_fit_their_headers() {
+    let icons = VsCodeIconTheme::builtin_for_appearance(true);
+    for modern in [true, false] {
+        let mut h = desktop("default");
+        if !modern {
+            h.app
+                .apply_settings_jsonc(Some(r#"{"workbench.experimental.modernUI":false}"#), None)
+                .unwrap();
+            h.settle();
+        }
+        let header_point = |zone: Rect| (zone.x + 40., zone.y + zone.h / 2.);
+        for idx in [1, 2] {
+            let header = h.app.explorer_panes.stack.header_rects[idx];
+            h.click_at(header_point(header));
+            h.settle();
+        }
+        let [_, outline, timeline, ..] = h.app.explorer_panes.stack.header_rects;
+        for (zone, name) in [
+            (outline, "target"),
+            (outline, "filter"),
+            (outline, "ellipsis"),
+            (timeline, "refresh"),
+        ] {
+            let (l, t, r, b) = check_toolbar_icon(&mut h, &icons, zone, name, header_point(zone));
+            assert!(
+                t as f32 >= zone.y && b as f32 <= zone.bottom(),
+                "{name} in {zone:?}"
+            );
+            // At 1x, the straight edge of a 4px corner starts at the fifth pixel.
+            for (x, dx) in [(l, 1), (r - 1, -1)] {
+                for y in [t, b - 1] {
+                    let fill = pixel(&h, l + 11, y);
+                    assert_ne!(pixel(&h, x + 3 * dx, y), fill, "{name}");
+                    assert_eq!(pixel(&h, x + 4 * dx, y), fill, "{name}");
                 }
             }
         }
-        let (l, t, r, b) = bounds;
-        assert_eq!((r - l, b - t), (22, 22), "{name} {bounds:?}");
-        assert!(
-            (cx - (l + r) as f32 / 2.).abs() <= 0.5 && (cy - (t + b) as f32 / 2.).abs() <= 0.5,
-            "{name} {cx},{cy} {bounds:?}"
-        );
     }
+}
+
+fn check_toolbar_icon(
+    h: &mut Desktop,
+    icons: &VsCodeIconTheme,
+    zone: Rect,
+    name: &str,
+    idle_point: (f32, f32),
+) -> (i32, i32, i32, i32) {
+    let glyph = icons.codicon_char(name).unwrap().to_string();
+    h.move_to(idle_point);
+    h.settle();
+    let (cx, cy) = label(h, zone, &glyph).center();
+    let idle = h.snapshot().pixels.clone();
+    h.move_to((cx, cy));
+    h.settle();
+    let mut bounds = (i32::MAX, i32::MAX, 0, 0);
+    let s = h.snapshot();
+    for y in cy as i32 - 13..=cy as i32 + 13 {
+        for x in cx as i32 - 13..=cx as i32 + 13 {
+            let index = y as usize * s.width as usize + x as usize;
+            if s.pixels[index] != idle[index] {
+                bounds = (
+                    bounds.0.min(x),
+                    bounds.1.min(y),
+                    bounds.2.max(x + 1),
+                    bounds.3.max(y + 1),
+                );
+            }
+        }
+    }
+    let (l, t, r, b) = bounds;
+    assert_eq!((r - l, b - t), (22, 22), "{name} {bounds:?}");
+    assert!(
+        (cx - (l + r) as f32 / 2.).abs() <= 0.5 && (cy - (t + b) as f32 / 2.).abs() <= 0.5,
+        "{name} {cx},{cy} {bounds:?}"
+    );
+    bounds
 }
 
 #[test]

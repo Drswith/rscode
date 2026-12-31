@@ -378,8 +378,11 @@ impl VscPaneStack {
                                                     .font_semibold()
                                                     .text_color(colors.header_fg);
                                             });
+                                        // Classic's 1px separator shares the 22px action row.
+                                        let action_h = inner_h.max(PANE_HEADER_HEIGHT);
                                         ui.row()
-                                            .h(inner_h)
+                                            .h(action_h)
+                                            .mt(inner_h - action_h)
                                             .gap(2)
                                             .items_center()
                                             .children(|ui| {

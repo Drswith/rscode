@@ -64,8 +64,8 @@ pub fn render_outline_toolbar(
     let (_, follow_resp) = ui
         .container(
             Style::row()
-                .size(18, 18)
-                .rounded(3)
+                .size(22, 22)
+                .rounded(4)
                 .bg(follow_bg)
                 .center(),
         )
@@ -97,8 +97,8 @@ pub fn render_outline_toolbar(
     let (_, filter_resp) = ui
         .container(
             Style::row()
-                .size(18, 18)
-                .rounded(3)
+                .size(22, 22)
+                .rounded(4)
                 .bg(filter_bg)
                 .center(),
         )
@@ -129,7 +129,7 @@ pub fn render_outline_toolbar(
 
     // 3. Sort By dropdown (`Position` | `Name` | `Category`)
     let (_, sort_resp) = ui
-        .container(Style::row().size(18, 18).rounded(3).center())
+        .container(Style::row().size(22, 22).rounded(4).center())
         .hover(|s| s.bg(hover_bg))
         .children_with_response(|ui| {
             render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 13.0, muted);
