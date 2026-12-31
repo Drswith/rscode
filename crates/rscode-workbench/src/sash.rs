@@ -246,6 +246,22 @@ pub fn render_sash_overlay(
     SashOutcome::None
 }
 
+impl crate::layout::SashSlot {
+    /// Pointer target, including the overhang on both sides of a compact seam.
+    pub fn hit_rect(self) -> cpui::Rect {
+        // Compact panel headers leave only 2px above the 22px controls.
+        let thickness = match self.axis {
+            SashAxis::Horizontal => self.gap.max(crate::vsc_ui::SASH_SIZE),
+            SashAxis::Vertical => sash_hit_width(self.id, self.gap),
+        };
+        let pad = (thickness - self.gap) * 0.5;
+        match self.axis {
+            SashAxis::Vertical => cpui::Rect::new((self.x - pad).max(0.), self.y, thickness, self.length),
+            SashAxis::Horizontal => cpui::Rect::new(self.x, (self.y - pad).max(0.), self.length, thickness),
+        }
+    }
+}
+
 /// Renders an absolutely-positioned sash overlay using exact window-relative coordinates
 /// from [`crate::layout::SashSlot`], supporting all 6 layout axes and 4 panel alignments.
 pub fn render_sash_slot(
@@ -255,29 +271,16 @@ pub fn render_sash_slot(
     drag: &mut SashDragState,
     style: SashStyle,
 ) -> SashOutcome {
-    let hit_thickness = sash_hit_width(slot.id, slot.gap);
-    let pad = (hit_thickness - slot.gap) * 0.5;
+    let hit = slot.hit_rect();
     let is_dragging = drag.active == Some(slot.id);
     let show_resting_dots = slot.gap >= 3.0;
     let is_zero_gap = slot.gap < 0.5;
     let show_full_line = is_dragging || is_sash_hover_active(drag, slot.id, ui.elapsed());
 
     let hit_style = match slot.axis {
-        SashAxis::Vertical => Style::column()
-            .absolute()
-            .left((slot.x - pad).max(0.0))
-            .top(slot.y)
-            .w(hit_thickness)
-            .h(slot.length)
-            .center(),
-        SashAxis::Horizontal => Style::row()
-            .absolute()
-            .left(slot.x)
-            .top((slot.y - pad).max(0.0))
-            .w(slot.length)
-            .h(hit_thickness)
-            .center(),
-    };
+        SashAxis::Vertical => Style::column(),
+        SashAxis::Horizontal => Style::row(),
+    }.absolute().left(hit.x).top(hit.y).size(hit.w, hit.h).center();
 
     let (_, resp) = ui.container(hit_style).children_with_response(|ui| {
         if show_full_line {
