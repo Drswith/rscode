@@ -19,6 +19,9 @@ impl App for Card {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         let (w, h) = self.size;
         let (card, side) = VscHoverTooltip::anchor_pos(ui, self.target, self.side, w, h);
+        assert_eq!((card.w, card.h), (w.min(1020.), h.min(764.)));
+        assert!(card.x >= 2. && card.right() <= 1022.);
+        assert!(card.y >= 2. && card.bottom() <= 766.);
         self.actual = Some(((card.x, card.y), side));
     }
 }
@@ -67,12 +70,13 @@ fn hovers_sit_inside_the_safe_edges() {
 
 #[test]
 fn the_requested_side_is_re_evaluated_for_each_hover_width() {
-    let sides = |x, side| [102., 302.].map(|w| {
+    use Side::{Bottom, Left, Right};
+    let sides = |x, side| [102., 302., 1026.].map(|w| {
         let ((x, _), side) = layout([x, 100., 50., 20.], (w, 25.), side);
         (x, side)
     });
-    assert_eq!(sides(724., Side::Right), [(778., Side::Right), (418., Side::Left)]);
-    assert_eq!(sides(250., Side::Left), [(144., Side::Left), (304., Side::Right)]);
+    assert_eq!(sides(724., Right), [(778., Right), (418., Left), (2., Bottom)]);
+    assert_eq!(sides(250., Left), [(144., Left), (304., Right), (2., Bottom)]);
 }
 
 #[test]
@@ -85,8 +89,9 @@ fn cards_center_vertically_for_odd_heights() {
 
 #[test]
 fn a_requested_above_side_is_re_evaluated_for_each_height() {
-    let sides = [12., 700., 12.].map(|height| layout([100., 20., 100., 22.], (102., height), Side::Top).1);
-    assert_eq!(sides, [Side::Top, Side::Bottom, Side::Top]);
+    let sides = [12., 700., 770., 12.]
+        .map(|height| layout([100., 20., 100., 22.], (102., height), Side::Top).1);
+    assert_eq!(sides, [Side::Top, Side::Bottom, Side::Right, Side::Top]);
 }
 
 #[test]

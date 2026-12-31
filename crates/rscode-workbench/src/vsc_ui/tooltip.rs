@@ -55,26 +55,45 @@ impl VscHoverTooltip {
 
     fn anchor_pos(ui: &Ui<'_>, ar: Rect, side: Side, w: f32, h: f32) -> (Rect, Side) {
         let (win_w, win_h) = ui.window_size();
+        let w = w.min((win_w - 2.0 * EDGE).max(0.0));
+        let h = h.min((win_h - 2.0 * EDGE).max(0.0));
+        let max_x = (win_w - EDGE - w).max(EDGE);
+        let max_y = (win_h - EDGE - h).max(EDGE);
+        let cx = ar.x + (ar.w - w) * 0.5;
+        let cy = ar.y + (ar.h - h) * 0.5;
+        use Side::{Bottom, Left, Right, Top};
+        let candidates = match side {
+            Right => [Right, Left, Bottom, Top],
+            Left => [Left, Right, Bottom, Top],
+            Bottom => [Bottom, Top, Right, Left],
+            Top => [Top, Bottom, Right, Left],
+        };
         let left = ar.x - GAP - w;
         let right = ar.right() + GAP;
         let top = ar.y - GAP - h;
         let bottom = ar.bottom() + GAP;
-        // Never slide the card back over its anchor, even if neither side fits.
-        let side = match side {
-            Side::Right if right + w > win_w - EDGE => Side::Left,
-            Side::Left if left < EDGE => Side::Right,
-            Side::Bottom if bottom + h > win_h - EDGE => Side::Top,
-            Side::Top if top < EDGE => Side::Bottom,
-            _ => side,
-        };
-        let x = (ar.x + (ar.w - w) * 0.5).clamp(EDGE, (win_w - w - EDGE).max(EDGE));
-        let y = (ar.y + (ar.h - h) * 0.5).clamp(EDGE, (win_h - h - EDGE).max(EDGE));
+        let side = candidates
+            .into_iter()
+            .find(|side| match side {
+                Left => (EDGE..=max_x).contains(&left),
+                Right => (EDGE..=max_x).contains(&right),
+                Top => (EDGE..=max_y).contains(&top),
+                Bottom => (EDGE..=max_y).contains(&bottom),
+            })
+            .unwrap_or_else(|| match side {
+                Left | Right if ar.x > win_w - ar.right() => Left,
+                Left | Right => Right,
+                Top | Bottom if ar.y > win_h - ar.bottom() => Top,
+                Top | Bottom => Bottom,
+            });
         let (x, y) = match side {
-            Side::Left => (left, y),
-            Side::Right => (right, y),
-            Side::Top => (x, top),
-            Side::Bottom => (x, bottom),
+            Left => (left, cy),
+            Right => (right, cy),
+            Top => (cx, top),
+            Bottom => (cx, bottom),
         };
+        let x = x.clamp(EDGE, max_x);
+        let y = y.clamp(EDGE, max_y);
         (Rect::new(x, y, w, h), side)
     }
 
@@ -126,7 +145,7 @@ impl VscHoverTooltip {
         content: impl FnOnce(&mut Ui<'_>),
     ) -> Rect {
         let (card, _) = Self::anchor_pos(ui, anchor, side, size.0, size.1);
-        Self::card(ui, (card.x, card.y), Some(size), content);
+        Self::card(ui, (card.x, card.y), Some((card.w, card.h)), content);
         Self::remember_card(None, card, anchor);
         card
     }
@@ -316,7 +335,7 @@ impl VscHoverTooltip {
         mouse_x: Option<f32>,
         side: Side,
     ) {
-        let win_w = ui.window_size().0;
+        let (win_w, win_h) = ui.window_size();
         let max_width = (win_w - 2.0 * EDGE - 18.0).clamp(1.0, 500.0);
         let mut buffer = StackBuf::<1024>::new();
         let font = cpui::Font::new(super::system_font::system_font().kind, 12.0);
@@ -328,15 +347,19 @@ impl VscHoverTooltip {
         };
         let width = measured.ceil().min(max_width) + 18.0;
         let height = 6.0 + 19.0 * (measured / max_width).ceil().max(1.0);
-        let (mut card, _) = Self::anchor_pos(ui, rect, side, width, height);
-        card.x = mouse_x
-            .map_or(rect.x, |x| x + 10.0)
-            .clamp(EDGE, (win_w - width - EDGE).max(EDGE));
-        let (card, anchor) = Self::leaving_label().unwrap_or((card, rect));
+        let (mut card, side) = Self::anchor_pos(ui, rect, side, width, height);
+        if matches!(side, Side::Top | Side::Bottom) {
+            card.x = mouse_x
+                .map_or(rect.x, |x| x + 10.0)
+                .clamp(EDGE, (win_w - EDGE - card.w).max(EDGE));
+        }
+        let (card, anchor) = Self::leaving_label()
+            .filter(|(old, _)| old.right() <= win_w - EDGE && old.bottom() <= win_h - EDGE)
+            .unwrap_or((card, rect));
         Self::remember_card(complete.then_some(buffer.as_str()), card, anchor);
         Self::card(ui, (card.x, card.y), Some((card.w, card.h)), |ui| {
             ui.text(path)
-                .w(card.w - 18.0)
+                .w((card.w - 18.0).max(0.0))
                 .font(font.kind)
                 .text_size(font.size)
                 .line_height(19)

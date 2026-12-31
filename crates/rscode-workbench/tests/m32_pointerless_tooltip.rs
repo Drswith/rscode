@@ -130,7 +130,7 @@ fn docked_activity_and_rightmost_title_action_use_independent_delays() {
 }
 
 #[test]
-fn flip_before_clamping_only_the_cross_axis() {
+fn flip_before_clamping() {
     struct Probe(Rect, Side, Side);
     impl App for Probe {
         fn ui(&mut self, ui: &mut Ui<'_>) {
@@ -140,6 +140,7 @@ fn flip_before_clamping_only_the_cross_axis() {
     }
     use Side::{Bottom, Left, Right, Top};
     for probe in [
+        Probe(Rect::new(50., 20., 20., 20.), Right, Bottom),
         Probe(Rect::new(86., 0., 34., 72.), Right, Left),
         Probe(Rect::new(0., 0., 34., 72.), Left, Right),
         Probe(Rect::new(0., 31., 120., 41.), Bottom, Top),
@@ -149,4 +150,17 @@ fn flip_before_clamping_only_the_cross_axis() {
     ] {
         Harness::with(Setup::new().size(120, 72).motion(false), probe).frame();
     }
+}
+
+#[test]
+fn oversized_card_fills_only_the_safe_area() {
+    struct Probe;
+    impl App for Probe {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            let anchor = Rect::new(50., 20., 20., 20.);
+            let card = VscHoverTooltip::show_near(ui, (160., 90.), anchor, Side::Right, |_| {});
+            assert_eq!(card, Rect::new(2., 2., 116., 68.));
+        }
+    }
+    Harness::with(Setup::new().size(120, 72).motion(false), Probe).frame();
 }
