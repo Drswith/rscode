@@ -1,7 +1,7 @@
 //! Integration tests for `M21 Wave 1B` (`DRS-348`, `ADR-0009` Decision A):
 //! - `300px` factory default geometry matched to `specs/vscode-1.151.1-ref/ref-core-settings.json`
 //! - `0px` edge-flush dual-mode `VscScrollArea` (`Classic`: `10px` square; `Modern`: `6px` rounded)
-//! - Compact caret + inline parenthesized `Label (⌘B)` `VscHoverTooltip` (`4px` Modern / `3px` Classic)
+//! - Pointerless card + inline parenthesized `Label (⌘B)` `VscHoverTooltip` (`6px` Modern / `4px` Classic)
 //! - Unified `clicked_inside` button drag-out / drag-in cancel protection
 //! - Notifications Center single-line `35px` empty state, Modern `"Notifications"` title & `Escape`
 
@@ -13,7 +13,7 @@ use cpui_test::{Harness, Role, Setup};
 use rscode_theme::{Rgba8, WorkbenchColors};
 use rscode_workbench::notifications::{CMD_SHOW_LIST, NotificationProgress, NotificationSeverity, NotificationSource};
 use rscode_workbench::vsc_ui::{
-    SCROLLBAR_MODERN_RADIUS, SCROLLBAR_MODERN_WIDTH, SCROLLBAR_WIDTH, TOOLTIP_CARET_SIZE,
+    SCROLLBAR_MODERN_RADIUS, SCROLLBAR_MODERN_WIDTH, SCROLLBAR_WIDTH,
     VscButton, VscButtonKind, VscHoverTooltip, VscPalette, VscScrollArea, evaluate_click_inside,
     reset_hover_tooltip_state, scrollbar_geometry, set_active_vsc_palette,
 };
@@ -192,14 +192,14 @@ fn dual_mode_edge_flush_scroll_area_classic_10px_vs_modern_6px() {
     );
 }
 
-struct TooltipCaretCheckApp {
+struct TooltipCardCheckApp {
     colors: WorkbenchColors,
     modern_ui: bool,
     tip_rect: Option<Rect>,
     anchor_rect: Rect,
 }
 
-impl App for TooltipCaretCheckApp {
+impl App for TooltipCardCheckApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         set_active_vsc_palette(VscPalette::from_workbench_colors(&self.colors, self.modern_ui));
         ui.container(
@@ -227,21 +227,19 @@ impl App for TooltipCaretCheckApp {
 }
 
 #[test]
-fn compact_tooltip_uses_caret_radius_and_inline_parenthesized_shortcut() {
-    // `$VSCODE_SRC/src/vs/platform/hover/browser/hover.css:23` `.with-pointer { border-radius: 3px; }`.
-    assert_eq!(VscHoverTooltip::corner_radius(true), 3.0);
-    assert_eq!(VscHoverTooltip::corner_radius(false), 3.0);
-    assert_eq!(TOOLTIP_CARET_SIZE, 3.0);
-
+fn compact_tooltip_uses_card_radius_and_inline_parenthesized_shortcut() {
+    assert_eq!(VscHoverTooltip::corner_radius(true), 6.0);
+    assert_eq!(VscHoverTooltip::corner_radius(false), 4.0);
     reset_hover_tooltip_state();
-    let colors = WorkbenchColors::dark_modern();
+    let mut colors = WorkbenchColors::dark_modern();
+    colors.widget_surface.editor_hover_widget_background.a = 64;
     let mut h = Harness::with(
         Setup::new()
             .size(400.0, 160.0)
             .scale(1.0)
             .fonts(cpui_test::fonts())
             .motion(false),
-        TooltipCaretCheckApp {
+        TooltipCardCheckApp {
             colors: colors.clone(),
             modern_ui: true,
             tip_rect: None,
@@ -280,17 +278,14 @@ fn compact_tooltip_uses_caret_radius_and_inline_parenthesized_shortcut() {
     );
 
     let snap = h.snapshot();
-    // Caret peak sits above the card aligned to anchor center (x = 50, y = tip.y - TOOLTIP_CARET_SIZE).
     let border = colors.widget_surface.editor_hover_widget_border;
-    let expected_caret = border.composite_over(colors.editor_bg);
-    let caret_tip = sample_rgba(snap, 50.0, tip.y - TOOLTIP_CARET_SIZE);
-    assert!(
-        channel_diff(caret_tip, expected_caret) <= 3,
-        "caret tip pixel at (50, {}) = {caret_tip:?}, expected border {expected_caret:?}",
-        tip.y - TOOLTIP_CARET_SIZE
-    );
-    // Card border outside caret remains crisp 1px editorHoverWidget.border.
-    let expected_border = border.composite_over(colors.widget_surface.editor_hover_widget_background);
+    for dy in 1..=4 {
+        let y = tip.y - dy as f32;
+        assert_eq!(sample_rgba(snap, 50., y), sample_rgba(snap, 58., y));
+    }
+    let opaque = colors.widget_surface.editor_hover_widget_background.opaque();
+    assert_eq!(sample_rgba(snap, tip.x + 5., tip.y + 12.), opaque);
+    let expected_border = border.composite_over(opaque);
     let card_border = sample_rgba(snap, tip.x + tip.w * 0.5, tip.y);
     assert!(
         channel_diff(card_border, expected_border) <= 3,

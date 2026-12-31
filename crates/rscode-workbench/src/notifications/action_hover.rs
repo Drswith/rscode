@@ -2,7 +2,7 @@
 //! a hover delegate and use the same system face as the action labels.
 use cpui::{Font, Response, Side, Ui};
 
-use crate::vsc_ui::{STROKE_THICKNESS, TOOLTIP_CARET_SIZE, VscHoverTooltip, VscPalette};
+use crate::vsc_ui::{STROKE_THICKNESS, VscHoverTooltip, VscPalette};
 
 pub(super) fn show(ui: &mut Ui<'_>, button: &Response, label: &str, font: Font) {
     if !VscHoverTooltip::should_show_attached(ui, button) {
@@ -10,28 +10,15 @@ pub(super) fn show(ui: &mut Ui<'_>, button: &Response, label: &str, font: Font) 
     }
     let anchor = button.rect();
     // hover.css:8–20,37–48. The 8px content padding is inside the border.
-    // hoverWidget.ts:488–500 centers the integer clientWidth on the target.
-    let (w, h) = ui.window_size();
+    let w = ui.window_size().0;
     let natural = ui.font_system().measure(font, label);
     let available = (w - 2. * (8. + STROKE_THICKNESS + 2.)).clamp(1., 700.);
     let text_w = natural.min(available);
-    let client = text_w + 16.;
-    let x = anchor.x + (anchor.w - client.round()) / 2.;
-    let x = if x < 0. { anchor.x + 2. } else { x };
-    let x = x.min((w - client - 2. * STROKE_THICKNESS - 2.).max(0.));
-    let below = anchor.y + anchor.h + TOOLTIP_CARET_SIZE;
-    let height = 19. + 2. * (2. + STROKE_THICKNESS);
-    let (y, side) = if below + height <= h {
-        (below, Side::Bottom)
-    } else {
-        ((anchor.y - height - TOOLTIP_CARET_SIZE).max(0.), Side::Top)
-    };
-    VscHoverTooltip::show_at_with_caret(
+    VscHoverTooltip::show_near(
         ui,
-        (x, y),
-        (client + 2.0 * STROKE_THICKNESS, height),
+        (text_w + 18., 25.),
         anchor,
-        side,
+        Side::Bottom,
         |ui| {
             // Keep the CSS content width fractional while the glyph run rounds out.
             ui.row()

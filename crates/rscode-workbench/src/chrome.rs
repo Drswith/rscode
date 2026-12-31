@@ -91,7 +91,6 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn render_title_bar(&mut self, ui: &mut Ui<'_>) {
-        crate::vsc_ui::tooltip::capture_toast(self, ui);
         let metrics = self.shell_metrics;
         let is_modern = metrics.is_modern();
         let hard_borders = metrics.has_hard_chrome_borders();

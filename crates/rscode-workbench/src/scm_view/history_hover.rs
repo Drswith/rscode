@@ -1,7 +1,7 @@
 //! scmHistoryViewPane.ts::_getHoverOptions and scm.css .history-item-hover.
 //! Sibling rows share a warm hover, while action icons have their own text.
 use crate::vsc_ui::tooltip::current_hover_delay;
-use crate::vsc_ui::{HoverGroup, TOOLTIP_CARET_SIZE, VscHoverTooltip, VscPalette};
+use crate::vsc_ui::{HoverGroup, VscHoverTooltip, VscPalette};
 use cpui::{Response, Side, Ui};
 use rscode_workspace::GitHistoryCommit;
 
@@ -16,7 +16,7 @@ pub(super) fn show(ui: &mut Ui<'_>, row: &Response, commit: &GitHistoryCommit) {
     }
     let pal = VscPalette::current();
     let anchor = row.rect();
-    let (w, h) = ui.window_size();
+    let w = ui.window_size().0;
     let font = cpui::Font::new(crate::vsc_ui::system_font::system_font().kind, 12.);
     let mut natural = ui.font_system().measure(font, &commit.author)
         + 12.
@@ -28,19 +28,9 @@ pub(super) fn show(ui: &mut Ui<'_>, row: &Response, commit: &GitHistoryCommit) {
     let rows = if commit.stats.is_empty() { 3. } else { 4. };
     let height = rows * 19. + (rows - 1.) * 4.;
     let outer = (width + 18., height + 6.);
-    let right = anchor.x + anchor.w + TOOLTIP_CARET_SIZE;
-    let (x, side) = if right + outer.0 <= w {
-        (right, Side::Right)
-    } else {
-        (
-            (anchor.x - outer.0 - TOOLTIP_CARET_SIZE).max(0.),
-            Side::Left,
-        )
-    };
-    let top = (anchor.y + (anchor.h - outer.1) * 0.5).clamp(0., (h - outer.1).max(0.));
-    VscHoverTooltip::show_at_with_caret(ui, (x, top), outer, anchor, side, |ui| {
+    VscHoverTooltip::show_near(ui, outer, anchor, Side::Right, |ui| {
         // Clipped flex children have no intrinsic height. The body must use
-        // the same measured content box that positioned its caret.
+        // the same measured content box used for placement.
         ui.column()
             .size(width, height)
             .gap(4)

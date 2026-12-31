@@ -153,10 +153,7 @@ impl WorkbenchApp {
         let mut ws_symbol_query: Option<String> = None;
         let mut query_changed_to: Option<QuickInputMode> = None;
 
-        let (mut forget_command, mut hint, mut selection) = (None, None, None);
-        // Two strokes with up to four modifiers and one key each.
-        let mut caps = [cpui::Rect::default(); 10];
-        let mut cap_count = 0;
+        let (mut forget_command, mut hint) = (None, None);
         // quickInputController.ts updateLayout, quickInputList.ts layout: partial next row.
         let row_h = 22.0_f32;
         let group_h = 30.0; // QuickInputItemDelegate.getHeight for a full-row separator.
@@ -502,13 +499,8 @@ impl WorkbenchApp {
                                             let inset = !is_customize_layout || show_sep_border || is_selected || is_hovered_row;
                                             ui.container(Style::row().gap(gap).pt(if inset { 1 } else { 0 }).items_center().justify_end()).children(|ui| {
                                                 if show_keycaps {
-                                                    crate::vsc_ui::VscKeybindingLabel::show_with_bounds(
-                                                        ui, &item.hint, is_selected, is_hovered_row && !is_selected, |rect| {
-                                                            if is_selected && cap_count < caps.len() {
-                                                                caps[cap_count] = rect;
-                                                                cap_count += 1;
-                                                            }
-                                                        },
+                                                    crate::vsc_ui::VscKeybindingLabel::show_with_row_state(
+                                                        ui, &item.hint, is_selected, is_hovered_row && !is_selected,
                                                     );
                                                 } else if !view_group && !item.hint.is_empty() {
                                                     ui.text(&item.hint)
@@ -554,9 +546,6 @@ impl WorkbenchApp {
                                         });
                                     r
                                 });
-                                if is_selected {
-                                    selection = Some(resp.rect());
-                                }
                                 if let QuickInputAction::RunCommand(cmd_id) = item.action {
                                     let mut cfg_id = 0usize;
                                     let mut copy_id = 0usize;
@@ -598,12 +587,7 @@ impl WorkbenchApp {
                         });
                     });
                 if let Some((input, rect)) = hint {
-                    let scene = selection.filter(|_| modern_ui).and_then(|row| {
-                        Some(crate::vsc_ui::tooltip::InputBackdrop {
-                            row, surface: bg, selection: focus_bg, caps: &caps[..cap_count], opacity: super::glass::opacity(self)?,
-                        })
-                    });
-                    crate::vsc_ui::VscHoverTooltip::show_input_hint(ui, &input, rect, placeholder, scene);
+                    crate::vsc_ui::VscHoverTooltip::show_input_hint(ui, &input, rect, placeholder);
                 }
                 if !modern_ui && is_dark && ui.scroll_metrics(&list).is_some_and(|m| m.offset > 0.0) {
                     crate::vsc_ui::scroll_area::scroll_shadow(ui, header_h, 1.0, pal.scrollbar_shadow);

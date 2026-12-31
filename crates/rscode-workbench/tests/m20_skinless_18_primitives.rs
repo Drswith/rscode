@@ -264,14 +264,14 @@ impl App for ScrollTestApp {
 }
 
 #[test]
-fn tooltip_caret_does_not_swallow_the_first_wheel_step() {
+fn tooltip_gap_does_not_swallow_the_first_wheel_step() {
     struct HoverList(ScrollTestApp, f32);
     impl App for HoverList {
         fn ui(&mut self, ui: &mut Ui<'_>) {
             self.0.ui(ui);
             self.1 = ui.scroll_offset(self.0.scroll_resp.as_ref().unwrap());
-            VscHoverTooltip::show_at_with_caret(
-                ui, (110., 63.), (80., 25.), Rect::new(50., 40., 200., 20.), Side::Bottom, |_| {},
+            VscHoverTooltip::show_near(
+                ui, (80., 25.), Rect::new(50., 40., 200., 20.), Side::Bottom, |_| {},
             );
         }
     }
@@ -283,8 +283,7 @@ fn tooltip_caret_does_not_swallow_the_first_wheel_step() {
     let mut h = Harness::with(Setup::new().size(300, 200).motion(false), HoverList(list, 0.));
     h.settle();
     let painted = h.snapshot();
-    assert_ne!(sample_rgba(painted, 150., 60.), sample_rgba(painted, 140., 60.));
-    // The caret's 4px half diagonal overlaps the last pixel of the 20px row.
+    assert_eq!(sample_rgba(painted, 150., 60.), sample_rgba(painted, 140., 60.));
     h.scroll_at((150., 59.), 0., 50.);
     h.frame();
     assert_eq!(h.app.1, 50.);

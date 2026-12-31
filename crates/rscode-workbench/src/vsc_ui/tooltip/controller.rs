@@ -213,7 +213,6 @@ pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
     // Check the last layout before painting so a later sibling can take over
     // without drawing the old card underneath it for one frame.
     let mut anchors = ui.local_mut("hover-anchors", Vec::<Rect>::new, std::mem::take);
-    // hoverWidget.ts CompositeMouseTracker: only the arrow is pointer-transparent.
     // The card blocks anchors underneath it, without extending its mouseout timer.
     state.over_card = state.label.is_some_and(|label| {
         state.pointer.is_some_and(|(x, y)| label.card.contains(x, y))
@@ -267,6 +266,13 @@ impl VscHoverTooltip {
         let label = state.label?;
         matches!(state.phase, Phase::Leaving(..)).then_some((label.card, label.anchor))
     }
+}
+
+/// Returns the visible card and its anchor in window coordinates.
+#[must_use]
+pub fn hover_card_rect() -> Option<(Rect, Rect)> {
+    let label = STATE.get().label?;
+    (active_tooltip_id() == Some(label.target.id)).then_some((label.card, label.anchor))
 }
 
 fn sync_focus() {

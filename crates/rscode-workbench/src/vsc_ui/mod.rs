@@ -63,8 +63,8 @@ pub use split_button::{VscSplitButton, VscSplitButtonOutput};
 pub use tabs::{VscEditorTab, VscEditorTabStyle, VscPanelTab};
 pub use text_input::{VscInputOptionToggle, VscInputToggle, VscTextInput, VscTextInputOutput};
 pub use tooltip::{
-    HoverGroup, TOOLTIP_CARET_SIZE, TOOLTIP_DELAY, TOOLTIP_WARM_WINDOW, VscHoverTooltip,
-    active_tooltip_id, hover_caret_render_count, is_tooltip_alt_locked, last_hover_caret_rect,
+    HoverGroup, TOOLTIP_DELAY, TOOLTIP_WARM_WINDOW, VscHoverTooltip,
+    active_tooltip_id, hover_card_rect, is_tooltip_alt_locked,
     reset_hover_tooltip_state,
 };
 

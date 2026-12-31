@@ -1,7 +1,7 @@
 //! Horizontal Activity Bar strip rendered inside the Primary Side Bar when
 //! `workbench.activityBar.location` is `"top"` or `"bottom"` (`DRS-318`).
 
-use cpui::{CursorIcon, Side, Style, Ui};
+use cpui::{CursorIcon, Style, Ui};
 
 use crate::menus::builders::render_manage_gear_menu;
 use crate::tooltip::workbench_tooltip;
@@ -32,7 +32,7 @@ impl WorkbenchApp {
             to_cpui_color(self.colors.activity_bar_bg)
         };
         let when_ctx = self.when_context();
-        let tip_side = if is_bottom { Side::Top } else { Side::Bottom };
+        let tip_side = crate::vsc_ui::VscHoverTooltip::activity_side(self);
         let nls = std::sync::Arc::clone(&self.nls_catalog);
         let row = metrics.panel_header_height();
         let (width, height) = if connected { (36, row - 1.) } else { (28, 26.) };

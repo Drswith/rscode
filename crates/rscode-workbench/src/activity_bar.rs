@@ -6,7 +6,7 @@
 
 use crate::view_host::drag;
 
-use cpui::{CursorIcon, Side, Style, Ui};
+use cpui::{CursorIcon, Style, Ui};
 
 use crate::vsc_ui::hit::{ink_hover, record_ink};
 use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu_at};
@@ -313,7 +313,7 @@ impl WorkbenchApp {
                             if acct_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            workbench_tooltip(ui, &acct_resp, "Accounts", None, Side::Right, &self.keymap, when_ctx);
+                            workbench_tooltip(ui, &acct_resp, "Accounts", None, crate::vsc_ui::VscHoverTooltip::activity_side(self), &self.keymap, when_ctx);
                         }
 
                         let gear_hovered = ink_hover(ui, "manage", ab_rect);
@@ -336,7 +336,7 @@ impl WorkbenchApp {
                         if gear_resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
-                        workbench_tooltip(ui, &gear_resp, self.nls_catalog.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE), None, Side::Right, &self.keymap, when_ctx);
+                        workbench_tooltip(ui, &gear_resp, self.nls_catalog.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE), None, crate::vsc_ui::VscHoverTooltip::activity_side(self), &self.keymap, when_ctx);
                         crate::vsc_ui::action::vertical_button(ui, &gear_resp, "activity", true);
                         // globalCompositeBar.ts:258 anchors to the label, inset by half the lane
                         // on both axes (floatingPanels.css:343–376). Keep the entire row clickable.

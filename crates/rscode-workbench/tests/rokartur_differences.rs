@@ -151,12 +151,12 @@ fn a_hover_shows_after_the_delay_and_hides_when_the_pointer_leaves() {
     assert_eq!(active_tooltip_id(), Some(first));
     assert!(h.find(cpui_test::Role::Label, "Toggle Panel").is_none());
     h.move_to(panel);
-    let card = || rscode_workbench::vsc_ui::last_hover_caret_rect().unwrap().0;
-    let panel_caret = card();
+    let card = || rscode_workbench::vsc_ui::hover_card_rect().unwrap().0;
+    let panel_card = card();
     h.move_to((500., 300.));
     h.advance(Duration::from_millis(199));
     assert_eq!(active_tooltip_id(), Some(second));
-    assert_eq!(card(), panel_caret);
+    assert_eq!(card(), panel_card);
     let label = h.find(cpui_test::Role::Label, "Toggle Panel").unwrap();
     assert!(label.rect().h < 25., "label wrapped beside its shortcut");
     h.advance(Duration::from_millis(1));

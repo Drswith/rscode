@@ -1,5 +1,5 @@
 //! Deterministic M25-T1 (`DRS-376`, Fixes #4 + #5) hover delay, per-bar `HoverGroup`
-//! isolation, pointerless below-cursor Explorer row hover, and same-frame caret alignment tests.
+//! isolation, pointerless below-cursor Explorer row hover, and same-frame card alignment tests.
 
 use std::fs;
 use std::path::PathBuf;
@@ -10,8 +10,8 @@ use cpui::{App, Color, Rect, Side, Style, Ui};
 use cpui_test::{Harness, Role, Setup};
 use rscode_theme::{IconThemeProvider, VsCodeIconTheme, WorkbenchColors};
 use rscode_workbench::vsc_ui::{
-    HoverGroup, tooltip::with_hover_group, VscHoverTooltip, VscPalette, active_tooltip_id, hover_caret_render_count,
-    last_hover_caret_rect, reset_hover_tooltip_state, set_active_vsc_palette,
+    HoverGroup, tooltip::with_hover_group, VscHoverTooltip, VscPalette, active_tooltip_id,
+    hover_card_rect, reset_hover_tooltip_state, set_active_vsc_palette,
 };
 use rscode_workbench::{PanelTab, WorkbenchApp};
 use rscode_workspace::Platform;
@@ -225,7 +225,7 @@ fn m25_t1_explorer_row_hover_is_pointerless_and_below_cursor() {
         .expect("README.md row in Explorer");
 
     reset_hover_tooltip_state();
-    assert_eq!(hover_caret_render_count(), 0);
+    assert!(hover_card_rect().is_none());
     h.move_to((row_pt.0 - 15., row_pt.1));
     h.advance(Duration::from_millis(700));
     h.move_to(row_pt);
@@ -233,11 +233,8 @@ fn m25_t1_explorer_row_hover_is_pointerless_and_below_cursor() {
     h.frame();
 
     assert!(active_tooltip_id().is_some(), "Explorer row tooltip should appear at 1550ms");
-    assert_eq!(
-        hover_caret_render_count(),
-        0,
-        "Explorer row hover MUST render zero caret nodes"
-    );
+    let (card, row) = hover_card_rect().unwrap();
+    assert_eq!(card.y, row.bottom() + 4.);
 
     let file = h.app.workspace_index.as_ref().unwrap().root().join("README.md");
     let expected = std::env::home_dir()
@@ -358,7 +355,7 @@ fn m25_t1_filter_to_empty_dismisses_path_until_pointer_moves() {
     let _ = fs::remove_dir_all(ws);
 }
 
-struct AdjacentCaretButtonsApp {
+struct AdjacentCardButtonsApp {
     colors: WorkbenchColors,
     side: Side,
     anchors: [Rect; 3],
@@ -366,7 +363,7 @@ struct AdjacentCaretButtonsApp {
     card: Option<Rect>,
 }
 
-impl App for AdjacentCaretButtonsApp {
+impl App for AdjacentCardButtonsApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         set_active_vsc_palette(VscPalette::from_workbench_colors(&self.colors, true));
         let layout = if matches!(self.side, Side::Left | Side::Right) {
@@ -398,11 +395,11 @@ impl App for AdjacentCaretButtonsApp {
     }
 }
 
-fn caret_buttons(side: Side, groups: [HoverGroup; 3]) -> Harness<AdjacentCaretButtonsApp> {
+fn card_buttons(side: Side, groups: [HoverGroup; 3]) -> Harness<AdjacentCardButtonsApp> {
     reset_hover_tooltip_state();
     let mut h = Harness::with(
         Setup::new().size(480, 240).scale(1.0).fonts(cpui_test::fonts()).motion(false),
-        AdjacentCaretButtonsApp {
+        AdjacentCardButtonsApp {
             colors: WorkbenchColors::dark_modern(),
             side,
             anchors: [Rect::default(); 3],
@@ -417,7 +414,7 @@ fn caret_buttons(side: Side, groups: [HoverGroup; 3]) -> Harness<AdjacentCaretBu
 
 #[test]
 fn m25_t1_overlay_groups_restart_cold_delay() {
-    let mut h = caret_buttons(Side::Bottom, [
+    let mut h = card_buttons(Side::Bottom, [
         HoverGroup::QuickInput, HoverGroup::Preferences, HoverGroup::Notifications,
     ]);
     for i in [0, 1, 2, 0] {
@@ -431,9 +428,9 @@ fn m25_t1_overlay_groups_restart_cold_delay() {
 }
 
 #[test]
-fn m25_t1_warm_switch_caret_aligns_on_frame_1() {
+fn m25_t1_warm_switch_card_aligns_on_frame_1() {
     for side in [Side::Bottom, Side::Right] {
-        let mut h = caret_buttons(side, [HoverGroup::QuickInput; 3]);
+        let mut h = card_buttons(side, [HoverGroup::QuickInput; 3]);
         let centers: Vec<(f32, f32)> = h
             .app
             .anchors
@@ -448,42 +445,18 @@ fn m25_t1_warm_switch_caret_aligns_on_frame_1() {
 
         // Warm-switch directly to B and C and check frame 1 alignment (zero extra frames).
         for idx in [1, 2, 0] {
-            let before = hover_caret_render_count();
+            h.app.card = None;
             h.move_to(centers[idx]);
-            assert!(hover_caret_render_count() > before);
+            let (card, anchor) = hover_card_rect().expect("warm switch on frame one");
+            assert_eq!(h.app.card, Some(card));
+            assert_eq!(anchor, h.app.anchors[idx]);
             if side == Side::Right {
-                let raw_y = centers[idx].1 + 23.0 * 0.5 - 25.0;
-                if idx == 1 {
-                    assert_eq!(raw_y, 42.5);
-                }
-                assert_eq!(raw_y.fract(), 0.5);
-                assert_eq!(h.app.card.unwrap().y, raw_y.round());
+                assert_eq!(card.x, anchor.right() + 4.);
+                assert_eq!(card.y + card.h / 2., centers[idx].1);
+            } else {
+                assert_eq!(card.y, anchor.bottom() + 4.);
+                assert_eq!(card.x, (centers[idx].0 - card.w / 2.).max(2.));
             }
-            let (caret_rect, anchor_rect, rendered_side) = last_hover_caret_rect()
-                .unwrap_or_else(|| panic!("missing caret telemetry on frame 1 ({side:?} -> {idx})"));
-            assert_eq!(rendered_side, side);
-            let expected_anchor = h.app.anchors[idx];
-            assert!(
-                (anchor_rect.x - expected_anchor.x).abs() <= 0.1
-                    && (anchor_rect.y - expected_anchor.y).abs() <= 0.1,
-                "caret used stale anchor {anchor_rect:?} instead of {expected_anchor:?} ({side:?})"
-            );
-            if side == Side::Bottom && idx == 1 {
-                assert_eq!(centers[idx].0.fract(), 0.5);
-                assert_eq!(caret_rect.x + caret_rect.w * 0.5, centers[idx].0.round());
-            }
-            let delta = match side {
-                Side::Top | Side::Bottom => {
-                    ((caret_rect.x + caret_rect.w * 0.5) - (expected_anchor.x + expected_anchor.w * 0.5)).abs()
-                }
-                Side::Left | Side::Right => {
-                    ((caret_rect.y + caret_rect.h * 0.5) - (expected_anchor.y + expected_anchor.h * 0.5)).abs()
-                }
-            };
-            assert!(
-                delta <= 0.5,
-                "frame-1 warm-switch caret center drifted {delta:.2}px (> 0.5px) for {side:?} btn {idx}"
-            );
         }
     }
 }
