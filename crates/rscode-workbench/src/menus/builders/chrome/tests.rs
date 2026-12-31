@@ -84,18 +84,7 @@ fn panel_background_omits_item_actions_and_routes_both_submenus() {
     assert!(
         matches!(&entries[0], VscMenuEntry::Item { label, checked: true, .. } if label == "Problems")
     );
-    let VscMenuEntry::Item {
-        id,
-        checked: true,
-        disabled: false,
-        ..
-    } = entries[4]
-    else {
-        panic!("Ports")
-    };
-    assert!(routes.contains(&(id, ChromeContextAction::TogglePorts)));
-    app.apply_chrome_context_action(ChromeContextAction::TogglePorts);
-    assert!(app.view_containers.panel_bar.ports_hidden);
+    assert!(entries.iter().all(|entry| !matches!(entry, VscMenuEntry::Item { label, .. } if label == "Ports")));
     app.apply_chrome_context_action(ChromeContextAction::TogglePanelPin(PanelTab::Terminal));
     assert_ne!(app.view_containers.active_panel, ViewContainerId::Terminal);
     app.apply_chrome_context_action(ChromeContextAction::TogglePanelPin(PanelTab::Terminal));
@@ -105,14 +94,14 @@ fn panel_background_omits_item_actions_and_routes_both_submenus() {
             .iter()
             .any(|(_, a)| *a == ChromeContextAction::TogglePanelLabels)
     );
-    assert!(matches!(entries[5], VscMenuEntry::Separator));
-    for (i, expected) in [
-        (6, ChromeContextAction::SetPanelLocation(PanelLocation::Top)),
-        (
-            7,
-            ChromeContextAction::SetPanelAlignment(PanelAlignment::Left),
-        ),
-    ] {
+    let submenu_indices = entries.iter().enumerate().filter_map(|(i, entry)|
+        matches!(entry, VscMenuEntry::Submenu { .. }).then_some(i)).collect::<Vec<_>>();
+    assert_eq!(submenu_indices.len(), 2);
+    assert!(matches!(entries[submenu_indices[0] - 1], VscMenuEntry::Separator));
+    for (i, expected) in submenu_indices.into_iter().zip([
+        ChromeContextAction::SetPanelLocation(PanelLocation::Top),
+        ChromeContextAction::SetPanelAlignment(PanelAlignment::Left),
+    ]) {
         let VscMenuEntry::Submenu { children, .. } = &entries[i] else {
             panic!("missing submenu")
         };

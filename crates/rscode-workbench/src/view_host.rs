@@ -188,8 +188,6 @@ impl WorkbenchApp {
             .or_else(|| secondary_ids.iter().position(visible));
         let count = secondary_ids.iter().filter(|id| visible(id)).count();
         let preview_visible = visible(&ViewContainerId::Preview);
-        let bar = self.view_containers.panel_bar;
-        let show_ports = self.view_containers.ports_in_secondary && !bar.ports_hidden;
         let mut dropped = None;
         let mut clicked_tab_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
@@ -219,7 +217,7 @@ impl WorkbenchApp {
                     .justify_between(),
             )
             .children(|ui| {
-                let compact = count + usize::from(show_ports) > 1;
+                let compact = count > 1;
                 // An intrinsic row inside a clipping container can leave its tabs with no hit area.
                 ui.row().fill().gap(if compact { 0 } else { 4 }).items_center().overflow_hidden().children(|ui| {
                     for (idx, id) in secondary_ids.iter().enumerate() {
@@ -262,9 +260,6 @@ impl WorkbenchApp {
                         if act != ViewRelocationAction::None {
                             pending_reloc = Some((idx, act));
                         }
-                    }
-                    if show_ports {
-                        ui.text(if uppercase { "PORTS" } else { "Ports" }).text_size(11).font_medium().text_color(muted);
                     }
                 });
                 let (_, close_resp) = ui

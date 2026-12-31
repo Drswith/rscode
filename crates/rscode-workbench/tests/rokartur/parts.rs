@@ -302,6 +302,9 @@ fn wheel_changes_visible_labels(h: &mut Desktop, r: Rect, prefix: &str) -> bool 
 #[test]
 fn debug_console_panel_scrolls_visible_repl_output() {
     let (_dir, mut h) = editing("x");
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
     for i in 0..100 {
         h.app.debug_state_mut().push_output(
             rscode_workbench::DebugOutputKind::Stdout,

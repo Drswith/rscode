@@ -287,6 +287,9 @@ fn panel_links_copy_after_update() {
 #[test]
 fn panel_links_reopen_problems_from_console() {
     let (_tmp, mut h) = workspace();
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
     run(&mut h, CommandId::VIEW_PROBLEMS);
     // The Problems toolbar leaves Debug Console in Additional Views at 1024px.
     let mut header = panel(&h);
@@ -336,6 +339,9 @@ fn panel_links_resource_name_geometry() {
 fn debug() -> (Fixture, Desktop) {
     use rscode_dap::{DapScope, DapStackFrame, DapVariable};
     let (tmp, mut h) = workspace();
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
     let state = h.app.debug_state_mut();
     state.status = DebugSessionStatus::Stopped;
     state.stopped_thread_id = Some(1);

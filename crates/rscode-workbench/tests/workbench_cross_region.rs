@@ -227,6 +227,10 @@ fn search_resumes_after_picker_cancel_and_window_blur_then_yields_to_editor() {
 #[test]
 fn hidden_sidebar_skips_to_status_and_restores_actions_after_overlays() {
     let (_folder, mut h) = workspace();
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
+    h.settle();
     shortcut(&mut h, "cmd-b");
     assert!(h.app.last_layout.side_bar_rect.is_none());
     editor(&mut h);

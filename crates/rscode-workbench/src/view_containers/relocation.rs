@@ -66,6 +66,11 @@ impl WorkbenchApp {
     /// Restores every view container to its default slot and ordering.
     pub fn reset_view_locations(&mut self) {
         self.view_containers.reset_defaults();
+        if self.resolved_settings().workbench_enable_frozen_views() {
+            self.view_containers.enable_frozen_views();
+            let tree_ids = self.ext_ui.tree_views.iter().map(|view| view.view_id.clone()).collect::<Vec<_>>();
+            self.view_containers.sync_extension_trees(&tree_ids);
+        }
         self.sync_legacy_view_fields_from_registry();
     }
 

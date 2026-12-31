@@ -78,6 +78,11 @@ fn moved_views_follow_their_command_and_reset_restores_the_original_order() {
     ] {
         for target in [Slot::Panel, Slot::SecondarySideBar] {
             let mut h = sample();
+            if view == View::RunAndDebug {
+                h.app.apply_settings_jsonc(
+                    Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+                ).unwrap();
+            }
             let order = h
                 .app
                 .view_containers
@@ -112,6 +117,9 @@ fn the_view_picker_groups_views_by_container_and_opens_the_pick() {
     use super::support::shortcut;
     use cpui::Key;
     let mut h = sample();
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
     for (needle, view, slot) in [
         ("proble", View::Problems, Slot::Panel),
         ("output", View::Output, Slot::Panel),

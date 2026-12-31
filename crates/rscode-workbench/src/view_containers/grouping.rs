@@ -53,23 +53,12 @@ impl ViewContainerRegistry {
         }
     }
 
-    // Ports has no backend. Keep its disabled slot between the built-ins and generated entries.
-    pub(crate) fn panel_entries(&self) -> impl Iterator<Item = Option<(usize, &View)>> + Clone {
-        let tabs = self
+    pub(crate) fn panel_entries(&self) -> impl Iterator<Item = (usize, &View)> + Clone {
+        self
             .panel
             .iter()
             .enumerate()
-            .filter(|(_, id)| self.is_container(id));
-        let count = tabs
-            .clone()
-            .take_while(|(_, id)| id.to_panel_tab().is_some())
-            .count();
-        let ports = !self.panel_bar.ports_hidden && !self.ports_in_secondary;
-        tabs.clone()
-            .take(count)
-            .map(Some)
-            .chain(ports.then_some(None))
-            .chain(tabs.skip(count).map(Some))
+            .filter(|(_, id)| self.is_container(id))
     }
 
     fn slot_mut(&mut self, slot: ViewSlot) -> &mut Vec<View> {

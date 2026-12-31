@@ -458,14 +458,12 @@ fn editor_actions_and_close_buttons_are_distinct_tab_stops() {
 }
 
 #[test]
-fn live_status_left_edge_is_the_remote_indicator() {
-    let mut h = focus("workbench.view.explorer");
-    dwell(&mut h, (13., 757.));
-    assert!(active_tooltip_id().is_some());
+fn frozen_remote_status_item_is_absent_by_default() {
+    let h = focus("workbench.view.explorer");
     assert!(
         h.all(Role::Label)
             .iter()
-            .any(|e| e.name() == Some("Open a Remote Window"))
+            .all(|e| e.name() != Some("Open a Remote Window"))
     );
 }
 

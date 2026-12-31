@@ -194,6 +194,9 @@ fn prepare(root: &Path, source: &str, options: &Value) -> Desktop {
     fs::create_dir_all(&ws).unwrap();
     fs::write(ws.join("a.js"), source).unwrap();
     let mut h = window(root);
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
     assert!(h.app.open_file(Path::new("a.js"), false));
     h.settle();
     h.app.debug_state_mut().launch_configs = vec![DapLaunchConfig {

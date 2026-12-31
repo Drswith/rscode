@@ -116,6 +116,17 @@ impl WorkbenchApp {
     /// Checks the same preconditions again at dispatch in case a cached menu is stale.
     #[must_use]
     pub fn command_enabled(&self, id: CommandId) -> bool {
+        if matches!(
+            id,
+            CommandId::VIEW_DEBUG
+                | CommandId::DEBUG_START_CONTINUE
+                | CommandId::DEBUG_STEP_OVER
+                | CommandId::DEBUG_STEP_INTO
+                | CommandId::DEBUG_STEP_OUT
+                | CommandId::DEBUG_STOP
+        ) && !self.resolved_settings().workbench_enable_frozen_views() {
+            return false;
+        }
         match self.commands.get(id) {
             Some(desc) if desc.category == "Extension" => {
                 self.ext_ui.has_supervisor() && self.extensions.menu_command_owners.contains_key(id.0)
@@ -340,6 +351,12 @@ mod tests {
     #[test]
     fn only_registered_handlers_and_explicit_panel_action_dispatch() {
         let mut app = WorkbenchApp::default();
+        assert!(!app.command_enabled(CommandId::VIEW_DEBUG));
+        assert!(!app.command_enabled(CommandId::DEBUG_START_CONTINUE));
+        app.apply_settings_jsonc(
+            Some(r#"{"workbench.experimental.enableFrozenViews":true}"#),
+            None,
+        ).unwrap();
         for id in [
             CommandId::VIEW_DEBUG,
             CommandId::DEBUG_START_CONTINUE,

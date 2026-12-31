@@ -104,6 +104,10 @@ fn picker_text_menu_ignores_disabled_clicks_and_releases_keys_on_outside_click()
 #[test]
 fn opening_a_picker_keeps_the_clicked_status_hint_dismissed_until_motion() {
     let mut h = desktop();
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
+    h.settle();
     let glyph = VsCodeIconTheme::builtin_for_appearance(true)
         .codicon_char("remote")
         .unwrap()

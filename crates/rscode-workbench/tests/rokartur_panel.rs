@@ -19,6 +19,9 @@ fn panel(h: &Desktop) -> Rect {
 }
 fn console(lines: &[(Output, &str)]) -> Desktop {
     let mut h = sample();
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
     h.app
         .open_memory_buffer("notes.txt".into(), "file text", false);
     h.app.panel_visible = true;

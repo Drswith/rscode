@@ -44,7 +44,7 @@ fn make_app(case: &str) -> Harness<WorkbenchApp> {
     app.menu_bar_visibility = MenuBarVisibility::Hidden;
     app.apply_settings_jsonc(
         Some(
-            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "editor.minimap.enabled": true, "files.autoSave": "afterDelay" }"#,
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "workbench.experimental.enableFrozenViews": true, "editor.minimap.enabled": true, "files.autoSave": "afterDelay" }"#,
         ),
         None,
     )

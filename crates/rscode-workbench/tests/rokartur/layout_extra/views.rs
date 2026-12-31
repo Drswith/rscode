@@ -245,6 +245,10 @@ fn a_container_dropped_on_the_panel_opens_focused() {
 #[test]
 fn an_extension_secondary_sidebar_command_opens_its_webview() {
     let (_ws, mut h) = start("{}");
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
+    h.settle();
     let view = register(&mut h, "tools.preview", "Preview", false);
     place(&mut h, &view, Slot::SecondarySideBar);
     assert!(h.app.view_containers.secondary.contains(&view));

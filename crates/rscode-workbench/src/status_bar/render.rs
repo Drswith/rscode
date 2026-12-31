@@ -152,6 +152,7 @@ impl WorkbenchApp {
         } else {
             &self.icon_theme_light
         };
+        let frozen_views_enabled = self.resolved_settings().workbench_enable_frozen_views();
         let font_kinds = self.font_kinds;
         let nls = std::sync::Arc::clone(&self.nls_catalog);
 
@@ -188,7 +189,8 @@ impl WorkbenchApp {
                     // Left group: Remote, Git Branch, Problems, active chord/LSP status, ext items.
                     ui.row().gap(left_gap).items_center().children(|ui| {
                         // 1. Remote / Window capsule
-                        if sb_vis.is_visible(StatusBarItemId::RemoteHost) {
+                        if frozen_views_enabled && sb_vis.is_visible(StatusBarItemId::RemoteHost)
+                        {
                             let remote_badge = self.remote.status_badge();
                             let remote = if remote_badge.is_some() && self.colors.status_bar_remote_bg.a != 0 {
                                 (to_cpui_color(self.colors.status_bar_remote_bg), to_cpui_color(self.colors.status_bar_remote_fg),
@@ -543,7 +545,7 @@ fn status_label_hover_colors_and_remote_badge_pixels_match_theme() {
 
     for theme in ["Light 2026", "Dark 2026", "Light Modern", "Dark Modern"] {
         let mut app = WorkbenchApp::new(Vec::new());
-        let settings = format!(r#"{{"workbench.colorTheme":"{theme}","editor.accessibilitySupport":"on"}}"#);
+        let settings = format!(r#"{{"workbench.colorTheme":"{theme}","workbench.experimental.enableFrozenViews":true,"editor.accessibilitySupport":"on"}}"#);
         app.apply_settings_jsonc(Some(&settings), None).unwrap();
         app.open_memory_buffer("sample.rs".into(), "fn main() {}", false);
         app.remote.status_badge = Some("SSH: host".into());
@@ -613,4 +615,24 @@ fn status_label_hover_colors_and_remote_badge_pixels_match_theme() {
         h.frame();
         assert_eq!(WATCH_LABEL.get().1, Some(Color::hex(normal)), "{theme} Debug");
     }
+}
+
+#[test]
+fn remote_badge_is_hidden_by_default_and_restored_by_frozen_view_setting() {
+    use cpui_test::{Harness, Role, Setup};
+
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.remote.status_badge = Some("SSH: host".into());
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    assert!(h.find(Role::Label, "SSH: host").is_none());
+
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#),
+        None,
+    ).expect("enable frozen views");
+    h.settle();
+    assert!(h.find(Role::Label, "SSH: host").is_some());
 }

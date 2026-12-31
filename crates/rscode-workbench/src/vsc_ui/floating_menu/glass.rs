@@ -74,11 +74,7 @@ fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32,
         } else {
             STROKE_THICKNESS / 2.0
         };
-    for entry in app.view_containers.panel_entries() {
-        let Some((_, id)) = entry else {
-            left += super::text_width(ui, app.shell_metrics.header_label("PORTS", "Ports")) + 2.0 * pad;
-            continue;
-        };
+    for (_, id) in app.view_containers.panel_entries() {
         if id.to_panel_tab().is_some_and(|t| {
             (t == crate::PanelTab::Problems && !app.problems_visibility)
                 || (bar.unpinned[t as usize] && *id != app.view_containers.active_panel)

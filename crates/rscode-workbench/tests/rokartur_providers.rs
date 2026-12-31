@@ -142,6 +142,9 @@ fn launch_column(tmp: &Fixture, h: &mut Desktop, line: u32, column: u32, reason:
 }
 fn stopped(line: u32) -> (Fixture, Desktop) {
     let (tmp, mut h) = workspace("a.js", &"x\n".repeat(100));
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
     launch(&tmp, &mut h, line, "breakpoint");
     (tmp, h)
 }

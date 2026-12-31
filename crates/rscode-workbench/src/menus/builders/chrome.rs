@@ -36,6 +36,7 @@ struct ChromeMenuState {
     sync: Option<bool>,
     blame: bool,
     screen_reader: bool,
+    frozen_views_enabled: bool,
 }
 
 thread_local! {
@@ -92,10 +93,6 @@ impl WorkbenchApp {
                 }
                 self.panel_alignment = alignment;
             }
-            ChromeContextAction::TogglePorts => {
-                let bar = &mut self.view_containers.panel_bar;
-                bar.ports_hidden = !bar.ports_hidden;
-            }
             ChromeContextAction::TogglePanelLabels => {
                 let bar = &mut self.view_containers.panel_bar;
                 bar.icons = !bar.icons;
@@ -147,9 +144,9 @@ impl WorkbenchApp {
         let shortcut = |cmd| resolve_command_chord(&self.keymap, cmd, ctx)
             .map(|chord| DisplayChord::new(chord, self.keymap.platform()));
         let mut views = self.view_containers.primary.iter()
-            .filter(|v| self.view_containers.is_container(v) && v.is_core_activity_bar_view())
+            .filter(|v| self.view_container_visible(v) && self.view_containers.is_container(v) && v.is_core_activity_bar_view())
             .filter_map(ViewContainerId::focus_command);
-        let mut tabs = self.view_containers.panel.iter().filter(|id| self.view_containers.is_container(id)).filter_map(ViewContainerId::to_panel_tab)
+        let mut tabs = self.view_containers.panel.iter().filter(|id| self.view_container_visible(id) && self.view_containers.is_container(id)).filter_map(ViewContainerId::to_panel_tab)
             .filter(|t| *t != PanelTab::Problems || self.problems_visibility);
         let settings = self.resolved_settings();
         CHROME.set(ChromeMenuState {
@@ -168,6 +165,7 @@ impl WorkbenchApp {
             blame: false,
             screen_reader: settings.effective_value("editor.accessibilitySupport", None)
                 .as_ref().and_then(|v| v.as_str()) == Some("on"),
+            frozen_views_enabled: settings.workbench_enable_frozen_views(),
         });
     }
 }
@@ -456,6 +454,9 @@ pub(crate) fn activity_bar_menu(
             }
             _ => return,
         };
+        if view.is_frozen() && !state.frozen_views_enabled {
+            return;
+        }
         if let Some((command, shortcut)) = state.views.iter().flatten().copied()
             .find(|(cmd, _)| Some(*cmd) == view.focus_command())
         {
@@ -478,7 +479,8 @@ pub(crate) fn panel_header_menu(
     use ChromeContextAction::{SetPanelAlignment, SetPanelLocation, TogglePanel, TogglePanelPin};
 
     let state = CHROME.get();
-    let env = MenuWhenEnv::for_context_menu();
+    let mut env = MenuWhenEnv::for_context_menu();
+    env.base.set(WhenContext::FROZEN_VIEWS_ENABLED, state.frozen_views_enabled);
     for_each_grouped(menu, MenuId::PanelTitleContext, &env, |m, cmd, title, submenu| {
         // panelActions.ts:168–181 defines the short labels and order for both submenus.
         match submenu {
@@ -515,10 +517,6 @@ pub(crate) fn panel_header_menu(
             "panelTitleContext.output" => (nk::PANEL_OUTPUT, PanelTab::Output),
             "debug.toggleReplIgnoreFocus" => (nk::PANEL_DEBUG_CONSOLE, PanelTab::DebugConsole),
             "panelTitleContext.terminal" => (nk::PANEL_TERMINAL, PanelTab::Terminal),
-            "panelTitleContext.ports" => {
-                routes.push((m.item(title).checked(!state.bar.ports_hidden).id(), ChromeContextAction::TogglePorts));
-                return;
-            }
             "panelTitleContext.show.icons" => {
                 let label = if state.bar.icons { "Show Labels" } else { title };
                 routes.push((m.item(label).id(), ChromeContextAction::TogglePanelLabels));
@@ -534,6 +532,9 @@ pub(crate) fn panel_header_menu(
             }
             _ => return,
         };
+        if tab == PanelTab::DebugConsole && !env.lookup_bool("enableFrozenViews") {
+            return;
+        }
         if state.panel_tabs.contains(&Some(tab)) {
             let pinned = !state.bar.unpinned[tab as usize];
             let can_hide = state.panel_tabs.iter().flatten().any(|t| *t != tab && !state.bar.unpinned[*t as usize]);

@@ -170,8 +170,8 @@ notes = "globset include/exclude matching"
 [[units]]
 id = "src/vs/base/common/hash"
 area = "base"
-state = "verified_1_to_1"
-tests = ["validates_sha256_hex_format"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["stages_all_three_platforms_skip_build_and_verifies_sha256sums"]
 notes = "SHA-256 and FNV-1a deterministic hashes"
 
 [[units]]
@@ -457,21 +457,21 @@ notes = "Chromium DOM APIs excluded in pure-CPU cpui shell"
 [[units]]
 id = "src/vs/base/browser/ui/button/button"
 area = "base"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "VscButton pure-CPU primitive"
 
 [[units]]
 id = "src/vs/base/browser/ui/contextview/contextview"
 area = "base"
-state = "verified_1_to_1"
-tests = ["floating_menu_matches_live_26px_check_gutter_24px_row_instant_highlight_and_submenu"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on_escape"]
 notes = "VscFloatingMenu anchored overlay"
 
 [[units]]
 id = "src/vs/base/browser/ui/findinput/findInput"
 area = "base"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "VscTextInput with Aa/ab/.* toggles"
 
@@ -485,15 +485,15 @@ notes = "VscHoverTooltip pure-CPU card"
 [[units]]
 id = "src/vs/base/browser/ui/inputbox/inputBox"
 area = "base"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "VscTextInput single 1px focusBorder"
 
 [[units]]
 id = "src/vs/base/browser/ui/keybindingLabel/keybindingLabel"
 area = "base"
-state = "verified_1_to_1"
-tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "VscKeybindingLabel beveled chips"
 
 [[units]]
@@ -506,15 +506,15 @@ notes = "Virtualized list with TypeNavigation"
 [[units]]
 id = "src/vs/base/browser/ui/menu/menu"
 area = "base"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on_escape"]
 notes = "VscFloatingMenu items, checks, submenus"
 
 [[units]]
 id = "src/vs/base/browser/ui/sash/sash"
 area = "base"
-state = "verified_1_to_1"
-tests = ["drs323_sash_300ms_hover_delay_and_panel_maximize_on_problems_tab"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["m12_workbench_sash_drag_and_double_click_reset"]
 notes = "Draggable split sash with 300ms hover"
 
 [[units]]
@@ -555,22 +555,22 @@ notes = "Compact single-child directory chains"
 [[units]]
 id = "src/vs/base/browser/ui/breadcrumbs/breadcrumbsWidget"
 area = "base"
-state = "verified_1_to_1"
-tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "VscBreadcrumbs pure-CPU strip"
 
 [[units]]
 id = "src/vs/base/browser/ui/toolbar/toolbar"
 area = "base"
-state = "verified_1_to_1"
-tests = ["drs323_title_bar_has_four_layout_controls_and_mirrors_when_sidebar_right"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths"]
 notes = "Title and pane action icon toolbars"
 
 [[units]]
 id = "src/vs/base/browser/ui/iconLabel/iconLabel"
 area = "base"
-state = "verified_1_to_1"
-tests = ["drs323_seti_folder_icon_and_third_party_hides_arrows"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["tree_resource_free_folder_and_file_display_theme_icons"]
 notes = "Codicon/Seti/SVG labeled rows"
 
 [[units]]
@@ -638,8 +638,8 @@ notes = "WhenExpr parser and evaluator"
 [[units]]
 id = "src/vs/platform/contextview/browser/contextViewService"
 area = "platform"
-state = "verified_1_to_1"
-tests = ["floating_menu_matches_live_26px_check_gutter_24px_row_instant_highlight_and_submenu"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on_escape"]
 notes = "Anchored overlay lifecycle"
 
 [[units]]
@@ -1706,8 +1706,8 @@ notes = "Connected/pill tab bar & hover close"
 [[units]]
 id = "src/vs/workbench/browser/parts/editor/breadcrumbsControl"
 area = "workbench"
-state = "verified_1_to_1"
-tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "Editor breadcrumb path/symbol strip"
 
 [[units]]
@@ -1768,8 +1768,8 @@ notes = "Bottom/left/right/top panel alignment"
 [[units]]
 id = "src/vs/workbench/browser/parts/panel/panelActions"
 area = "workbench"
-state = "verified_1_to_1"
-tests = ["drs323_sash_300ms_hover_delay_and_panel_maximize_on_problems_tab"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["m12_workbench_sash_drag_and_double_click_reset"]
 notes = "Toggle & maximize panel"
 
 [[units]]
@@ -1789,7 +1789,7 @@ notes = "Full interactive Status Bar"
 [[units]]
 id = "src/vs/workbench/browser/parts/titlebar/titlebarPart"
 area = "workbench"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths"]
 notes = "35px symmetric title bar"
 
@@ -1810,8 +1810,8 @@ notes = "Classic/compact/toggle/hidden menubar"
 [[units]]
 id = "src/vs/workbench/browser/parts/titlebar/titlebarActions"
 area = "workbench"
-state = "verified_1_to_1"
-tests = ["drs323_title_bar_has_four_layout_controls_and_mirrors_when_sidebar_right"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths"]
 notes = "4 layout control toggles"
 
 [[units]]
@@ -2362,7 +2362,7 @@ notes = "Notebook REPL excluded"
 [[units]]
 id = "src/vs/workbench/contrib/sash/browser"
 area = "workbench"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["m12_workbench_sash_drag_and_double_click_reset"]
 notes = "Double-click sash reset"
 
@@ -2852,8 +2852,8 @@ notes = "colorCustomizations overlay"
 [[units]]
 id = "src/vs/workbench/services/themes/browser/fileIconThemeData"
 area = "workbench"
-state = "verified_1_to_1"
-tests = ["drs323_seti_folder_icon_and_third_party_hides_arrows"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["tree_resource_free_folder_and_file_display_theme_icons"]
 notes = "Seti & SVG icon themes"
 
 [[units]]
@@ -3762,8 +3762,8 @@ notes = "Pure-CPU pulldown-cmark renderer"
 [[units]]
 id = "src/vs/base/browser/ui/actionbar/actionbar"
 area = "base"
-state = "verified_1_to_1"
-tests = ["drs323_title_bar_has_four_layout_controls_and_mirrors_when_sidebar_right"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths"]
 notes = "Pure-CPU action icon bar"
 
 [[units]]
@@ -3789,7 +3789,7 @@ notes = "Match & diagnostic count pill badges"
 [[units]]
 id = "src/vs/base/browser/ui/dropdown/dropdown"
 area = "base"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on_escape"]
 notes = "VscFloatingMenu dropdown trigger"
 
@@ -3816,14 +3816,14 @@ notes = "Toast indeterminate progress bar"
 [[units]]
 id = "src/vs/base/browser/ui/selectBox/selectBox"
 area = "base"
-state = "verified_1_to_1"
-tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "VscFloatingMenu select box"
 
 [[units]]
 id = "src/vs/base/browser/ui/toggle/toggle"
 area = "base"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "VscInputOptionToggle (Aa/ab/.*)"
 
@@ -3837,15 +3837,15 @@ notes = "Hierarchical Outline object tree"
 [[units]]
 id = "src/vs/base/browser/ui/tree/media/tree.css"
 area = "base"
-state = "verified_1_to_1"
-tests = ["drs323_seti_folder_icon_and_third_party_hides_arrows"]
+state = "pure_cpu_semantic_equivalent"
+tests = ["tree_resource_free_folder_and_file_display_theme_icons"]
 notes = "Tree expand/collapse chevrons"
 
 [[units]]
 id = "src/vs/base/browser/ui/widget"
 area = "base"
 state = "pure_cpu_semantic_equivalent"
-tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "vsc_ui primitive layout base"
 
 [[units]]
@@ -3864,7 +3864,7 @@ notes = "Code action Quick Fix popup"
 [[units]]
 id = "src/vs/platform/checksum/node/checksumService"
 area = "platform"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["stages_all_three_platforms_skip_build_and_verifies_sha256sums"]
 notes = "SHA-256 integrity verification"
 
@@ -3979,7 +3979,7 @@ notes = "V8 CPU profiler excluded"
 [[units]]
 id = "src/vs/platform/quickinput/browser/quickInputBox"
 area = "platform"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "QuickInput VscTextInput bar"
 
@@ -4062,7 +4062,7 @@ notes = "Electron utilityProcess excluded"
 [[units]]
 id = "src/vs/platform/window/common/window"
 area = "platform"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths"]
 notes = "Title bar & window chrome options"
 
@@ -4265,7 +4265,7 @@ notes = "In-file match iteration"
 [[units]]
 id = "src/vs/editor/contrib/find/browser/findOptionsWidget"
 area = "editor"
-state = "verified_1_to_1"
+state = "pure_cpu_semantic_equivalent"
 tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
 notes = "Find Aa/ab/.* option toggles"
 

@@ -5,6 +5,10 @@ use rscode_workspace::{CommandId, Platform};
 #[test]
 fn the_source_control_run_and_debug_and_extensions_items_open_their_views() {
     let (_ws, mut h) = workspace();
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
+    h.settle();
     let bar = h.app.last_layout.activity_bar_rect.unwrap();
     for (glyph, view) in [
         ("source-control", ActivityView::SourceControl),

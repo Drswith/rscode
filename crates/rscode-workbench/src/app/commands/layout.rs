@@ -110,7 +110,6 @@ impl WorkbenchApp {
             self.view_containers.move_to_slot(id, to);
         }
         let secondary = to == ViewSlot::SecondarySideBar;
-        self.view_containers.ports_in_secondary = secondary;
         self.panel_visible = !secondary;
         self.auxiliary_bar_visible = secondary;
         self.reveal_view_slot(&active);
@@ -127,7 +126,6 @@ fn moving_panel_containers_preserves_groups_and_existing_selection() {
     app.dock_view_in(Timeline, Problems);
     app.execute_command(MOVE_PANEL);
     assert!(app.auxiliary_bar_visible && !app.panel_visible);
-    assert!(app.view_containers.ports_in_secondary);
     assert_eq!(
         app.view_containers.active_view(SecondarySideBar),
         Some(&Problems)
@@ -143,7 +141,6 @@ fn moving_panel_containers_preserves_groups_and_existing_selection() {
     );
     app.execute_command(MOVE_SECONDARY);
     assert_eq!(app.view_containers.secondary, [Preview]);
-    assert!(!app.view_containers.ports_in_secondary);
     assert_eq!(app.view_containers.active_view(Panel), Some(&Output));
     assert_eq!(app.view_containers.container_of(&Timeline), &Problems);
     assert_eq!(app.view_containers.slot_of(&Timeline), Panel);

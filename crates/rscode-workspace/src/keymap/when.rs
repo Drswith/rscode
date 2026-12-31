@@ -51,6 +51,8 @@ bitflags! {
         const ACTIVE_EDITOR_IS_PINNED    = 1 << 19;
         /// A terminal in an editor group owns keyboard focus.
         const TERMINAL_EDITOR_FOCUS      = 1 << 20;
+        /// `enableFrozenViews` (rscode experimental UI setting).
+        const FROZEN_VIEWS_ENABLED       = 1 << 21;
     }
 }
 
@@ -80,6 +82,7 @@ impl WhenContext {
             "inSettingsEditor" => Self::IN_SETTINGS_EDITOR,
             "inKeybindingsEditor" => Self::IN_KEYBINDINGS_EDITOR,
             "activeEditorIsPinned" => Self::ACTIVE_EDITOR_IS_PINNED,
+            "enableFrozenViews" | "workbench.experimental.enableFrozenViews" => Self::FROZEN_VIEWS_ENABLED,
             _ => return None,
         };
         Some(flag)

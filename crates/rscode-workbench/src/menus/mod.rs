@@ -243,8 +243,6 @@ pub enum ChromeContextAction {
     SelectPanelTab(PanelTab),
     /// Pin or unpin a panel composite.
     TogglePanelPin(PanelTab),
-    /// Show or hide the Ports tab.
-    TogglePorts,
     /// Switch between labels and icons on the panel bar.
     TogglePanelLabels,
     /// Toggle the Accounts entry on the Activity Bar.
