@@ -467,11 +467,16 @@ impl IconThemeProvider for VsCodeIconTheme {
 }
 
 fn load_codicon_mapping() -> HashMap<String, char> {
-    let raw: HashMap<String, u32> =
-        serde_json::from_str(CODICON_MAPPING_JSON).expect("embedded codicon_mapping.json valid");
-    raw.into_iter()
-        .filter_map(|(k, cp)| char::from_u32(cp).map(|c| (k, c)))
-        .collect()
+    static CACHED: std::sync::OnceLock<HashMap<String, char>> = std::sync::OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            let raw: HashMap<String, u32> =
+                serde_json::from_str(CODICON_MAPPING_JSON).expect("embedded codicon_mapping.json valid");
+            raw.into_iter()
+                .filter_map(|(k, cp)| char::from_u32(cp).map(|c| (k, c)))
+                .collect()
+        })
+        .clone()
 }
 
 fn parse_font_character(raw: &str) -> Option<char> {

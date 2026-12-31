@@ -95,9 +95,7 @@ impl WorkbenchApp {
         session_path: Option<PathBuf>,
         live_pty_enabled: bool,
     ) -> Self {
-        // Parse embedded catalogs once, before the first UI frame.
-        let _ = crate::menus::global_menu_registry();
-        crate::quick_input::preload_commands();
+        // Menu and command catalogs initialize lazily on first open to keep cold start fast.
         crate::tooltip::preload_home();
         let loaded_session = session_path.as_deref().and_then(session::load_session);
 

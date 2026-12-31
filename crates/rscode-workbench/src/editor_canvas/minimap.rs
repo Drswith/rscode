@@ -6,9 +6,10 @@
 
 use cpui::Rect;
 use cpui_render::Frame;
-use rscode_core::TextBuffer;
+use rscode_core::{BufferId, TextBuffer};
 use rscode_syntax::SyntaxSnapshot;
-use rscode_theme::ThemePackage;
+use rscode_theme::{Rgba8, ThemePackage};
+use std::cell::RefCell;
 
 use crate::to_cpui_color;
 
@@ -19,9 +20,61 @@ pub const OVERVIEW_RULER_WIDTH: f32 = 14.0;
 /// Combined right gutter width reserved when `editor.minimap.enabled == true`.
 pub const MINIMAP_TOTAL_WIDTH: f32 = MINIMAP_STRIP_WIDTH + OVERVIEW_RULER_WIDTH;
 
+struct MinimapBitmapCache {
+    buffer_id: BufferId,
+    buffer_version: u64,
+    syntax_version: u64,
+    language: rscode_syntax::LanguageId,
+    line_count: u32,
+    len_bytes: usize,
+    sample_hash: u64,
+    theme_id: String,
+    is_dark: bool,
+    default_fg: Option<Rgba8>,
+    columns: u32,
+    height_px: u32,
+    max_draw_lines: u32,
+    tab_width: u32,
+    rgba: Vec<u8>,
+}
+
+impl Default for MinimapBitmapCache {
+    fn default() -> Self {
+        Self {
+            buffer_id: BufferId(u64::MAX),
+            buffer_version: u64::MAX,
+            syntax_version: u64::MAX,
+            language: rscode_syntax::LanguageId::PlainText,
+            line_count: 0,
+            len_bytes: 0,
+            sample_hash: 0,
+            theme_id: String::new(),
+            is_dark: true,
+            default_fg: None,
+            columns: 0,
+            height_px: 0,
+            max_draw_lines: 0,
+            tab_width: 0,
+            rgba: Vec::new(),
+        }
+    }
+}
+
+fn minimap_sample_hash(buf: &TextBuffer, line_count: u32) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for line in [0, 1, line_count.saturating_sub(1)] {
+        if line < line_count {
+            buf.line_cow_without_newline(line).hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
 thread_local! {
     // ui() and custom-area paint() run on the same thread, with one pointer per window.
     static POINTER: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
+    static BITMAP_CACHE: RefCell<MinimapBitmapCache> = RefCell::new(MinimapBitmapCache::default());
 }
 
 pub(crate) fn pointer_in(rect: Rect) -> bool {
@@ -182,6 +235,144 @@ pub(super) fn paint_editor_minimap_with_tabs(
         // is visible so a lone symbol needs neither a marker nor a separate search.
         let mut first_hit = None;
         let mut highlighted_y = None;
+        let height_px = max_draw_lines.saturating_mul(2);
+        let default_fg_rgba = theme.colors.editor_fg;
+        if columns > 0 && height_px > 0 && (frame.scale() - 1.0).abs() < f32::EPSILON {
+            let len_bytes = buf.rope().len_bytes();
+            let sample_hash = minimap_sample_hash(buf, line_count);
+            BITMAP_CACHE.with_borrow_mut(|cache| {
+                let valid = cache.buffer_id == syntax.buffer_id
+                    && cache.buffer_version == buf.version()
+                    && cache.syntax_version == syntax.version
+                    && cache.language == syntax.language
+                    && cache.line_count == line_count
+                    && cache.len_bytes == len_bytes
+                    && cache.sample_hash == sample_hash
+                    && cache.is_dark == theme.is_dark
+                    && cache.default_fg == Some(default_fg_rgba)
+                    && cache.columns == columns
+                    && cache.height_px == height_px
+                    && cache.max_draw_lines == max_draw_lines
+                    && cache.tab_width == tab_width
+                    && cache.theme_id == theme.id;
+                if !valid {
+                    let needed = (columns as usize) * (height_px as usize) * 4;
+                    if cache.rgba.len() != needed {
+                        cache.rgba.resize(needed, 0);
+                    }
+                    cache.rgba.fill(0);
+                    let stride = (columns as usize) * 4;
+                    for line in 0..max_draw_lines {
+                        let line_cow = buf.line_cow_without_newline(line);
+                        let s = line_cow.as_ref();
+                        if s.is_empty() {
+                            continue;
+                        }
+                        let row_spans = syntax.line_highlights.get(line as usize).map_or(&[][..], Vec::as_slice);
+                        let mut spans = row_spans;
+                        let mut col = 0_u32;
+                        let row_y = (line as usize) * 2;
+                        for (byte, ch) in s.char_indices() {
+                            if col >= columns {
+                                break;
+                            }
+                            let width = super::char_cell_width(ch, col, tab_width);
+                            if ch != ' ' && ch != '\t' {
+                                while spans.first().is_some_and(|span| span.byte_range.end <= byte) {
+                                    spans = &spans[1..];
+                                }
+                                let fg = spans.first()
+                                    .filter(|span| span.byte_range.contains(&byte))
+                                    .and_then(|span| theme.style_for(span.style_id).fg)
+                                    .unwrap_or(default_fg_rgba);
+                                let end_col = col.saturating_add(width).min(columns) as usize;
+                                for (dy, coverage) in glyph_coverage(ch).into_iter().enumerate() {
+                                    if coverage == 0 {
+                                        continue;
+                                    }
+                                    let alpha = (f32::from(coverage) * soften).floor() as u8;
+                                    if alpha == 0 {
+                                        continue;
+                                    }
+                                    let row_off = (row_y + dy) * stride;
+                                    for cx in (col as usize)..end_col {
+                                        let px = row_off + cx * 4;
+                                        cache.rgba[px] = fg.r;
+                                        cache.rgba[px + 1] = fg.g;
+                                        cache.rgba[px + 2] = fg.b;
+                                        cache.rgba[px + 3] = alpha;
+                                    }
+                                }
+                            }
+                            col += width;
+                        }
+                    }
+                    cache.buffer_id = syntax.buffer_id;
+                    cache.buffer_version = buf.version();
+                    cache.syntax_version = syntax.version;
+                    cache.language = syntax.language;
+                    cache.line_count = line_count;
+                    cache.len_bytes = len_bytes;
+                    cache.sample_hash = sample_hash;
+                    if cache.theme_id != theme.id {
+                        cache.theme_id.clear();
+                        cache.theme_id.push_str(&theme.id);
+                    }
+                    cache.is_dark = theme.is_dark;
+                    cache.default_fg = Some(default_fg_rgba);
+                    cache.columns = columns;
+                    cache.height_px = height_px;
+                    cache.max_draw_lines = max_draw_lines;
+                    cache.tab_width = tab_width;
+                }
+                frame.pixels((strip_rect.x + pad_x, minimap_rect.y), columns, height_px, &cache.rgba, strip_rect);
+            });
+            if let Some((word, ink, inline)) = highlight {
+                for line in 0..max_draw_lines {
+                    let line_cow = buf.line_cow_without_newline(line);
+                    let s = line_cow.as_ref();
+                    if s.is_empty() {
+                        continue;
+                    }
+                    let y = minimap_rect.y + line as f32 * row_step;
+                    if y + run_h > minimap_rect.y + minimap_rect.h {
+                        break;
+                    }
+                    let row_spans = syntax.line_highlights.get(line as usize).map_or(&[][..], Vec::as_slice);
+                    let mut visible_end = s.len();
+                    let mut col = 0_u32;
+                    for (byte, ch) in s.char_indices() {
+                        if col >= columns {
+                            visible_end = byte;
+                            break;
+                        }
+                        col += super::char_cell_width(ch, col, tab_width);
+                    }
+                    for span in row_spans {
+                        let start = span.byte_range.start;
+                        if start >= visible_end { break; }
+                        if !super::draw::word_token(span) { continue; }
+                        let Some(token) = s.get(span.byte_range.clone()).filter(|&text| word == text) else { continue };
+                        let col = super::string_cell_width(&s[..start], 0, tab_width);
+                        let width = super::string_cell_width(token, col, tab_width).min(columns - col);
+                        let hit = Rect::new(strip_rect.x + pad_x + col as f32, y, width as f32, run_h);
+                        if highlighted_y.is_none() && first_hit.is_none() {
+                            first_hit = Some(hit);
+                            continue;
+                        }
+                        for rect in first_hit.take().into_iter().chain([hit]) {
+                            // minimap.ts draws a half-opacity line behind each inline occurrence.
+                            if highlighted_y != Some(rect.y) {
+                                frame.rect(Rect::new(strip_rect.x + pad_x, rect.y, columns as f32, run_h),
+                                    ink.alpha(ink.a * 0.5));
+                                highlighted_y = Some(rect.y);
+                            }
+                            frame.rect(rect, inline);
+                        }
+                    }
+                }
+            }
+        } else {
         for line in 0..max_draw_lines {
             let line_cow = buf.line_cow_without_newline(line);
             let s = line_cow.as_ref();
@@ -212,6 +403,9 @@ pub(super) fn paint_editor_minimap_with_tabs(
                         .and_then(|span| theme.style_for(span.style_id).fg)
                         .map_or(default_fg, to_cpui_color);
                     for (dy, coverage) in glyph_coverage(ch).into_iter().enumerate() {
+                        if coverage == 0 {
+                            continue;
+                        }
                         let alpha = (f32::from(coverage) * soften).floor() / 255.0;
                         let x = strip_rect.x + pad_x + col as f32;
                         let w = width.min(columns - col) as f32;
@@ -243,6 +437,7 @@ pub(super) fn paint_editor_minimap_with_tabs(
                     frame.rect(rect, inline);
                 }
             }
+        }
         }
 
         // editorOptions.ts defaults to slider-mouseover (minimap.css).
