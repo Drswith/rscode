@@ -204,7 +204,7 @@ pub(crate) fn render_terminal_toolbar(
 // menuEntryActionViewItem.ts renders the alternate command on a second line.
 fn new_terminal_hover(ui: &mut Ui<'_>, resp: &cpui::Response, keymap: &KeychordMachine, ctx: WhenContext) {
     use crate::tooltip::{DisplayChord, resolve_command_chord};
-    use crate::vsc_ui::{TOOLTIP_CARET_SIZE, VscHoverTooltip, VscPalette};
+    use crate::vsc_ui::{VscHoverTooltip, VscPalette};
     if !VscHoverTooltip::should_show_attached(ui, resp) {
         return;
     }
@@ -232,15 +232,7 @@ fn new_terminal_hover(ui: &mut Ui<'_>, resp: &cpui::Response, keymap: &KeychordM
         + 18.;
     let height = 2. * 19. + 6.;
     let anchor = resp.rect();
-    let (w, h) = ui.window_size();
-    let x = (anchor.x + (anchor.w - width) / 2.).clamp(2., (w - width - 2.).max(2.));
-    let below = anchor.bottom() + TOOLTIP_CARET_SIZE;
-    let (y, side) = if below + height < h {
-        (below, Side::Bottom)
-    } else {
-        (anchor.y - height - TOOLTIP_CARET_SIZE, Side::Top)
-    };
-    VscHoverTooltip::show_at_with_caret(ui, (x, y), (width, height), anchor, side, |ui| {
+    VscHoverTooltip::show_near(ui, (width, height), anchor, Side::Bottom, |ui| {
         ui.column().children(|ui| {
             for label in labels.iter() {
                 ui.row().h(19).items_center().children(|ui| {

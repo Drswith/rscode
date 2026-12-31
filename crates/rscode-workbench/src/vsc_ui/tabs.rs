@@ -302,9 +302,9 @@ pub(crate) fn resource_hover(
     path: impl std::fmt::Display,
     delay: std::time::Duration,
     tab_seam: Option<f32>,
-    backdrop: impl FnOnce(&mut Ui<'_>, cpui::Rect) -> Option<cpui::Bitmap>,
+    // Keep the tab caller's empty callback until its signature can change.
+    _: impl FnOnce(&mut Ui<'_>, cpui::Rect) -> Option<()>,
 ) {
-    use std::fmt::Write;
     if !super::VscHoverTooltip::should_show_label(
         ui,
         anchor,
@@ -314,63 +314,12 @@ pub(crate) fn resource_hover(
     ) {
         return;
     }
-    let mut text = super::kbd::StackBuf::<1024>::new();
-    let (w, h) = ui.window_size();
-    let r = anchor.rect();
-    // iconLabel.ts:268 and multiEditorTabsControl.ts:1049 override the resource target for tabs.
-    let (x, below, max_width) = if let Some(seam) = tab_seam {
+    let rect = anchor.rect();
+    let x = if tab_seam.is_some() {
         let Some((x, _)) = super::tooltip::anchor_pointer() else { return };
-        (x, r.bottom() - seam, (w - 18.0).clamp(1.0, 500.0))
+        x
     } else {
-        // Anchor at the item center. Reserve compact padding within the hoverWidget.css:34 cap.
-        (r.x + r.w / 2.0, r.bottom(), ((w - 2.0).min(500.0) - 16.0).max(1.0))
+        rect.x + rect.w / 2.0
     };
-    let complete = write!(text, "{path}").is_ok();
-    let measured = if complete {
-        ui.font_system().measure(cpui::Font::ui(12.0), text.as_str())
-    } else {
-        max_width
-    };
-    let width = measured.min(max_width) + 18.0;
-    let height = 6.0 + 19.0 * (measured / max_width).ceil().max(1.0);
-    let left = (x.round() + 10.0).min((w - width - 2.0).max(0.0));
-    let top = if below + height > h { (r.y - height).max(0.0) } else { below };
-
-    // roundedCorners.css:200 overrides hover.css's 5px radius in Modern UI.
-    let pal = super::VscPalette::current();
-    let radius = if pal.modern_ui { super::CORNER_RADIUS_LARGE } else { 5.0 };
-    let bg = pal.hover_widget_bg;
-    let edge = pal.hover_widget_border;
-    // hover.css paints the border over the widget background.
-    let border = bg.mix(edge.alpha(1.0), edge.a);
-    // hover.css:47–48 compact contents padding is 2px 8px inside the 1px border.
-    let card = Style::column()
-        .max_w(max_width + 18.0)
-        .rounded(radius)
-        .border(STROKE_THICKNESS, border)
-        .p(STROKE_THICKNESS);
-    let shadow = pal.widget_shadow.alpha(0.14); // style.css --vscode-shadow-lg
-    let card_rect = super::VscHoverTooltip::leaving_label()
-        .map_or(cpui::Rect::new(left, top, width.round(), height), |(card, _)| card);
-    let bounds = card_rect.inset(STROKE_THICKNESS, STROKE_THICKNESS);
-    super::VscHoverTooltip::remember_card(complete.then_some(text.as_str()), card_rect, r);
-    let glass = if pal.modern_ui { backdrop(ui, bounds) } else { None };
-    let card = card.bg(if glass.is_some() { border } else if pal.modern_ui { bg.alpha(1.0) } else { bg });
-    ui.overlay(cpui::Place::Edge(cpui::Side::Left))
-        .offset(card_rect.x, card_rect.y)
-        .rounded(radius)
-        .shadow(12, 0, shadow)
-        .children(|ui| {
-            ui.container(card).children(|ui| {
-                if let Some(layer) = glass {
-                    // frostedGlass.css:156–174 clips the filtered layer to the padding box.
-                    ui.container(Style::row().absolute().inset(STROKE_THICKNESS)).children(|ui| {
-                        ui.image(&layer).size(cpui::Sizing::FILL, cpui::Sizing::FILL);
-                    });
-                }
-                ui.container(Style::column().px(8).py(2)).children(|ui| {
-                    ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
-                });
-            });
-        });
+    super::VscHoverTooltip::render_compact_label(ui, rect, path, Some(x), cpui::Side::Bottom);
 }

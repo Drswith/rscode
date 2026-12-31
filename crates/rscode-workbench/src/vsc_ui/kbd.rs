@@ -99,13 +99,6 @@ impl VscKeybindingLabel {
         focused: bool,
         hovered: bool,
     ) -> Response {
-        Self::show_with_bounds(ui, chord, focused, hovered, |_| {})
-    }
-
-    pub(crate) fn show_with_bounds(
-        ui: &mut Ui<'_>, chord: &str, focused: bool, hovered: bool,
-        mut record: impl FnMut(cpui::Rect),
-    ) -> Response {
         let (_, resp) = ui
             .container(Style::row().gap(10.0).items_center())
             .children_with_response(|ui| {
@@ -119,7 +112,7 @@ impl VscKeybindingLabel {
                             }
                             first = false;
                             for_each_mac_or_plain_key(part, |cap| {
-                                record(Self::show_keycap_row_state(ui, cap, focused, hovered).rect());
+                                Self::show_keycap_row_state(ui, cap, focused, hovered);
                             });
                         }
                     });

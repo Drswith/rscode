@@ -608,7 +608,7 @@ impl VscTextInput {
             && !label.is_empty()
             && super::tooltip::current_hover_group() != Some(super::HoverGroup::QuickInput)
         {
-            super::VscHoverTooltip::show_input_hint(ui, response, response.rect(), label, None);
+            super::VscHoverTooltip::show_input_hint(ui, response, response.rect(), label);
         }
     }
 }

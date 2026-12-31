@@ -263,7 +263,7 @@ pub fn workbench_tooltip_owned(
     let chord = cmd.and_then(|c| resolve_command_chord(keymap, c, when_ctx));
     let platform = keymap.platform();
     let shortcut = chord.map(|ch| DisplayChord::new(ch, platform));
-    VscHoverTooltip::render_label(ui, resp.rect(), label, shortcut, side, None);
+    VscHoverTooltip::render_label(ui, resp.rect(), label, shortcut, side);
 }
 
 /// Formats a command's active binding into a `String` using the platform convention.

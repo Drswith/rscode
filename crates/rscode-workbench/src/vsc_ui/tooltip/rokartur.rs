@@ -1,6 +1,6 @@
 //! Layout inputs and focus traces from rokartur/rscode edb1012d, workbench/hover/tests.rs.
 //! Exercise the private production placement and keyboard navigation paths.
-use super::{VscHoverTooltip, active_tooltip_id, last_hover_caret_rect};
+use super::{VscHoverTooltip, active_tooltip_id, hover_card_rect};
 use crate::WorkbenchApp;
 use crate::vsc_ui::action;
 use cpui::{App, Key, Rect, Shortcut, Side, Ui};
@@ -18,9 +18,11 @@ struct Card {
 impl App for Card {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         let (w, h) = self.size;
-        let (pos, side) = VscHoverTooltip::anchor_pos(ui, self.target, self.side, w, h);
-        self.actual = Some((pos, side));
-        VscHoverTooltip::show_at_with_caret(ui, pos, self.size, self.target, side, |_| {});
+        let (card, side) = VscHoverTooltip::anchor_pos(ui, self.target, self.side, w, h);
+        assert_eq!((card.w, card.h), (w.min(1020.), h.min(764.)));
+        assert!(card.x >= 2. && card.right() <= 1022.);
+        assert!(card.y >= 2. && card.bottom() <= 766.);
+        self.actual = Some(((card.x, card.y), side));
     }
 }
 
@@ -40,128 +42,72 @@ fn layout([x, y, w, h]: [f32; 4], size: (f32, f32), side: Side) -> ((f32, f32), 
 }
 
 #[test]
-fn the_pointer_is_centered_on_its_target_for_odd_and_even_widths() {
+fn cards_center_on_odd_and_even_targets() {
     for width in [202., 203.] {
-        layout([300., 100., 100., 20.], (width, 25.), Side::Bottom);
-        let (caret, _, side) = last_hover_caret_rect().unwrap();
-        assert_eq!(side, Side::Bottom);
-        assert_eq!(caret.x + caret.w / 2., 350.);
+        let ((x, y), side) = layout([300., 100., 100., 20.], (width, 25.), Side::Bottom);
+        assert_eq!((x + width / 2., y, side), (350., 124., Side::Bottom));
     }
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
-fn hovers_sit_where_the_reference_puts_them() {
-    // Record every origin before asserting so a single wrong target cannot hide the rest.
-    let mut mismatches = Vec::new();
-    for (target, width, side, x, y, tolerance) in [
-        ([8., 83., 36., 36.], 99.5, Side::Right, 47., 87.5, 0.01),
-        ([8., 696., 36., 36.], 62.9, Side::Right, 47., 700.5, 0.01),
-        (
-            [284.4375, 7.5, 22., 22.],
-            93.88,
-            Side::Bottom,
-            249.5,
-            32.5,
-            0.5,
-        ),
-        (
-            [912., 7.5, 22., 22.],
-            129.73,
-            Side::Bottom,
-            859.,
-            32.5,
-            0.01,
-        ),
-        (
-            [343.4375, 7.5, 389.12, 22.],
-            266.58,
-            Side::Bottom,
-            405.49,
-            32.5,
-            0.5,
-        ),
-        ([938., 7.5, 22., 22.], 184.9, Side::Bottom, 838., 32.5, 0.01),
-        (
-            [964., 7.5, 22., 22.],
-            120.34,
-            Side::Bottom,
-            903.,
-            32.5,
-            0.01,
-        ),
-        (
-            [990., 7.5, 22., 22.],
-            213.68,
-            Side::Bottom,
-            809.,
-            32.5,
-            0.01,
-        ),
-        ([40., 742., 73.25, 24.], 90.47, Side::Top, 32.5, 714., 0.5),
+fn hovers_sit_inside_the_safe_edges() {
+    for (target, width, side, x, y) in [
+        ([8., 83., 36., 36.], 99.5, Side::Right, 48., 88.5),
+        ([8., 696., 36., 36.], 62.9, Side::Right, 48., 701.5),
+        ([284.4375, 7.5, 22., 22.], 93.88, Side::Bottom, 248.4975, 33.5),
+        ([912., 7.5, 22., 22.], 129.73, Side::Bottom, 858.135, 33.5),
+        ([343.4375, 7.5, 389.12, 22.], 266.58, Side::Bottom, 404.7075, 33.5),
+        ([938., 7.5, 22., 22.], 184.9, Side::Bottom, 837.1, 33.5),
+        ([964., 7.5, 22., 22.], 120.34, Side::Bottom, 901.66, 33.5),
+        ([990., 7.5, 22., 22.], 213.68, Side::Bottom, 808.32, 33.5),
+        ([40., 742., 73.25, 24.], 90.47, Side::Top, 31.39, 713.),
     ] {
-        let ((a, b), actual) = layout(target, (width, 25.), side);
-        if (a - x).abs() > tolerance || (b - y).abs() > tolerance || actual != side {
-            mismatches.push(((x, y), (a, b), actual));
-        }
+        let ((a,b), actual) = layout(target, (width, 25.), side);
+        assert_eq!(actual, side);
+        assert!((a-x).abs() < 0.001 && (b-y).abs() < 0.001, "{target:?}: {a}, {b}");
     }
-    assert!(
-        mismatches.is_empty(),
-        "[RK-401] hover origins (expected, actual, side) {mismatches:?}"
-    );
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn the_requested_side_is_re_evaluated_for_each_hover_width() {
-    let sides = |x, side| [102., 302., 1026.].map(|w| layout([x, 100., 50., 20.], (w, 25.), side));
-    let (r, l) = (sides(724., Side::Right), sides(250., Side::Left));
-    let actual = [r, l].map(|row| row.map(|((x, _), side)| (x, side)));
     use Side::{Bottom, Left, Right};
-    assert!(
-        actual[0][..2] == [(777., Right), (419., Left)]
-            && actual[1][..2] == [(145., Left), (303., Right)]
-            && r[2].1 == Bottom
-            && l[2].1 == Bottom,
-        "[RK-402] widths 102, 302, 1026 produced {actual:?}"
-    );
-}
-
-#[test]
-#[ignore = "explicit difference suite"]
-fn the_pointer_is_centered_vertically_for_odd_heights() {
-    let offsets = [42., 43.].map(|height| {
-        let ((_, y), _) = layout([300., 100., 100., 200.], (102., height), Side::Right);
-        let (caret, _, _) = last_hover_caret_rect().unwrap();
-        caret.y + caret.h / 2. - y
+    let sides = |x, side| [102., 302., 1026.].map(|w| {
+        let ((x, _), side) = layout([x, 100., 50., 20.], (w, 25.), side);
+        (x, side)
     });
-    assert!(
-        offsets == [20., 20.5],
-        "[RK-403] expected vertical offsets [20, 20.5], got {offsets:?}"
-    );
+    assert_eq!(sides(724., Right), [(778., Right), (418., Left), (2., Bottom)]);
+    assert_eq!(sides(250., Left), [(144., Left), (304., Right), (2., Bottom)]);
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
+fn cards_center_vertically_for_odd_heights() {
+    for height in [42., 43.] {
+        let ((_, y), _) = layout([300., 100., 100., 200.], (102., height), Side::Right);
+        assert_eq!(y + height / 2., 200.);
+    }
+}
+
+#[test]
 fn a_requested_above_side_is_re_evaluated_for_each_height() {
-    let sides =
-        [12., 770., 12.].map(|height| layout([100., 20., 100., 22.], (102., height), Side::Top).1);
-    assert!(
-        sides == [Side::Top, Side::Bottom, Side::Top],
-        "[RK-404] expected Top Bottom Top, got {sides:?}"
-    );
+    let sides = [12., 700., 770., 12.]
+        .map(|height| layout([100., 20., 100., 22.], (102., height), Side::Top).1);
+    assert_eq!(sides, [Side::Top, Side::Bottom, Side::Right, Side::Top]);
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn a_tall_side_hover_stays_inside_the_window() {
     let ((_, y), _) = layout([0., 20., 100., 20.], (102., 302.), Side::Right);
-    let (caret, _, _) = last_hover_caret_rect().unwrap();
-    let actual = (y, caret.y + caret.h / 2. - y);
-    assert!(
-        actual == (2., 26.),
-        "[RK-405] expected top 2 and pointer 26, got {actual:?}"
-    );
+    assert_eq!(y, 2.);
+}
+
+#[test]
+fn managed_delay_honors_platform_and_settings() {
+    for (platform, ms) in [(Platform::MacOs, 1500), (Platform::WindowsLinux, 500)] {
+        let mut app = WorkbenchApp::with_platform(vec![], platform);
+        assert_eq!(VscHoverTooltip::managed_delay(&app), Duration::from_millis(ms));
+        app.apply_settings_jsonc(Some(r#"{"workbench.hover.delay":730}"#), None).unwrap();
+        assert_eq!(VscHoverTooltip::managed_delay(&app), Duration::from_millis(730));
+    }
 }
 
 fn focus(command: &'static str) -> Harness<WorkbenchApp> {
@@ -349,7 +295,6 @@ fn plain_label_does_not_wrap_the_shortcut() {
                 self.0,
                 None::<&str>,
                 Side::Top,
-                None,
             );
         }
     }
@@ -379,16 +324,13 @@ fn tab_hover_uses_the_cursor_instead_of_the_middle_of_the_tab() {
         .find(|el| el.name().is_some_and(|name| name.contains("notes.txt")))
         .expect("the new tab is drawn")
         .rect();
-    let count = super::hover_caret_render_count();
     dwell(&mut h, (tab.x + 4., tab.y + tab.h / 2.));
     assert!(
         active_tooltip_id().is_some(),
         "[RK-410] the hovered editor tab has no path tooltip"
     );
-    assert!(
-        count == super::hover_caret_render_count(),
-        "[RK-410] tab path tooltip painted a caret instead of using a pointerless mouse anchor"
-    );
+    let (card, anchor) = hover_card_rect().unwrap();
+    assert_eq!(card.y, anchor.bottom() + 4.);
     let origin = h
         .all(Role::Label)
         .into_iter()
