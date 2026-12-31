@@ -7,12 +7,23 @@ use rscode_workbench::{
     ActivityBarLocation as Activity, PanelAlignment as Align, PanelLocation as Dock, SashAxis,
     SashId, SashSlot, ShellMode, SideBarLocation as Side, ViewContainerId as View, ViewSlot,
     WorkbenchApp,
-    vsc_ui::{LAYOUT_CONTROL_SIZE, hover_card_rect, reset_hover_tooltip_state},
+    vsc_ui::{hover_card_rect, inspect_toolbar_bounds, reset_hover_tooltip_state},
 };
 use rscode_workspace::{CommandId, Platform};
 use std::time::{Duration, Instant};
 
-type Desktop = Harness<WorkbenchApp>;
+struct Inspected {
+    workbench: WorkbenchApp,
+    buttons: Vec<(&'static str, Rect)>,
+}
+impl cpui::App for Inspected {
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        self.workbench.ui(ui);
+        self.buttons.clear();
+        inspect_toolbar_bounds(ui, |group, rect| self.buttons.push((group, rect)));
+    }
+}
+type Desktop = Harness<Inspected>;
 const WINDOW: Rect = Rect::new(0., 0., 1440., 800.);
 
 fn inside(a: Rect, b: Rect) {
@@ -31,21 +42,33 @@ fn disjoint(a: Rect, b: Rect) {
     let h = (a.bottom().min(b.bottom()) - a.y.max(b.y)).max(0.);
     assert_eq!(w * h, 0., "{a:?} overlaps {b:?}");
 }
-fn glyph(h: &Desktop, region: Rect, name: &str) -> Rect {
-    let label = h.app.icon_theme().codicon_char(name).unwrap().to_string();
-    h.all(Role::Label)
-        .into_iter()
-        .find(|e| e.name() == Some(&label) && region.contains(e.center().0, e.center().1))
-        .unwrap_or_else(|| panic!("missing {name} in {region:?}"))
-        .rect()
-}
 fn center(r: Rect) -> (f32, f32) {
     (r.x + r.w / 2., r.y + r.h / 2.)
 }
-fn button(r: Rect) -> Rect {
-    let (x, y) = center(r);
-    let size = LAYOUT_CONTROL_SIZE;
-    Rect::new(x - size / 2., y - size / 2., size, size)
+fn button(h: &Desktop, region: Rect, group: &str, name: &str) -> Rect {
+    let label = h
+        .app
+        .workbench
+        .icon_theme()
+        .codicon_char(name)
+        .unwrap()
+        .to_string();
+    let labels = h.all(Role::Label);
+    let rect = h
+        .app
+        .buttons
+        .iter()
+        .find(|(g, r)| {
+            *g == group
+                && labels.iter().any(|e| {
+                    let (x, y) = e.center();
+                    e.name() == Some(&label) && region.contains(x, y) && r.contains(x, y)
+                })
+        })
+        .unwrap_or_else(|| panic!("missing {group}/{name} in {region:?}"))
+        .1;
+    inside(rect, region);
+    rect
 }
 
 // Sweep the strips between every pair of card boundaries so even partial neighbors count.
@@ -93,7 +116,7 @@ fn spacing(cards: &[Rect], vertical: bool) {
 }
 
 fn geometry(h: &Desktop, mode: ShellMode) {
-    let app = &h.app;
+    let app = &h.app.workbench;
     let l = &app.last_layout;
     let zones: Vec<_> = l.visible_zone_rects().into_iter().flatten().collect();
     assert_eq!(
@@ -139,14 +162,28 @@ fn geometry(h: &Desktop, mode: ShellMode) {
             } else {
                 assert_eq!(ab.y, sb.bottom());
             }
-            let icons =
-                ["files", "search", "source-control", "extensions"].map(|name| glyph(h, ab, name));
+            let icons = ["files", "search", "source-control", "extensions"]
+                .map(|name| button(h, ab, "activity", name));
+            let gear = button(h, ab, "activity", "settings-gear");
+            inside(gear, primary);
+            assert_eq!((gear.w, gear.h), (26., 26.));
+            assert!((center(gear).1 - center(ab).1).abs() <= 1.);
+            assert_eq!(ab.right() - gear.right(), 4.);
             let step = if mode == ShellMode::Classic { 28. } else { 36. };
             for (i, icon) in icons.iter().enumerate() {
-                inside(*icon, ab);
+                inside(*icon, primary);
+                assert_eq!(icon.w, step);
+                assert_eq!(
+                    icon.h,
+                    if mode == ShellMode::Classic {
+                        26.
+                    } else {
+                        ab.h - 1.
+                    }
+                );
+                assert!(icon.right() <= gear.x);
                 let (x, y) = center(*icon);
                 assert!((y - center(ab).1).abs() <= 1., "{icon:?} in {ab:?}");
-                assert!(x - step / 2. >= ab.x && x + step / 2. <= ab.right());
                 assert_eq!(x - center(icons[0]).0, i as f32 * step);
             }
         }
@@ -169,7 +206,7 @@ fn geometry(h: &Desktop, mode: ShellMode) {
 }
 
 fn title(h: &Desktop) -> Rect {
-    let app = &h.app;
+    let app = &h.app.workbench;
     let title = app.last_layout.title_bar_rect.unwrap();
     let (left, right) = if app.side_bar_location == Side::Left {
         (app.side_bar_visible, app.auxiliary_bar_visible)
@@ -187,31 +224,44 @@ fn title(h: &Desktop) -> Rect {
         } else {
             format!("{name}-off")
         };
-        let rect = button(glyph(h, title, &icon));
-        inside(rect, title);
-        rect
+        button(h, title, "title.layout", &icon)
     });
     assert!(a.right() <= b.x && b.right() <= c.x);
     c
 }
 
 fn sashes(h: &Desktop) {
-    let l = &h.app.last_layout;
+    let l = &h.app.workbench.last_layout;
     let panel = l.panel_rect.unwrap();
-    let mut buttons = vec![button(glyph(h, l.side_bar_rect.unwrap(), "ellipsis"))];
+    let mut buttons = vec![button(
+        h,
+        l.side_bar_rect.unwrap(),
+        "explorer.title",
+        "ellipsis",
+    )];
     if let Some(aux) = l.secondary_side_bar_rect {
         for icon in ["screen-full", "close"] {
-            let rect = button(glyph(h, aux, icon));
-            inside(rect, aux);
+            let rect = button(h, aux, "auxiliary.title", icon);
             buttons.push(rect);
         }
     }
     for icon in ["add", "chevron-down", "ellipsis", "screen-full", "close"] {
-        let rect = button(glyph(h, panel, icon));
-        inside(rect, panel);
+        let rect = button(
+            h,
+            panel,
+            if matches!(icon, "screen-full" | "close") {
+                "panel.actions"
+            } else {
+                "terminal.title"
+            },
+            icon,
+        );
         buttons.push(rect);
     }
-    assert_eq!(l.auxiliary_sash.is_some(), h.app.auxiliary_bar_visible);
+    assert_eq!(
+        l.auxiliary_sash.is_some(),
+        h.app.workbench.auxiliary_bar_visible
+    );
     for slot in [
         Some(l.primary_sash.unwrap()),
         Some(l.panel_sash.unwrap()),
@@ -231,7 +281,7 @@ fn sashes(h: &Desktop) {
 fn drag(h: &mut Desktop, slot: SashSlot) {
     let vertical = slot.axis == SashAxis::Vertical;
     let extent = |h: &Desktop| {
-        let l = &h.app.last_layout;
+        let l = &h.app.workbench.last_layout;
         let rect = match slot.id {
             SashId::SideBar => l.primary_outer_rect,
             SashId::AuxiliaryBar => l.secondary_side_bar_rect,
@@ -242,7 +292,14 @@ fn drag(h: &mut Desktop, slot: SashSlot) {
         if vertical { rect.w } else { rect.h }
     };
     let before = extent(h);
-    let (x, y) = center(slot.hit_rect());
+    let hit = slot.hit_rect();
+    let (x, mut y) = center(hit);
+    if !vertical && h.app.workbench.shell_metrics().mode != ShellMode::ModernDefault {
+        assert_eq!(slot.gap, 0.);
+        assert_eq!(hit.h, 8.);
+        y = hit.y + 0.5;
+        assert!(slot.y - y > 2.);
+    }
     let delta = if slot.invert { -24. } else { 24. };
     h.drag_at(
         (x, y),
@@ -275,7 +332,7 @@ fn dwell(h: &mut Desktop, rect: Rect) {
 
 fn ownership(h: &mut Desktop, slot: ViewSlot) {
     h.frame();
-    let app = &h.app;
+    let app = &h.app.workbench;
     let saved = rscode_workbench::session::parse_session_jsonc(
         &serde_json::to_string(&app.snapshot_session()).unwrap(),
     )
@@ -314,16 +371,21 @@ fn ownership(h: &mut Desktop, slot: ViewSlot) {
 
 fn round_trip(h: &mut Desktop) {
     use ViewSlot::*;
+    let activity = h.app.workbench.activity_bar_location;
     ownership(h, PrimarySideBar);
     for slot in [SecondarySideBar, Panel] {
-        h.app.move_view_to_slot(View::Search, slot);
+        h.app.workbench.move_view_to_slot(View::Search, slot);
         ownership(h, slot);
     }
-    h.app.execute_command(CommandId::RESET_VIEW_LOCATIONS);
+    h.app
+        .workbench
+        .execute_command(CommandId::RESET_VIEW_LOCATIONS);
     ownership(h, PrimarySideBar);
-    h.app.execute_command(CommandId::TOGGLE_AUXILIARY_BAR);
-    h.app.execute_command(CommandId::TOGGLE_PANEL);
-    let start = h.app.side_bar_location;
+    h.app
+        .workbench
+        .execute_command(CommandId::TOGGLE_AUXILIARY_BAR);
+    h.app.workbench.execute_command(CommandId::TOGGLE_PANEL);
+    let start = h.app.workbench.side_bar_location;
     for expected in [
         if start == Side::Left {
             Side::Right
@@ -333,21 +395,30 @@ fn round_trip(h: &mut Desktop) {
         start,
     ] {
         h.app
+            .workbench
             .execute_command(CommandId("workbench.action.toggleSidebarPosition"));
         let deadline = Instant::now() + Duration::from_secs(3);
-        while h.app.resolved_settings().workbench_side_bar_location() != expected.as_str() {
+        while h
+            .app
+            .workbench
+            .resolved_settings()
+            .workbench_side_bar_location()
+            != expected.as_str()
+        {
             assert!(
                 Instant::now() < deadline,
                 "settings did not settle: {:?}",
-                h.app.last_settings_error
+                h.app.workbench.last_settings_error
             );
             h.frame();
         }
-        assert_eq!(h.app.side_bar_location, expected);
-        let json = &h.app.settings_editor.memory_user_jsonc;
+        assert_eq!(h.app.workbench.side_bar_location, expected);
+        let json = &h.app.workbench.settings_editor.memory_user_jsonc;
         let saved: serde_json::Value =
             serde_json::from_str(&rscode_theme::strip_jsonc(json)).unwrap();
         assert_eq!(saved["workbench.sideBar.location"], expected.as_str());
+        assert_eq!(h.app.workbench.activity_bar_location, activity);
+        assert_eq!(saved["workbench.activityBar.location"], activity.as_str());
         ownership(h, PrimarySideBar);
     }
 }
@@ -368,7 +439,10 @@ fn v4_layout_permutation_matrix_gate() {
                 .size(WINDOW.w as u32, WINDOW.h as u32)
                 .fonts(fonts)
                 .motion(false),
-            app,
+            Inspected {
+                workbench: app,
+                buttons: Vec::new(),
+            },
         );
         for (m, mode) in [
             ShellMode::ModernDefault,
@@ -410,7 +484,7 @@ fn v4_layout_permutation_matrix_gate() {
                         "workbench.panel.alignment": align.as_str(),
                         "workbench.hover.delay": 1500
                     }).to_string();
-                    let app = &mut h.app;
+                    let app = &mut h.app.workbench;
                     app.settings_editor.memory_user_jsonc = settings.clone();
                     app.apply_settings_jsonc(Some(&settings), None).unwrap();
                     assert!(app.active_theme().matches_theme_scope(profile));
@@ -436,23 +510,21 @@ fn v4_layout_permutation_matrix_gate() {
                     geometry(&h, mode);
                     sashes(&h);
                     let right = title(&h);
-                    let l = h.app.last_layout;
+                    let l = h.app.workbench.last_layout;
                     if activity != Activity::Hidden {
-                        let search = glyph(&h, l.activity_bar_rect.unwrap(), "search");
+                        let search = button(&h, l.activity_bar_rect.unwrap(), "activity", "search");
                         dwell(&mut h, search);
                     }
                     dwell(&mut h, right);
                     {
                         drag(&mut h, l.primary_sash.unwrap());
-                        if let Some(slot) = h.app.last_layout.auxiliary_sash {
+                        if let Some(slot) = h.app.workbench.last_layout.auxiliary_sash {
                             drag(&mut h, slot);
                         }
-                        let slot = h.app.last_layout.panel_sash.unwrap();
+                        let slot = h.app.workbench.last_layout.panel_sash.unwrap();
                         drag(&mut h, slot);
                     }
-                    if a == 3 {
-                        round_trip(&mut h);
-                    }
+                    round_trip(&mut h);
                     count += 1;
                 }
             }

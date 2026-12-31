@@ -30,8 +30,6 @@ fn legacy_colors_and_scoped_overrides() {
             c.focus_border.to_rgb_u32(),
             if customized { 0xff7788 } else { 0x7aa2f7 }
         );
-        assert_eq!(c.modern_tab_hover_bg, c.list_hover_bg);
-        assert_eq!(c.modern_editor_tab_hover_bg, c.list_hover_bg);
         if !customized {
             assert_eq!(c.modern_editor_tab_active_bg, c.list_inactive_selection_bg);
         }
@@ -44,20 +42,47 @@ fn legacy_colors_and_scoped_overrides() {
         assert_eq!(c.card_border.a, 255);
         assert!(c.card_border.contrast_ratio(c.side_bar_bg) >= 1.12);
         let base = c.connected_tabs_bg;
-        for hover in [c.modern_tab_hover_bg, c.modern_editor_tab_hover_bg] {
-            let active = c.modern_editor_tab_active_bg.blend_over(base);
+        assert!(
+            c.editor_fg
+                .blend_over(c.editor_bg)
+                .contrast_ratio(c.editor_bg)
+                >= 4.5
+        );
+        let active = c.modern_editor_tab_active_bg.blend_over(base);
+        for (hover, active_fg, hover_fg, muted) in [
+            (
+                c.modern_tab_hover_bg,
+                c.modern_tab_active_fg,
+                c.modern_tab_hover_fg,
+                c.panel_title_inactive_fg,
+            ),
+            (
+                c.modern_editor_tab_hover_bg,
+                c.modern_editor_tab_active_fg,
+                c.modern_editor_tab_hover_fg,
+                c.tab_inactive_fg,
+            ),
+        ] {
             let hover = hover.blend_over(base);
             assert_eq!((active.a, hover.a), (255, 255));
-            assert!(
-                active.contrast_ratio(base) > 1.0
-                    && hover.contrast_ratio(base) > 1.0
-                    && active.contrast_ratio(hover) > 1.0
-            );
+            for (a, b) in [(active, base), (hover, base), (active, hover)] {
+                assert!(
+                    a.contrast_ratio(b) >= 1.2,
+                    "{a:?} vs {b:?}: {}",
+                    a.contrast_ratio(b)
+                );
+            }
+            for (fg, bg) in [(active_fg, active), (hover_fg, hover), (muted, base)] {
+                assert!(
+                    fg.blend_over(bg).contrast_ratio(bg) >= 3.,
+                    "{fg:?} on {bg:?}"
+                );
+            }
         }
     }
 }
 
-fn positions(h: &mut Harness<WorkbenchApp>) -> [f32; 3] {
+fn positions(h: &mut Harness<WorkbenchApp>, svg: bool) -> [f32; 3] {
     [
         ActivityView::Explorer,
         ActivityView::Search,
@@ -66,27 +91,37 @@ fn positions(h: &mut Harness<WorkbenchApp>) -> [f32; 3] {
     .map(|view| {
         h.app.activity_view = view;
         h.settle();
-        let labels = h.all(Role::Label);
-        let x = |name: &str| {
-            labels
-                .iter()
-                .find(|e| e.name() == Some(name))
-                .unwrap_or_else(|| {
-                    panic!(
-                        "{view:?} {name} {:?}",
-                        labels.iter().filter_map(|e| e.name()).collect::<Vec<_>>()
-                    )
-                })
-                .rect()
-                .x
+        // The package supplies pre-rasterized assets. Pump until both fixture
+        // colors are visible in the icon column on this row.
+        let painted = |h: &Harness<WorkbenchApp>| {
+            let label = h.get(Role::Label, "alpha.rs").rect();
+            let frame = h.snapshot();
+            let start = (label.y + label.h / 2.) as usize * frame.width as usize + label.x as usize;
+            let row = &frame.pixels[start - 24..start];
+            [0xe735b9, 0x31dab5]
+                .into_iter()
+                .all(|rgb| row.iter().filter(|&&px| px & 0xffffff == rgb).count() >= 3)
         };
-        assert_eq!(x("alpha.rs"), x("beta.txt"), "{view:?}");
-        x("alpha.rs")
+        if svg {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while !painted(h) {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "missing SVG in {view:?}"
+                );
+                h.frame();
+            }
+        } else {
+            assert!(!painted(h), "stale SVG in {view:?}");
+        }
+        let x = h.get(Role::Label, "alpha.rs").rect().x;
+        assert_eq!(x, h.get(Role::Label, "beta.txt").rect().x, "{view:?}");
+        x
     })
 }
 
 #[test]
-fn switching_file_icons_preserves_label_origins() {
+fn mounted_svg_paints_in_all_three_views_without_moving_labels() {
     let mut app = WorkbenchApp::new(vec![]);
     let mut fonts = cpui_test::fonts();
     app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
@@ -111,7 +146,7 @@ fn switching_file_icons_preserves_label_origins() {
         .set_snapshot(parse_porcelain_v2_z(b"? alpha.rs\0? beta.txt\0"));
     let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
     let builtin = h.app.icon_theme().clone();
-    let before = positions(&mut h);
+    let before = positions(&mut h, false);
     m32_support::mount(&mut h.app);
     let resolve = |icons: &VsCodeIconTheme| {
         icons.resolve_file_icon("alpha.rs", Some("rs"), rscode_syntax::LanguageId::Rust)
@@ -120,15 +155,16 @@ fn switching_file_icons_preserves_label_origins() {
     assert!(matches!(
         resolve(h.app.icon_theme()),
         ResolvedFileIcon::FontGlyph {
+            font_family: rscode_theme::SETI_FONT_FAMILY,
             codepoint: '\u{e001}',
             ..
         }
     ));
-    assert_eq!(before, positions(&mut h));
+    assert_eq!(before, positions(&mut h, false));
     let mut cache = SvgIconCache::new();
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../rscode/assets");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m32_support");
     let svg = VsCodeIconTheme::from_icon_theme_jsonc(
-        r#"{"iconDefinitions":{"rust":{"iconPath":"rscode.svg"}},"fileExtensions":{"rs":"rust"}}"#,
+        r#"{"iconDefinitions":{"rust":{"iconPath":"rust.svg"}},"fileExtensions":{"rs":"rust"}}"#,
         Some(&dir),
         true,
         Some(&mut cache),
@@ -141,7 +177,10 @@ fn switching_file_icons_preserves_label_origins() {
         &mut h.app,
         Some((svg, cache_key, cache.get(cache_key).unwrap().clone())),
     );
-    assert_eq!(before, positions(&mut h));
+    assert!(
+        matches!(resolve(h.app.icon_theme()), ResolvedFileIcon::CpuBitmap {cache_key: key,..} if key == cache_key)
+    );
+    assert_eq!(before, positions(&mut h, true));
     h.app.set_icon_theme_for_test(builtin);
-    assert_eq!(before, positions(&mut h));
+    assert_eq!(before, positions(&mut h, false));
 }

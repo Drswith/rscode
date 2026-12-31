@@ -249,12 +249,12 @@ pub fn render_sash_overlay(
 impl crate::layout::SashSlot {
     /// Pointer target, including the overhang on both sides of a compact seam.
     pub fn hit_rect(self) -> cpui::Rect {
-        // Compact panel headers leave only 2px above the 22px controls.
-        let thickness = match self.axis {
-            SashAxis::Horizontal => self.gap.max(crate::vsc_ui::SASH_SIZE),
-            SashAxis::Vertical => sash_hit_width(self.id, self.gap),
-        };
-        let pad = (thickness - self.gap) * 0.5;
+        let thickness = sash_hit_width(self.id, self.gap);
+        let mut pad = (thickness - self.gap) * 0.5;
+        // Bottom-docked compact headers leave 2px above the actions. Grow into the editor.
+        if self.axis == SashAxis::Horizontal && self.invert && self.gap == 0. {
+            pad = thickness - crate::vsc_ui::SASH_SIZE * 0.5;
+        }
         match self.axis {
             SashAxis::Vertical => cpui::Rect::new((self.x - pad).max(0.), self.y, thickness, self.length),
             SashAxis::Horizontal => cpui::Rect::new(self.x, (self.y - pad).max(0.), self.length, thickness),
@@ -282,6 +282,12 @@ pub fn render_sash_slot(
         SashAxis::Horizontal => Style::row(),
     }.absolute().left(hit.x).top(hit.y).size(hit.w, hit.h).center();
 
+    // Keep the painted rule on the seam even when the pointer target is asymmetric.
+    let hit_style = if slot.axis == SashAxis::Horizontal && is_zero_gap {
+        hit_style.pt((2. * (slot.y - hit.y) - hit.h).max(0.))
+    } else {
+        hit_style
+    };
     let (_, resp) = ui.container(hit_style).children_with_response(|ui| {
         if show_full_line {
             render_accent_bar(ui, slot.axis, style.accent_color);

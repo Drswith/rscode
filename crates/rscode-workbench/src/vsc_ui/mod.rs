@@ -5,6 +5,8 @@
 //! `ui.checkbox` directly (enforced statically by `scripts/guardrails.sh`).
 
 pub(crate) mod action;
+#[doc(hidden)]
+pub use action::inspect_toolbar_bounds;
 pub mod badge;
 pub mod breadcrumbs;
 pub mod button;

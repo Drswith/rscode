@@ -40,6 +40,8 @@ pub fn install(
         )
         .unwrap(),
     );
+    // rscode-theme embeds Codicons and loads file icon themes only. Contributed
+    // fontCharacter uses bundled Seti, with no custom WebFont or product icon theme.
     let icons = |dark| {
         VsCodeIconTheme::from_icon_theme_jsonc(
             r##"{

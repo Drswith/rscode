@@ -220,7 +220,7 @@ impl WorkbenchApp {
                                     });
                                 ((), hit_resp.expect("activity bar item response"))
                             } else {
-                                ui.container(Style::row().w(bar_w).h(item_h).items_center())
+                                ui.container(Style::row().w(inner_w).h(item_h).items_center())
                                     .children_with_response(|ui| {
                                         ui.container(Style::row().w(2).h(48).bg(if is_active {
                                             active_border
