@@ -563,7 +563,7 @@ impl WorkbenchApp {
         }
     }
 
-    pub(super) fn buffer_abs_path(&self, buf_id: BufferId) -> Option<PathBuf> {
+    pub(crate) fn buffer_abs_path(&self, buf_id: BufferId) -> Option<PathBuf> {
         let entry = self.buffers.get(&buf_id)?;
         if let Some(p) = entry.buffer.path() {
             if p.is_absolute() {

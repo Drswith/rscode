@@ -175,10 +175,7 @@ impl WorkbenchApp {
 
     /// Resolves an external disk conflict by saving the in-memory buffer over the file on disk.
     pub fn resolve_external_conflict_overwrite(&mut self, buf_id: BufferId) -> bool {
-        if let Some(entry) = self.buffers.get_mut(&buf_id) {
-            entry.external_conflict = None;
-        }
-        self.save_buffer_by_id(buf_id)
+        self.save_buffer_by_id_with_overwrite(buf_id, true)
     }
 
     /// Reconciles an externally modified workspace-relative file against any open buffer.

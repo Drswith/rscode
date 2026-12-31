@@ -2,11 +2,6 @@
 
 mod commands;
 
-pub(crate) fn preload_commands() {
-    let _ = ref_command_catalog();
-    let _ = commands::hidden_commands();
-}
-
 pub mod customize_layout;
 mod files;
 mod goto_line;

@@ -332,6 +332,7 @@ impl WorkbenchApp {
         if self.auto_save.mode() == AutoSaveMode::OnFocusChange
             && let Some(prev_buf_id) = self.active_buffer_id()
             && self.buffers.get(&prev_buf_id).is_some_and(|e| e.buffer.is_dirty())
+            && self.auto_save_buffer_allowed(prev_buf_id)
         {
             let _ = self.save_buffer_by_id(prev_buf_id);
         }

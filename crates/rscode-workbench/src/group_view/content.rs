@@ -253,6 +253,11 @@ pub(super) fn render_group_body(
             .path_to_buffer
             .get(&diff_state.rel_path)
             .and_then(|id| ctx.buffers.get(id));
+        if let Some(&buf_id) = ctx.path_to_buffer.get(&diff_state.rel_path)
+            && live.is_some_and(|entry| entry.external_conflict.is_some())
+        {
+            render_external_conflict_banner(ui, buf_id, ctx, conflict_banner_actions);
+        }
         let (right_ver, right_caret_head) = live
             .map_or((0, 0), |e| (e.buffer.version(), e.buffer.selections().primary().head));
         let mut h = DefaultHasher::new();

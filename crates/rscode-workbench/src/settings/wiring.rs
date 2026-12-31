@@ -341,7 +341,7 @@ impl WorkbenchApp {
         let dirty_ids: Vec<_> = self
             .buffers
             .iter()
-            .filter(|(_, e)| e.buffer.is_dirty())
+            .filter(|&(&id, e)| e.buffer.is_dirty() && self.auto_save_buffer_allowed(id))
             .map(|(&id, _)| id)
             .collect();
         let mut count = 0_usize;
@@ -360,6 +360,7 @@ impl WorkbenchApp {
         let mut saved = 0_usize;
         for buf_id in due {
             if self.buffers.get(&buf_id).is_some_and(|e| e.buffer.is_dirty())
+                && self.auto_save_buffer_allowed(buf_id)
                 && self.save_buffer_by_id(buf_id)
             {
                 saved += 1;
