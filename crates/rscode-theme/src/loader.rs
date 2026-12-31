@@ -260,9 +260,11 @@ impl ThemeLoader {
         if !has("modernTab.hoverForeground") {
             colors.modern_tab_hover_fg = get_color("list.hoverForeground").unwrap_or(fg);
         }
-        if !has("modernTab.hoverBackground") { colors.modern_tab_hover_bg = colors.list_hover_bg; }
         if !has("modernEditorTab.activeBackground") {
             colors.modern_editor_tab_active_bg = get_color("modernTab.activeBackground").unwrap_or(colors.list_inactive_selection_bg);
+        }
+        if !has("modernTab.hoverBackground") {
+            colors.modern_tab_hover_bg = colors.inherited_pill_hover(modern.connected_tabs_bg.unwrap_or(colors.tab_bar_bg));
         }
         if !has("modernEditorTab.activeForeground") { colors.modern_editor_tab_active_fg = colors.modern_tab_active_fg; }
         if !has("modernEditorTab.hoverBackground") { colors.modern_editor_tab_hover_bg = colors.modern_tab_hover_bg; }

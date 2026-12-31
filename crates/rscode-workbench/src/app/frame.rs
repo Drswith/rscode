@@ -334,6 +334,7 @@ impl App for WorkbenchApp {
                 snap.scroll_y,
                 self.debug.breakpoints_for_path(rel_path),
                 self.debug.stopped_line_for_path(rel_path),
+                &self.colors,
             );
         }
         let hints = self.inlay_hints.hints_for_buffer(snap.buffer_id);

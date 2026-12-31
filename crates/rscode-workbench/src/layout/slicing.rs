@@ -248,6 +248,9 @@ pub fn compute_workbench_rects(
         }
     }
 
+    if gap == 0. {
+        out.protect_sash_buttons(config.activity_bar_location, is_modern);
+    }
     if config.centered_layout && out.editor_rect.w > CENTERED_EDITOR_MAX_WIDTH {
         let er = out.editor_rect;
         let gutter = (er.w - CENTERED_EDITOR_MAX_WIDTH) * 0.5;
@@ -303,6 +306,7 @@ impl WorkbenchRects {
         let gsz = gr_size(g);
         let is_primary = is_left_bar == left_is_primary;
         let slot = SashSlot {
+            toolbar: None,
             id: if is_primary {
                 SashId::SideBar
             } else {
@@ -366,6 +370,7 @@ impl WorkbenchRects {
 fn make_panel_sash(panel: &Rect, gap: f32, loc: PanelLocation) -> SashSlot {
     match loc {
         PanelLocation::Bottom => SashSlot {
+            toolbar: None,
             id: SashId::Panel,
             axis: SashAxis::Horizontal,
             x: panel.x,
@@ -378,6 +383,7 @@ fn make_panel_sash(panel: &Rect, gap: f32, loc: PanelLocation) -> SashSlot {
             default_size: DEFAULT_PANEL_HEIGHT,
         },
         PanelLocation::Top => SashSlot {
+            toolbar: None,
             id: SashId::Panel,
             axis: SashAxis::Horizontal,
             x: panel.x,
@@ -390,6 +396,7 @@ fn make_panel_sash(panel: &Rect, gap: f32, loc: PanelLocation) -> SashSlot {
             default_size: DEFAULT_PANEL_HEIGHT,
         },
         PanelLocation::Left => SashSlot {
+            toolbar: None,
             id: SashId::Panel,
             axis: SashAxis::Vertical,
             x: panel.x + panel.w,
@@ -402,6 +409,7 @@ fn make_panel_sash(panel: &Rect, gap: f32, loc: PanelLocation) -> SashSlot {
             default_size: DEFAULT_PANEL_WIDTH,
         },
         PanelLocation::Right => SashSlot {
+            toolbar: None,
             id: SashId::Panel,
             axis: SashAxis::Vertical,
             x: panel.x - gap,

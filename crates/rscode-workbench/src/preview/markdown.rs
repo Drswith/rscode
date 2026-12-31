@@ -12,7 +12,7 @@ use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, T
 use ropey::Rope;
 use rscode_core::BufferId;
 use rscode_syntax::{HighlightSpan, LanguageId, SyntaxEngine};
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::ThemePackage;
 
 use crate::to_cpui_color;
 
@@ -647,26 +647,10 @@ pub fn render_markdown_preview(
     let muted = to_cpui_color(colors.tab_inactive_fg);
     let border = to_cpui_color(colors.side_bar_border);
     let accent = to_cpui_color(colors.activity_bar_active_border);
-    let code_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x16181D)
-    } else {
-        Rgba8::rgb(0xF5F6F8)
-    });
-    let quote_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0xFFFFFF0A)
-    } else {
-        Rgba8::rgba(0x00000008)
-    });
-    let inline_code_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0xFFFFFF1C)
-    } else {
-        Rgba8::rgba(0x00000014)
-    });
-    let table_header_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x252830)
-    } else {
-        Rgba8::rgb(0xEAECEF)
-    });
+    let code_bg = to_cpui_color(theme.colors.editor_line_highlight_bg);
+    let quote_bg = to_cpui_color(theme.colors.list_hover_bg);
+    let inline_code_bg = to_cpui_color(theme.colors.list_inactive_selection_bg);
+    let table_header_bg = to_cpui_color(theme.colors.list_hover_bg);
 
     let (_, scroll_resp) = crate::vsc_ui::VscScrollArea::new()
         .fill()

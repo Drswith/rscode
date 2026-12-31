@@ -8,7 +8,7 @@ use crate::panels_shell::surfaces;
 use crate::vsc_ui::action;
 use cpui::{CursorIcon, Style, Ui};
 use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{
     TaskDefinition, TaskDiagnostic, TaskDiagnosticSeverity, TaskEvent, TaskHandle, TaskStream,
     WorkspaceIndex, detect_workspace_tasks, parse_tasks_jsonc,
@@ -369,11 +369,7 @@ pub(crate) fn render_output_with_keymap(
     let input_bg = to_cpui_color(theme.colors.input_bg);
     let input_border = to_cpui_color(theme.colors.input_border);
     let err_fg = to_cpui_color(theme.colors.editor_error_fg);
-    let ok_fg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x89D185)
-    } else {
-        Rgba8::rgb(0x388A34)
-    });
+    let ok_fg = to_cpui_color(theme.colors.terminal_ansi[2]);
 
     let selected = if state.active_channel.is_empty() {
         DEFAULT_OUTPUT_CHANNELS[0]

@@ -243,6 +243,8 @@ pub struct VscPalette {
     pub hover_bg: Color,
     /// Secondary / shortcut / disabled text
     pub muted_fg: Color,
+    /// Warning badge foreground.
+    pub warning_fg: Color,
     /// Destructive action foreground
     pub danger_fg: Color,
     /// Active foreground
@@ -477,6 +479,7 @@ impl VscPalette {
             list_focus_fg: rgba_to_color(colors.quick_input_list_focus_fg),
             hover_bg: rgba_to_color(colors.list_hover_bg),
             muted_fg: rgba_to_color(colors.tab_inactive_fg),
+            warning_fg: rgba_to_color(colors.editor_warning_fg),
             danger_fg: rgba_to_color(colors.editor_error_fg),
             fg: rgba_to_color(colors.editor_fg),
         }

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use cpui::{CursorIcon, Key, Place, Side, Style, Ui};
 use cpui_render::{Font, Frame};
 use rscode_core::TextBuffer;
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{KeychordMachine, WhenContext};
 
 use crate::editor_canvas::{EDITOR_FONT_SIZE, EDITOR_TAB_WIDTH, EditorLayout, string_cell_width};
@@ -335,11 +335,7 @@ pub fn paint_inline_annotations_viewport(
     let code_x = rect.x + layout.gutter_w;
     let code_clip = cpui::Rect::new(code_x, rect.y, (rect.w - layout.gutter_w).max(0.0), rect.h);
     let code_origin_x = rect.x + layout.code_origin_x - scroll_x;
-    let anno_fg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0x9CDCFE88)
-    } else {
-        Rgba8::rgba(0x3B6E8C99)
-    });
+    let anno_fg = to_cpui_color(theme.colors.editor_ghost_text_fg);
 
     frame.within(rect, |frame| {
         for &(display_row, line) in visible_lines {

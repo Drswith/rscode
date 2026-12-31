@@ -121,22 +121,13 @@ pub(crate) fn compute_drop_overlay_rect(
     None
 }
 
-// theme.ts:248,549,656: both section drop colors inherit editorGroup.dropBackground.
-fn drop_fill(is_dark: bool) -> cpui::Color {
-    if is_dark {
-        cpui::Color::hex(0x53595D).alpha(0.50)
-    } else {
-        cpui::Color::hex(0x2677CB).alpha(0.18)
-    }
-}
-
 /// Renders the translucent `sideBar.dropBackground` / `panel.dropBorder` target overlay
 /// while dragging a view header or tab (`ADR-0005` Decision B).
 pub(crate) fn render_view_drag_drop_overlay(
     ui: &mut Ui<'_>,
     drag: &ViewDragState,
     layout: &crate::layout::WorkbenchRects,
-    is_dark: bool,
+    fill: cpui::Color,
     border_color: cpui::Color,
 ) {
     if !drag.active {
@@ -148,7 +139,6 @@ pub(crate) fn render_view_drag_drop_overlay(
     let Some((_slot, rect)) = compute_drop_overlay_rect(layout, px, py) else {
         return;
     };
-    let fill = drop_fill(is_dark);
     ui.container(
         Style::row()
             .absolute()

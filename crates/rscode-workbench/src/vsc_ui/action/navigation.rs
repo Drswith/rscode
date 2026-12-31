@@ -4,6 +4,17 @@ use super::{ACTIONS, floating_menu};
 use crate::vsc_ui::{VscPalette, select};
 use cpui::{Id, Key, Place, Rect, Response, Side, Style, Ui};
 
+/// Visit the completed frame's keyboard targets in paint order from the root UI.
+pub fn inspect_toolbar_bounds(ui: &mut Ui<'_>, mut visit: impl FnMut(&'static str, Rect)) {
+    ui.local_mut("toolbar-actions", super::Actions::default, |state| {
+        for bar in &state.nav.bars {
+            for &(_, rect) in &bar.items {
+                visit(bar.group, rect);
+            }
+        }
+    });
+}
+
 fn menu_open() -> bool {
     floating_menu::active_menu_rect().is_some() || select::dropdown_open()
 }

@@ -417,7 +417,7 @@ impl WorkbenchApp {
                         ui,
                         &self.view_drag,
                         &layout,
-                        self.is_dark_theme,
+                        to_cpui_color(self.colors.widget_surface.side_bar_drop_background),
                         to_cpui_color(self.colors.focus_border),
                     );
                 }

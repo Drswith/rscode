@@ -9,7 +9,7 @@ use cpui::{CursorIcon, Key, Place, Style, Ui};
 use rscode_core::{BufferId, LineEnding, TextBuffer};
 use rscode_lsp::{PositionEncoding, apply_lsp_text_edits, uri_to_path};
 use rscode_syntax::LanguageId;
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::{BufferEntry, WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
@@ -470,16 +470,8 @@ pub fn render_rename_preview_modal(
     let sel_bg = to_cpui_color(colors.quick_input_list_focus_bg);
     let sel_fg = to_cpui_color(colors.quick_input_list_focus_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
-    let del_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0xFF000028)
-    } else {
-        Rgba8::rgba(0xFF000018)
-    });
-    let add_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0x9BB95528)
-    } else {
-        Rgba8::rgba(0x9BB95522)
-    });
+    let del_bg = to_cpui_color(theme.colors.diff_removed_char_bg);
+    let add_bg = to_cpui_color(theme.colors.diff_inserted_char_bg);
 
     let modal_w = 780.0_f32.min((window_size.0 - 48.0).max(400.0));
     let modal_h = 420.0_f32.min((window_size.1 - 80.0).max(240.0));

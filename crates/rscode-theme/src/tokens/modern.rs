@@ -40,6 +40,19 @@ impl WorkbenchColors {
         Rgba8::rgb(if dark { 0x252526 } else { 0xf3f3f3 })
     }
 
+    pub(crate) fn inherited_pill_hover(&self, strip: Rgba8) -> Rgba8 {
+        let active = self.modern_editor_tab_active_bg.blend_over(strip);
+        let separation = |fill: Rgba8| fill.contrast_ratio(strip).min(fill.contrast_ratio(active));
+        let inherited = separation(self.list_hover_bg.blend_over(strip));
+        // A translucent list hover can disappear over the tab strip. Keep the theme's hue.
+        let midpoint = strip.mix(active, 0.5);
+        if inherited < 1.2 && separation(midpoint) >= 1.2 {
+            midpoint
+        } else {
+            self.list_hover_bg
+        }
+    }
+
     pub(crate) fn resolve_connected_tabs(&mut self, background: Option<Rgba8>) {
         self.connected_tabs_bg = background.unwrap_or(self.tab_bar_bg);
         // connectedEditorTabs.css derives the hover fill from the resolved strip.

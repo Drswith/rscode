@@ -1,6 +1,7 @@
 //! WorkbenchToolBar (platform/actions/browser/toolbar.ts) binds context actions
 //! to the command under the pointer, independently of the action's primary click.
 mod navigation;
+pub use navigation::inspect_toolbar_bounds;
 pub(crate) use navigation::{
     blur, button, focus_group, focused_group, keyboard_activated, keyboard_focus, navigate,
     navigate_in, vertical_button,

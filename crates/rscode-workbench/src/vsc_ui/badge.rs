@@ -3,7 +3,7 @@
 //! Replaces raw `cpui` `ui.badge(...)` calls with `VscPalette`-backed flat chips supporting
 //! accent, warning, neutral, and closable variants with zero `cpui::Theme` leakage.
 
-use cpui::{Color, CursorIcon, Response, Style, Ui};
+use cpui::{CursorIcon, Response, Style, Ui};
 
 use super::{
     CORNER_RADIUS_SMALL, STROKE_THICKNESS, VscPalette, active_codicon_font, codicon_glyph,
@@ -72,11 +72,7 @@ impl<'a> VscBadge<'a> {
         let (bg, border, fg) = match self.tone {
             VscBadgeTone::Accent => (pal.badge_bg, pal.badge_bg, pal.badge_fg),
             VscBadgeTone::Warning => {
-                let warn = if pal.is_dark {
-                    Color::hex(0xCCA700)
-                } else {
-                    Color::hex(0xBF8803)
-                };
+                let warn = pal.warning_fg;
                 (warn.alpha(0.18), warn.alpha(0.45), warn)
             }
             VscBadgeTone::Neutral => (pal.hover_bg, pal.surface_border, pal.fg),

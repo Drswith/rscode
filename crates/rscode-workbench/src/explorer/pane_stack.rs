@@ -93,13 +93,8 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         header_border: to_cpui_color(app.colors.side_bar_border),
         // `paneview.css` defines no background tint on `.pane-header:hover`.
         header_hover_bg: to_cpui_color(app.colors.side_bar_bg),
-        // Live Electron 1.151.1 DOM probe (`05_01`): modern dark `#8C8C8C`, modern light `#6C6C6C`, classic `#CCCCCC`.
         chevron_fg: if is_modern {
-            if app.is_dark_theme {
-                cpui::Color::hex(0x8C8C8C)
-            } else {
-                cpui::Color::hex(0x636363)
-            }
+            to_cpui_color(app.colors.tab_inactive_fg)
         } else {
             to_cpui_color(app.colors.side_bar_fg)
         },

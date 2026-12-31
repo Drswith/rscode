@@ -11,7 +11,7 @@ use rscode_syntax::LanguageId;
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::{
-    WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
+    WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon_slot, to_cpui_color,
     transparent,
 };
 
@@ -139,7 +139,7 @@ pub(super) fn render_search_results(
                         );
                         let (_, label) = ui.container(Style::row().w_fill().h(ROW_HEIGHT).gap(4).items_center().overflow_hidden())
                             .children_with_response(|ui| {
-                                render_resolved_icon(ui, icon, font_kinds, icon_bitmaps, 16.0);
+                                render_resolved_icon_slot(ui, icon, font_kinds, icon_bitmaps, 16.0, Style::row().size(18, ROW_HEIGHT).center());
                                 if let Some(badge) = state.multi_root_labels.get(&group.rel_path) {
                                     ui.text(badge.as_str())
                                         .text_size(13)

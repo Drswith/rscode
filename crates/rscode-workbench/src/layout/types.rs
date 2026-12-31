@@ -264,6 +264,8 @@ impl LayoutConfig {
 /// Interactive seam descriptor emitted alongside computed zone rects for `WorkbenchSash`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SashSlot {
+    /// Neighboring toolbar that reaches the seam, outside the visual gutter.
+    pub(crate) toolbar: Option<Rect>,
     /// Which pane size this sash controls.
     pub id: SashId,
     /// Orientation of the seam divider.

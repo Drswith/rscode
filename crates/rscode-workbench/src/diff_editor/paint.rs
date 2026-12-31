@@ -6,7 +6,7 @@ use cpui::{Color, Rect};
 use cpui_render::{FillRule, Font, Frame, Path};
 use ropey::Rope;
 use rscode_core::{DiffRowKind, TextBuffer};
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::ThemePackage;
 
 use super::{
     DIFF_CENTER_STRIP_W, DIFF_OVERVIEW_W, DIFF_PAD_TOP, DiffRenderOptions, DiffSource, DiffTabState, InlineRowKind,
@@ -39,46 +39,24 @@ struct DiffPalette {
 impl DiffPalette {
     fn from_theme(theme: &ThemePackage) -> Self {
         let c = &theme.colors;
-        if theme.is_dark {
-            Self {
-                editor_bg: to_cpui_color(c.editor_bg),
-                editor_fg: to_cpui_color(c.editor_fg),
-                gutter_fg: to_cpui_color(c.editor_line_number_fg),
-                gutter_divider: to_cpui_color(c.side_bar_border),
-                center_bg: to_cpui_color(c.editor_bg),
-                filler_bg: to_cpui_color(Rgba8::rgba(0xFFFFFF0A)),
-                inserted_row_bg: to_cpui_color(Rgba8::rgba(0x2EA04330)),
-                inserted_char_bg: to_cpui_color(Rgba8::rgba(0x3FB95062)),
-                inserted_ribbon: to_cpui_color(Rgba8::rgba(0x2EA04358)),
-                removed_row_bg: to_cpui_color(Rgba8::rgba(0xF8514930)),
-                removed_char_bg: to_cpui_color(Rgba8::rgba(0xF8514968)),
-                removed_ribbon: to_cpui_color(Rgba8::rgba(0xF8514958)),
-                modified_ribbon: to_cpui_color(Rgba8::rgba(0xD2992255)),
-                active_hunk_accent: to_cpui_color(c.activity_bar_active_border),
-                collapsed_bg: to_cpui_color(Rgba8::rgba(0x3B445444)),
-                collapsed_fg: to_cpui_color(c.tab_inactive_fg),
-                cursor_fg: to_cpui_color(c.editor_cursor_fg),
-            }
-        } else {
-            Self {
-                editor_bg: to_cpui_color(c.editor_bg),
-                editor_fg: to_cpui_color(c.editor_fg),
-                gutter_fg: to_cpui_color(c.editor_line_number_fg),
-                gutter_divider: to_cpui_color(c.side_bar_border),
-                center_bg: to_cpui_color(c.editor_bg),
-                filler_bg: to_cpui_color(Rgba8::rgba(0x0000000C)),
-                inserted_row_bg: to_cpui_color(Rgba8::rgba(0xABF2BC66)),
-                inserted_char_bg: to_cpui_color(Rgba8::rgba(0x4AC26B80)),
-                inserted_ribbon: to_cpui_color(Rgba8::rgba(0x2DA44E48)),
-                removed_row_bg: to_cpui_color(Rgba8::rgba(0xFFCECB66)),
-                removed_char_bg: to_cpui_color(Rgba8::rgba(0xFF818280)),
-                removed_ribbon: to_cpui_color(Rgba8::rgba(0xCF222E48)),
-                modified_ribbon: to_cpui_color(Rgba8::rgba(0xBF870044)),
-                active_hunk_accent: to_cpui_color(c.activity_bar_active_border),
-                collapsed_bg: to_cpui_color(Rgba8::rgba(0xE8ECF099)),
-                collapsed_fg: to_cpui_color(c.tab_inactive_fg),
-                cursor_fg: to_cpui_color(c.editor_cursor_fg),
-            }
+        Self {
+            editor_bg: to_cpui_color(c.editor_bg),
+            editor_fg: to_cpui_color(c.editor_fg),
+            gutter_fg: to_cpui_color(c.editor_line_number_fg),
+            gutter_divider: to_cpui_color(c.side_bar_border),
+            center_bg: to_cpui_color(c.editor_bg),
+            filler_bg: to_cpui_color(c.list_hover_bg),
+            inserted_row_bg: to_cpui_color(c.diff_inserted_line_bg),
+            inserted_char_bg: to_cpui_color(c.diff_inserted_char_bg),
+            inserted_ribbon: to_cpui_color(c.diff_inserted_char_bg),
+            removed_row_bg: to_cpui_color(c.diff_removed_line_bg),
+            removed_char_bg: to_cpui_color(c.diff_removed_char_bg),
+            removed_ribbon: to_cpui_color(c.diff_removed_char_bg),
+            modified_ribbon: to_cpui_color(c.git_modified_fg.with_alpha(80)),
+            active_hunk_accent: to_cpui_color(c.activity_bar_active_border),
+            collapsed_bg: to_cpui_color(c.editor_line_highlight_bg),
+            collapsed_fg: to_cpui_color(c.tab_inactive_fg),
+            cursor_fg: to_cpui_color(c.editor_cursor_fg),
         }
     }
 }

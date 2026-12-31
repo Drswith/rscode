@@ -9,7 +9,7 @@ use std::thread;
 
 use cpui::{CursorIcon, Style, Ui, Waker};
 use rscode_syntax::SyntaxEngine;
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 use rscode_vsix::{ExtensionId, VsixContributes};
 
 use crate::preview::markdown::{
@@ -172,9 +172,9 @@ pub fn render_extension_detail_tab(
     let border = to_cpui_color(theme.colors.side_bar_border);
     let accent = to_cpui_color(theme.colors.focus_border);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-    let btn_fg = to_cpui_color(Rgba8::rgb(0xFFFFFF));
-    let badge_bg = to_cpui_color(Rgba8::rgb(0x4D3A16));
-    let badge_fg = to_cpui_color(Rgba8::rgb(0xF5C26B));
+    let btn_fg = to_cpui_color(theme.colors.button.foreground);
+    let badge_bg = to_cpui_color(theme.colors.editor_warning_fg.with_alpha(36));
+    let badge_fg = to_cpui_color(theme.colors.editor_warning_fg);
 
     let mut action = ExtensionsAction::None;
 
