@@ -431,7 +431,6 @@ fn external_user_file_conflict_offers_compare_and_explicit_overwrite() {
     assert_eq!(fs::read_to_string(path).unwrap(), "local-one");
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn saving_a_changed_user_file_must_keep_the_conflict_actions() {
     let (f, mut h) = user_edit();
     assert!(actions(&h) && dirty(&h));
@@ -490,7 +489,6 @@ fn explicitly_overwriting_a_diff_clears_its_dirty_marker() {
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn saving_a_modified_diff_must_keep_the_conflict_actions() {
     let (f, mut h) = diff_with_conflict();
     let file = f.0.join("a/working.txt");

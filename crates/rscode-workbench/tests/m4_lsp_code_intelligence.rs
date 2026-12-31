@@ -771,9 +771,8 @@ fn m4_e2e_hover_definition_nav_stack_references_rename_and_format() {
     // 7. editor.formatOnSave formats and saves atomically.
     let main_path = root.join("src/main.rs");
     let clean_content = "fn main() {\n    let  x=1;\n}\n";
-    fs::write(&main_path, clean_content).unwrap();
     harness.app.open_file(Path::new("src/main.rs"), false);
-    // Replace buffer text directly via select-all + type so version is clean and has `let  x=1;`.
+    // Replace buffer text directly via select-all + type (without mutating disk behind the open buffer).
     harness.app.execute_command(CommandId::SELECT_ALL);
     harness.type_text(clean_content);
     harness.app.set_format_on_save(true);

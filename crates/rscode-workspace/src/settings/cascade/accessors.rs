@@ -46,6 +46,7 @@ impl ResolvedSettings {
             // Files (6)
             "files.autoSave" => TypedSettingValue::String(self.files_auto_save()),
             "files.autoSaveDelay" => TypedSettingValue::Int(self.files_auto_save_delay()),
+            "files.autoSaveWorkspaceFilesOnly" => TypedSettingValue::Bool(self.files_auto_save_workspace_files_only()),
             "files.trimTrailingWhitespace" => TypedSettingValue::Bool(self.bool_or(key, lang_id, false)),
             "files.insertFinalNewline" => TypedSettingValue::Bool(self.bool_or(key, lang_id, false)),
             "files.eol" => TypedSettingValue::String(self.string_or(key, lang_id, "auto")),
@@ -229,6 +230,11 @@ impl ResolvedSettings {
     #[must_use]
     pub fn files_auto_save_delay(&self) -> i64 {
         self.int_or("files.autoSaveDelay", None, 1000)
+    }
+    /// Effective `files.autoSaveWorkspaceFilesOnly`.
+    #[must_use]
+    pub fn files_auto_save_workspace_files_only(&self) -> bool {
+        self.bool_or("files.autoSaveWorkspaceFilesOnly", None, false)
     }
     /// Effective shallow-merged `files.exclude` map.
     #[must_use]

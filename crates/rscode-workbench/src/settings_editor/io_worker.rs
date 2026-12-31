@@ -534,7 +534,7 @@ impl crate::WorkbenchApp {
     pub(crate) fn enqueue_blur_auto_save(&mut self) {
         let mut items = Vec::new();
         for (&buf_id, entry) in &self.buffers {
-            if !entry.buffer.is_dirty() {
+            if !entry.buffer.is_dirty() || !self.auto_save_buffer_allowed(buf_id) {
                 continue;
             }
             let Some(abs_path) = self.buffer_abs_path(buf_id) else {

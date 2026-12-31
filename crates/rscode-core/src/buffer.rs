@@ -186,6 +186,15 @@ impl TextBuffer {
         self.saved_baseline = self.rope.clone();
     }
 
+    /// Returns whether `disk_bytes` still represent the last-loaded or last-saved contents.
+    #[must_use]
+    pub fn disk_bytes_match_saved_baseline(&self, disk_bytes: &[u8]) -> bool {
+        let (encoding, has_bom, decoded) = decode_bytes_auto(disk_bytes);
+        encoding == self.encoding
+            && has_bom == self.has_bom
+            && self.saved_baseline == normalize_crlf_to_lf(&decoded).as_ref()
+    }
+
     /// Reconciles an external on-disk modification against the current buffer state.
     ///
     /// - Returns `None` when `disk_bytes` already matches the buffer's encoded bytes.

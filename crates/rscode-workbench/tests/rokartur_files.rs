@@ -126,6 +126,35 @@ fn files_revert_reloads_without_writing_and_is_undoable() {
 }
 
 #[test]
+fn files_workspace_only_auto_save_skips_external_file_on_focus_change() {
+    let p = Project::new("one");
+    let outside = p.path("outside.txt");
+    fs::write(&outside, "original").unwrap();
+    p.settings(r#"{"files.autoSave":"onFocusChange","files.autoSaveWorkspaceFilesOnly":true}"#);
+    let mut h = p.dirty();
+    assert!(h.app.open_file(&outside, false));
+    assert_eq!(p.disk(), "xone");
+    type_text(&mut h, "x");
+    let id = h.app.active_buffer_id().unwrap();
+    assert_eq!(state(&h), ("xoriginal".into(), true));
+    assert!(h.app.open_file(Path::new("a.txt"), false));
+    assert_eq!(fs::read_to_string(outside).unwrap(), "original");
+    assert_eq!(h.app.buffer_text_and_dirty(id), Some(("xoriginal".into(), true)));
+}
+
+#[test]
+fn files_save_detects_external_edit_before_watcher_reconciliation() {
+    let p = Project::new("one");
+    let mut h = p.dirty();
+    let id = h.app.active_buffer_id().unwrap();
+    fs::write(p.file(), "changed elsewhere").unwrap();
+    h.app.execute_command(CommandId::SAVE);
+    assert_eq!(p.disk(), "changed elsewhere");
+    assert_eq!(state(&h), ("xone".into(), true));
+    assert!(h.app.buffer_external_conflict(id));
+}
+
+#[test]
 fn files_explicit_conflict_overwrite_saves_local_contents() {
     let p = Project::new("one");
     let mut h = p.dirty();

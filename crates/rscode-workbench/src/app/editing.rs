@@ -5,6 +5,22 @@ use crate::{
 };
 
 impl WorkbenchApp {
+    pub(crate) fn auto_save_buffer_allowed(&self, buf_id: BufferId) -> bool {
+        if !self.resolved_settings.files_auto_save_workspace_files_only() {
+            return true;
+        }
+        let Some(path) = self.buffer_abs_path(buf_id) else {
+            return false;
+        };
+        let Ok(path) = std::fs::canonicalize(path) else {
+            return false;
+        };
+        self.multi_root.workspace.roots().iter()
+            .map(|root| root.root_path.as_path())
+            .chain(self.workspace_index.iter().map(|index| index.root()))
+            .any(|root| std::fs::canonicalize(root).is_ok_and(|root| path.starts_with(root)))
+    }
+
     pub(crate) fn apply_editor_command(&mut self, cmd: EditCommand) -> bool {
         let Some(buf_id) = self.active_buffer_id() else {
             return false;
@@ -73,7 +89,31 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn save_buffer_by_id(&mut self, buf_id: BufferId) -> bool {
+        self.save_buffer_by_id_with_overwrite(buf_id, false)
+    }
+
+    pub(crate) fn save_buffer_by_id_with_overwrite(
+        &mut self,
+        buf_id: BufferId,
+        allow_external_overwrite: bool,
+    ) -> bool {
         self.auto_save.clear_buffer(buf_id);
+        if !allow_external_overwrite
+            && let Some(path) = self.buffer_abs_path(buf_id)
+            && let Ok(disk_bytes) = std::fs::read(&path)
+            && let Some(entry) = self.buffers.get(&buf_id)
+            && !entry.buffer.disk_bytes_match_saved_baseline(&disk_bytes)
+        {
+            let mtime = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
+            if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                entry.external_conflict = Some((disk_bytes, mtime));
+                entry.refresh_gutter_diff();
+            }
+            if let Some(rel) = self.path_to_buffer.iter().find(|(_, id)| **id == buf_id).map(|(p, _)| p.clone()) {
+                self.set_dirty_for_path(&rel, true);
+            }
+            return false;
+        }
         let (trim_ws, insert_final_nl, eol) = match self.buffers.get(&buf_id) {
             Some(entry) => {
                 let eff = self.editor_settings_for_lang(entry.language);

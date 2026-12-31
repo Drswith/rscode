@@ -139,7 +139,9 @@ impl WorkbenchApp {
             if !self.auto_save_due_buf.is_empty() {
                 let due = std::mem::take(&mut self.auto_save_due_buf);
                 for buf_id in &due {
-                    if self.buffers.get(buf_id).is_some_and(|e| e.buffer.is_dirty()) {
+                    if self.buffers.get(buf_id).is_some_and(|e| e.buffer.is_dirty())
+                        && self.auto_save_buffer_allowed(*buf_id)
+                    {
                         let _ = self.save_buffer_by_id(*buf_id);
                     }
                 }
