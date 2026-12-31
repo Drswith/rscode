@@ -25,6 +25,8 @@ fn make_harness(view: ActivityView) -> Harness<WorkbenchApp> {
     let kinds = WorkbenchApp::configure_fonts(&mut fonts);
     let setup = Setup::new().size(1280, 800).scale(1.0).fonts(fonts);
     let mut app = WorkbenchApp::new(Vec::new());
+    app.apply_settings_jsonc(Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None)
+        .expect("enable frozen views for legacy activity coverage");
     app.set_font_kinds(kinds);
     app.side_bar_visible = true;
     app.activity_view = view;

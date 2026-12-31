@@ -13,6 +13,7 @@ use crate::{
     WorkbenchApp, settings_editor,
 };
 
+const SHOW_REMOTE_MENU: CommandId = CommandId("workbench.action.remote.showMenu");
 const COMPARE_ACTIVE_FILE: CommandId = CommandId("workbench.files.action.compareFileWith");
 
 impl WorkbenchApp {
@@ -43,6 +44,7 @@ impl WorkbenchApp {
             CommandId::QUICK_OPEN => {
                 self.open_quick_input(QuickInputMode::Files, String::new());
             }
+            SHOW_REMOTE_MENU => self.open_quick_input(QuickInputMode::RemotePicker, String::new()),
             COMPARE_ACTIVE_FILE => self.pick_file_to_compare(),
             CommandId::GOTO_LINE => {
                 self.open_quick_input(QuickInputMode::GotoLine, ":".to_owned());

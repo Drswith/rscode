@@ -66,6 +66,11 @@ impl WorkbenchApp {
     /// Restores every view container to its default slot and ordering.
     pub fn reset_view_locations(&mut self) {
         self.view_containers.reset_defaults();
+        if self.resolved_settings().workbench_enable_frozen_views() {
+            self.view_containers.enable_frozen_views();
+            let tree_ids = self.ext_ui.tree_views.iter().map(|view| view.view_id.clone()).collect::<Vec<_>>();
+            self.view_containers.sync_extension_trees(&tree_ids);
+        }
         self.sync_legacy_view_fields_from_registry();
     }
 
@@ -95,6 +100,31 @@ impl WorkbenchApp {
         }
     }
 
+    pub(crate) fn hide_frozen_views(&mut self) {
+        self.view_containers.restore_unfrozen_children();
+        if self.view_containers.active_primary.is_frozen() {
+            self.view_containers.set_active(&ViewContainerId::Explorer);
+            self.activity_view = crate::ActivityView::Explorer;
+        }
+        if self.view_containers.active_secondary.as_ref().is_some_and(|id| id.is_frozen()) {
+            self.view_containers.active_secondary = None;
+            self.auxiliary_bar_visible = false;
+        }
+        if self.view_containers.active_panel.is_frozen() {
+            self.view_containers.set_active(&ViewContainerId::Terminal);
+            self.panel_tab = crate::PanelTab::Terminal;
+            self.terminal_focused = true;
+        }
+    }
+
+    // Restored selections can predate the setting, including the panel's inline console.
+    pub(crate) fn visible_active_view(&self, slot: ViewSlot) -> Option<&ViewContainerId> {
+        let views = &self.view_containers;
+        views.active_view(slot).filter(|id| self.view_container_visible(id)).or_else(|| {
+            views.views_in(slot).iter().find(|id| views.is_container(id) && self.view_container_visible(id))
+        })
+    }
+
     pub(crate) fn view_visible(&self, id: &ViewContainerId) -> bool {
         let views = &self.view_containers;
         let slot = views.slot_of(id);
@@ -103,7 +133,7 @@ impl WorkbenchApp {
             ViewSlot::SecondarySideBar => self.auxiliary_bar_visible,
             ViewSlot::Panel => self.panel_visible,
         };
-        if !visible || views.collapsed.contains(id) {
+        if !visible || !self.view_container_visible(id) || views.collapsed.contains(id) {
             return false;
         }
         if let Some(pane) = self.explorer_pane(id)
@@ -120,7 +150,7 @@ impl WorkbenchApp {
         ];
         let active = pending.iter().flatten().find(|view| views.slot_of(view) == slot)
             .map(|view| views.container_of(view))
-            .or_else(|| views.active_view(slot));
+            .or_else(|| self.visible_active_view(slot));
         active == Some(views.container_of(id))
     }
 

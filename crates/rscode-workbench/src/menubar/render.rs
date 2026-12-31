@@ -1,6 +1,6 @@
 //! Pure-CPU Title Bar rendering for `classic`, `compact`, and revealed `toggle` menu bars.
 //!
-//! Uses exact DOM geometry from `specs/vscode-1.151.1-live-dom.json`:
+//! Uses exact DOM geometry from `specs/vscode-1.151.1-ref/ref-dom-boxes.json`:
 //! - `menu_bar_classic`: height `22px`, `px(8)`, corner radius `4px`, font size `13px`
 //! - `menu_bar_compact`: `22px × 22px`, corner radius `4px`, `codicon-menu` (`≡`)
 //! - Zero heap allocations when closed or suppressed (`native_menubar_active` / `Hidden` / unrevealed `Toggle`).
@@ -10,7 +10,7 @@ use cpui::{CursorIcon, Style, Ui};
 use crate::vsc_ui::{VscFloatingMenu, VscMenuEntry};
 use crate::{WorkbenchApp, render_codicon, to_cpui_color};
 
-use super::{MENUBAR_TOP_LEVEL_MENUS, MenuBarVisibility, MenubarAction};
+use super::{MenuBarVisibility, MenubarAction};
 
 impl WorkbenchApp {
     /// Renders the custom horizontal or compact application menu bar inside the Title Bar.
@@ -58,10 +58,12 @@ impl WorkbenchApp {
 
         let mut clicked_idx: Option<usize> = None;
         let mut hovered_idx: Option<usize> = None;
-        let mut rects = self.menubar_state.last_top_rects;
+        let mut rects = [cpui::Rect::default(); 8];
+        let mut count = 0;
 
         ui.row().items_center().gap(2).children(|ui| {
-            for (idx, menu_id) in MENUBAR_TOP_LEVEL_MENUS.iter().enumerate() {
+            for (idx, menu_id) in self.visible_menus().enumerate() {
+                count += 1;
                 let is_open = was_open == Some(idx);
                 let is_focused = focused_top == Some(idx) && was_open.is_none();
                 let base = Style::row()
@@ -99,7 +101,7 @@ impl WorkbenchApp {
         });
         self.menubar_state.last_top_rects = rects;
         let first_x = rects[0].x;
-        let last_r = rects[MENUBAR_TOP_LEVEL_MENUS.len() - 1];
+        let last_r = rects[count - 1];
         self.menubar_state.rendered_width = (last_r.x + last_r.w - first_x).max(0.0);
 
         if let Some(idx) = clicked_idx {
@@ -138,7 +140,7 @@ impl WorkbenchApp {
                             .menubar_state
                             .last_submenu_rect
                             .is_some_and(|r| r.contains(px, py))
-                        || self.menubar_state.last_top_rects.iter().any(|r| r.contains(px, py))
+                        || rects[..count].iter().any(|r| r.contains(px, py))
                 });
                 if !inside {
                     self.menubar_state
@@ -265,13 +267,13 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn open_top_menu_idx(&mut self, idx: usize) {
-        let clamped = idx % MENUBAR_TOP_LEVEL_MENUS.len();
+        let model = self.build_menubar_model();
+        let clamped = idx % model.menus.len();
         self.menubar_state.open_menu_idx = Some(clamped);
         self.menubar_state.focused_top_idx = Some(clamped);
         self.menubar_state.open_submenu_idx = None;
         self.menubar_state.submenu_focused_idx = 0;
         self.menubar_state.in_submenu = false;
-        let model = self.build_menubar_model();
         let (entries, _) = model.to_vsc_entries(clamped);
         self.menubar_state.dropdown_focused_idx = first_enabled(&entries).unwrap_or(0);
     }

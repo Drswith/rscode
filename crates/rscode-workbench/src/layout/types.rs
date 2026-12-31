@@ -7,11 +7,11 @@ use crate::sash::{
     DEFAULT_PANEL_HEIGHT, DEFAULT_SIDE_BAR_WIDTH, SashAxis, SashId,
 };
 
-/// Title bar fixed height in logical pixels (`specs/vscode-1.151.1-live-dom.json`).
+/// Title bar fixed height in logical pixels (`specs/vscode-1.151.1-ref/ref-dom-boxes.json`).
 pub const TITLE_BAR_HEIGHT: f32 = 35.0;
 /// Classic Status bar fixed height in logical pixels.
 pub const STATUS_BAR_HEIGHT: f32 = 22.0;
-/// Modern UI Status bar fixed height in logical pixels (`specs/vscode-1.151.1-live-dom.json`).
+/// Modern UI Status bar fixed height in logical pixels (`specs/vscode-1.151.1-ref/ref-dom-boxes.json`).
 pub const STATUS_BAR_MODERN_HEIGHT: f32 = 28.0;
 /// Modern horizontal Activity Bar height (part.ts:389) when docked `top` or `bottom` inside Primary Side Bar.
 pub const ACTIVITY_BAR_ROW_HEIGHT: f32 = crate::vsc_ui::PANEL_HEADER_MODERN_HEIGHT;

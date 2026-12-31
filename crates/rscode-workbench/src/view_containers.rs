@@ -69,6 +69,12 @@ pub enum ViewContainerId {
 }
 
 impl ViewContainerId {
+    /// Views hidden by the default `workbench.experimental.enableFrozenViews = false` setting.
+    #[must_use]
+    pub const fn is_frozen(&self) -> bool {
+        matches!(self, Self::RunAndDebug | Self::DebugConsole | Self::ExtensionTree(_))
+    }
+
     /// Canonical default slot restored by `Reset View Locations`.
     #[must_use]
     pub fn default_slot(&self) -> ViewSlot {
@@ -306,8 +312,6 @@ pub struct ViewContainerRegistry {
     pub active_secondary: Option<ViewContainerId>,
     /// Currently active view inside Panel.
     pub active_panel: ViewContainerId,
-    #[serde(default)]
-    pub(crate) ports_in_secondary: bool,
     #[serde(default = "grouping::explorer_children")]
     pub(crate) children: Vec<(ViewContainerId, ViewContainerId)>,
     #[serde(skip)]
@@ -332,7 +336,6 @@ pub struct ViewContainerRegistry {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PanelBar {
     pub(crate) unpinned: [bool; 4],
-    pub(crate) ports_hidden: bool,
     pub(crate) icons: bool,
     pub(crate) badge_hidden: [bool; 4],
 }
@@ -352,7 +355,6 @@ impl ViewContainerRegistry {
                 ViewContainerId::Explorer,
                 ViewContainerId::Search,
                 ViewContainerId::SourceControl,
-                ViewContainerId::RunAndDebug,
                 ViewContainerId::Extensions,
                 ViewContainerId::Outline,
                 ViewContainerId::Timeline,
@@ -361,13 +363,11 @@ impl ViewContainerRegistry {
             panel: vec![
                 ViewContainerId::Problems,
                 ViewContainerId::Output,
-                ViewContainerId::DebugConsole,
                 ViewContainerId::Terminal,
             ],
             active_primary: ViewContainerId::Explorer,
             active_secondary: Some(ViewContainerId::Preview),
             active_panel: ViewContainerId::Terminal,
-            ports_in_secondary: false,
             children: grouping::explorer_children(),
             moving_view: None,
             collapsed: Default::default(),
@@ -466,6 +466,20 @@ impl ViewContainerRegistry {
         }
     }
 
+    /// Adds the experimental built-ins at their canonical positions when explicitly enabled.
+    pub fn enable_frozen_views(&mut self) {
+        let debug = ViewContainerId::RunAndDebug;
+        if !self.primary.contains(&debug) && !self.secondary.contains(&debug) && !self.panel.contains(&debug) {
+            let at = self.primary.iter().position(|id| *id == ViewContainerId::Extensions).unwrap_or(self.primary.len());
+            self.primary.insert(at, debug);
+        }
+        let console = ViewContainerId::DebugConsole;
+        if !self.primary.contains(&console) && !self.secondary.contains(&console) && !self.panel.contains(&console) {
+            let at = self.panel.iter().position(|id| *id == ViewContainerId::Terminal).unwrap_or(self.panel.len());
+            self.panel.insert(at, console);
+        }
+    }
+
     /// Restores canonical default slots, ordering, and active views.
     pub fn reset_defaults(&mut self) {
         *self = Self::vscode_defaults();
@@ -493,9 +507,9 @@ impl ViewContainerRegistry {
     pub fn ensure_builtins_present(&mut self) {
         for builtin in [
             ViewContainerId::Explorer, ViewContainerId::Search, ViewContainerId::SourceControl,
-            ViewContainerId::RunAndDebug, ViewContainerId::Extensions, ViewContainerId::Outline,
+            ViewContainerId::Extensions, ViewContainerId::Outline,
             ViewContainerId::Timeline,
-            ViewContainerId::Problems, ViewContainerId::Output, ViewContainerId::DebugConsole,
+            ViewContainerId::Problems, ViewContainerId::Output,
             ViewContainerId::Terminal, ViewContainerId::Preview,
         ] {
             if !self.primary.contains(&builtin) && !self.secondary.contains(&builtin) && !self.panel.contains(&builtin) {
@@ -516,6 +530,12 @@ impl ViewContainerRegistry {
         if !self.panel.contains(&self.active_panel) && let Some(first) = self.panel.first() {
             self.active_panel = first.clone();
         }
+    }
+}
+
+impl crate::WorkbenchApp {
+    pub(crate) fn view_container_visible(&self, id: &ViewContainerId) -> bool {
+        !id.is_frozen() || self.resolved_settings().workbench_enable_frozen_views()
     }
 }
 

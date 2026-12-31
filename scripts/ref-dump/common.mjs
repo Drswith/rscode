@@ -2,7 +2,7 @@
 /**
  * Shared helpers for `scripts/ref-dump/` — machine-dumping VS Code 1.151.1 authoritative truth.
  *
- * Reuses the `loadPlaywright()` resolution pattern from `scripts/capture-vscode-live-truth.mjs`.
+ * Resolves the local Playwright installation used for reference data dumps.
  * Strictly forbids `open`, `osascript`, and `BrowserWindow.focus()`.
  */
 

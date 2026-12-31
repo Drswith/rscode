@@ -333,9 +333,16 @@ fn build_all_ui_ops_plugin_wasm(target_buf_id: u64, handler: bool) -> Vec<u8> {
 // Tests
 // ---------------------------------------------------------------------------
 
+fn frozen_app() -> WorkbenchApp {
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.apply_settings_jsonc(Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None)
+        .expect("enable frozen views for M9 coverage");
+    app
+}
+
 #[test]
 fn wasm_plugin_drives_all_pure_cpu_ui_ops_and_renders_headlessly() {
-    let mut app = WorkbenchApp::new(Vec::new());
+    let mut app = frozen_app();
     let buf_id = app.open_memory_buffer(PathBuf::from("demo.rs"), "let x = 1;\n", false);
     let wasm = build_all_ui_ops_plugin_wasm(buf_id.0, false);
 
@@ -401,7 +408,7 @@ fn wasm_plugin_drives_all_pure_cpu_ui_ops_and_renders_headlessly() {
 
 #[test]
 fn wasm_plugin_registered_command_reaches_handler_and_rechecks_after_reload() {
-    let mut app = WorkbenchApp::new(Vec::new());
+    let mut app = frozen_app();
     let buf = app.open_memory_buffer(PathBuf::from("demo.rs"), "demo", false);
     let wait_for_receipt = |app: &mut WorkbenchApp| {
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -449,7 +456,7 @@ fn wasm_plugin_registered_command_reaches_handler_and_rechecks_after_reload() {
 
 #[test]
 fn fuel_trapped_wasm_plugin_is_quarantined_without_blocking_ui() {
-    let mut app = WorkbenchApp::new(Vec::new());
+    let mut app = frozen_app();
     let limits = WasmiSandboxLimits {
         max_memory_bytes: 32 * 1024 * 1024,
         fuel_per_invocation: 10_000,
@@ -523,7 +530,7 @@ args = []
     )
     .unwrap();
 
-    let mut app = WorkbenchApp::new(Vec::new());
+    let mut app = frozen_app();
     app.discover_extension_toml_dir(dir.clone())
         .expect("queue manifest scan");
 
@@ -557,7 +564,7 @@ fn remote_ssh_session_with_150ms_latency_never_blocks_ui_thread() {
     fs::write(ws.join("Cargo.toml"), "[package]\nname = \"demo\"\n").unwrap();
 
     let server_bin = ensure_server_binary();
-    let mut app = WorkbenchApp::new(Vec::new());
+    let mut app = frozen_app();
     let (mut ctx, mut renderer) = make_ctx_and_renderer(&mut app);
 
     app.connect_remote(RemoteTransport::Command {

@@ -436,7 +436,7 @@ impl WorkbenchApp {
 
     pub(crate) fn secondary_tab_visible(&self, id: &ViewContainerId) -> bool {
         // paneCompositePart.ts:280. The built-in preview contributes content only for Markdown.
-        self.view_containers.is_container(id) && (*id != ViewContainerId::Preview || self
+        self.view_container_visible(id) && self.view_containers.is_container(id) && (*id != ViewContainerId::Preview || self
             .editor_groups
             .active_group()
             .and_then(|g| g.active_tab_ref())

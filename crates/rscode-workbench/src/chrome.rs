@@ -146,34 +146,6 @@ impl WorkbenchApp {
             .effective_value(NAV, None).and_then(|v| v.as_bool()).unwrap_or(true));
         let nav_group_w = if navigation { 22.0 + 4.0 + 22.0 + 10.0 } else { 0.0 };
         let center_right_pad = 6.0;
-        const CLASSIC_MENUBAR_EST_W: f32 = 400.0;
-        let expected_menubar_w = if self.native_menubar_active {
-            0.0
-        } else {
-            match self.menu_bar_visibility {
-                MenuBarVisibility::Hidden => 0.0,
-                MenuBarVisibility::Toggle if !self.menubar_state.toggle_revealed => 0.0,
-                MenuBarVisibility::Compact => 22.0,
-                MenuBarVisibility::Classic | MenuBarVisibility::Toggle => {
-                    if self.menubar_state.rendered_width > 0.0 {
-                        self.menubar_state.rendered_width
-                    } else {
-                        CLASSIC_MENUBAR_EST_W
-                    }
-                }
-            }
-        };
-        let left_w = left_pad + expected_menubar_w;
-        let desired_capsule_w = VscCommandCenter::desired_width(win_w);
-        let side_clearance = (left_w + nav_group_w + 8.0).max(right_w + 8.0);
-        let max_capsule_w = (win_w - side_clearance * 2.0).max(0.0);
-        let capsule_w = desired_capsule_w.min(max_capsule_w);
-        // Center `(←→ + capsule + 6px)` together matching live Electron `ref-dom-boxes.json`
-        // (`titlebar_center` `x=363.8, w=552.39`, `command_center` `center_x=666.0`).
-        let center_group_w = nav_group_w + capsule_w + center_right_pad;
-        let left_spacer = (win_w * 0.5 - center_group_w * 0.5 - left_w).max(0.0);
-        let right_spacer = (win_w * 0.5 - center_group_w * 0.5 - right_w).max(0.0);
-
         let when_ctx = self.when_context();
         // hoverService.ts: restoring the capsule after Quick Input closes does not
         // generate a fresh mouse-over while the pointer remains stationary.
@@ -215,6 +187,17 @@ impl WorkbenchApp {
                 .children(|ui| {
                     // Zone 1 (Left): custom menubar on Win/Linux or when enabled (zero fake brand on macOS).
                     self.render_title_bar_menubar(ui);
+
+                    let left_w = left_pad + self.menubar_state.rendered_width;
+                    let desired_capsule_w = VscCommandCenter::desired_width(win_w);
+                    let side_clearance = (left_w + nav_group_w + 8.0).max(right_w + 8.0);
+                    let max_capsule_w = (win_w - side_clearance * 2.0).max(0.0);
+                    let capsule_w = desired_capsule_w.min(max_capsule_w);
+                    // Center `(←→ + capsule + 6px)` together matching live Electron `ref-dom-boxes.json`
+                    // (`titlebar_center` `x=363.8, w=552.39`, `command_center` `center_x=666.0`).
+                    let center_group_w = nav_group_w + capsule_w + center_right_pad;
+                    let left_spacer = (win_w * 0.5 - center_group_w * 0.5 - left_w).max(0.0);
+                    let right_spacer = (win_w * 0.5 - center_group_w * 0.5 - right_w).max(0.0);
 
                     // commandCenterControl.ts hides the center while a top-aligned picker is open.
                     if self.window_command_center && !self.quick_input_open && capsule_w >= 80.0 {
@@ -502,10 +485,6 @@ impl WorkbenchApp {
                 crate::settings_editor::SettingsScopeTab::User, None,
                 key.0.into(), Some((!visible).into()),
             );
-        }
-
-        if (self.menubar_state.rendered_width - expected_menubar_w).abs() > 0.5 {
-            ui.request_repaint();
         }
     }
 }

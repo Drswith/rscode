@@ -1,5 +1,5 @@
 //! Full WorkbenchApp behavior ports from rokartur/rscode edb1012d.
-//! scripts/rokartur/behavior.py verifies the source and local case names offline.
+//! These cases are deterministic headless workbench behavior regressions.
 
 #[path = "rokartur/parts.rs"]
 mod parts;

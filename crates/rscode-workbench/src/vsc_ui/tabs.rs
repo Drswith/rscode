@@ -9,7 +9,7 @@ use super::{
     PANEL_TAB_MODERN_HEIGHT, PANEL_TAB_RADIUS, STROKE_THICKNESS,
 };
 
-/// Visual tab style locked to `specs/vscode-1.151.1-live-dom.json`.
+/// Visual tab style locked to `specs/vscode-1.151.1-ref/ref-dom-boxes.json`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VscEditorTabStyle {
     /// Modern UI connected tab (`31px`, `4px` radius, `1px` border, zero `2px` top blue bar).

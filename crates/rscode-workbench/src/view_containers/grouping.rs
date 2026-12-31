@@ -37,6 +37,14 @@ impl ViewContainerRegistry {
         self.is_container(view) && !matches!(view, View::ExtensionTree(_))
     }
 
+    pub(crate) fn restore_unfrozen_children(&mut self) {
+        while let Some((child, _)) = self.children.iter()
+            .find(|(child, owner)| !child.is_frozen() && owner.is_frozen())
+        {
+            self.move_to_slot(child.clone(), child.default_slot());
+        }
+    }
+
     pub(super) fn normalize_groups(&mut self) {
         // Older sessions store detached Explorer panes only in the destination slot.
         for (child, parent) in std::mem::take(&mut self.children) {
@@ -53,23 +61,12 @@ impl ViewContainerRegistry {
         }
     }
 
-    // Ports has no backend. Keep its disabled slot between the built-ins and generated entries.
-    pub(crate) fn panel_entries(&self) -> impl Iterator<Item = Option<(usize, &View)>> + Clone {
-        let tabs = self
+    pub(crate) fn panel_entries(&self) -> impl Iterator<Item = (usize, &View)> + Clone {
+        self
             .panel
             .iter()
             .enumerate()
-            .filter(|(_, id)| self.is_container(id));
-        let count = tabs
-            .clone()
-            .take_while(|(_, id)| id.to_panel_tab().is_some())
-            .count();
-        let ports = !self.panel_bar.ports_hidden && !self.ports_in_secondary;
-        tabs.clone()
-            .take(count)
-            .map(Some)
-            .chain(ports.then_some(None))
-            .chain(tabs.skip(count).map(Some))
+            .filter(|(_, id)| self.is_container(id))
     }
 
     fn slot_mut(&mut self, slot: ViewSlot) -> &mut Vec<View> {

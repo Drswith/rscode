@@ -34,7 +34,7 @@ pub enum HoverGroup {
     EditorTabs,
     /// File path segments in the breadcrumb strip.
     Breadcrumbs,
-    /// Bottom Panel tab strip (`Problems`, `Output`, `Debug Console`, `Terminal`, `Ports`).
+    /// Bottom Panel tab strip (`Problems`, `Output`, `Terminal`, plus enabled experimental views).
     PanelTabs,
     /// Bottom Panel header action buttons (terminal `+`, split, kill, maximize, close).
     PanelActions,

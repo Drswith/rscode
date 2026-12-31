@@ -74,7 +74,7 @@ fn the_top_activity_bar_shows_contributed_containers() {
 
 #[test]
 fn a_contributed_container_draws_its_views_as_panes() {
-    let (_ws, mut h) = start("{}");
+    let (_ws, mut h) = start(r#"{"workbench.experimental.enableFrozenViews":true}"#);
     let names = [
         "Containers",
         "Images",
@@ -207,7 +207,7 @@ fn a_panel_container_moved_to_the_side_bar_draws_its_panes_there() {
 
 #[test]
 fn a_moved_contributed_container_in_side_bar_is_laid_out() {
-    let (ws, mut h) = start("{}");
+    let (ws, mut h) = start(r#"{"workbench.experimental.enableFrozenViews":true}"#);
     let v = register(&mut h, PORT, "Port Panel", false);
     place(&mut h, &v, Slot::Panel);
     assert!(shown(&h, Slot::Panel, "Port Panel content"));
@@ -245,6 +245,10 @@ fn a_container_dropped_on_the_panel_opens_focused() {
 #[test]
 fn an_extension_secondary_sidebar_command_opens_its_webview() {
     let (_ws, mut h) = start("{}");
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
+    h.settle();
     let view = register(&mut h, "tools.preview", "Preview", false);
     place(&mut h, &view, Slot::SecondarySideBar);
     assert!(h.app.view_containers.secondary.contains(&view));

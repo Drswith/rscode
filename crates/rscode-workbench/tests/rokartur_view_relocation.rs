@@ -186,7 +186,6 @@ fn tabs(h: &Desktop, r: Rect) -> Vec<String> {
                     | "output"
                     | "problems"
                     | "debug console"
-                    | "ports"
                     | "outline"
                     | "search"
                     | "explorer"

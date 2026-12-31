@@ -1,7 +1,7 @@
 //! Vanilla `Code - OSS 1.151.1` side-by-side HTML parity report generator (`DRS-322`, `ADR-0004`).
 //!
 //! Legacy `--rscode-only` default mode has been retired by `DRS-335` (`ADR-0006` Hard Lock 4):
-//! `cargo xtask parity-report` now runs the strict two-sided 48-cell `visual-audit` by default.
+//! `cargo xtask parity-report` produces an optional standalone 10-scenario report.
 //! Explicit `--rscode-only` / `--with-vscode` remains available for 10-scenario HTML exports.
 
 use std::fs;

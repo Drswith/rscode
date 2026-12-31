@@ -22,6 +22,9 @@ fn app(tmp: &Fixture, folder: bool) -> WorkbenchApp {
         Some(tmp.0.join("session.jsonc")),
         false,
     );
+    app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
     app.timeline_state
         .local_history_mut()
         .set_history_root(tmp.0.join("History"));

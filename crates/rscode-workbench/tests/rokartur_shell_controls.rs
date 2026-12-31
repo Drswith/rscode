@@ -313,14 +313,13 @@ fn menu_visibility_settings_render_the_expected_titles() {
         "Selection",
         "View",
         "Go",
-        "Run",
         "Terminal",
         "Help",
     ];
     let rendered = |h: &Desktop, r| {
         names(h, r)
             .into_iter()
-            .filter(|n| titles.contains(&n.as_str()))
+            .filter(|n| n == "Run" || titles.contains(&n.as_str()))
             .collect::<Vec<_>>()
     };
     for mode in [

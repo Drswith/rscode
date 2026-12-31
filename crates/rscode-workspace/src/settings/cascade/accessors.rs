@@ -68,6 +68,9 @@ impl ResolvedSettings {
                 TypedSettingValue::Bool(self.workbench_tab_action_reserve_space())
             }
             "workbench.experimental.modernUI" => TypedSettingValue::Bool(self.workbench_modern_ui()),
+            "workbench.experimental.enableFrozenViews" => {
+                TypedSettingValue::Bool(self.workbench_enable_frozen_views())
+            }
             "workbench.experimental.modernUIEditorTabStyle" => {
                 TypedSettingValue::String(self.workbench_modern_ui_tab_style())
             }
@@ -276,6 +279,11 @@ impl ResolvedSettings {
     #[must_use]
     pub fn workbench_modern_ui(&self) -> bool {
         self.bool_or("workbench.experimental.modernUI", None, true)
+    }
+    /// Effective `workbench.experimental.enableFrozenViews`.
+    #[must_use]
+    pub fn workbench_enable_frozen_views(&self) -> bool {
+        self.bool_or("workbench.experimental.enableFrozenViews", None, false)
     }
     /// Effective `workbench.experimental.modernUIEditorTabStyle` (`"connected"` | `"pill"`).
     #[must_use]

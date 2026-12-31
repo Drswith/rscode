@@ -43,7 +43,7 @@ impl WorkbenchApp {
         let border = to_cpui_color(self.colors.side_bar_border);
         let is_modern = self.shell_metrics.is_modern();
 
-        let Some(active_id) = self.view_containers.active_view(ViewSlot::PrimarySideBar).cloned() else {
+        let Some(active_id) = self.visible_active_view(ViewSlot::PrimarySideBar).cloned() else {
             return self.empty_view_slot(ui);
         };
         let nls = self.nls_catalog.as_ref();

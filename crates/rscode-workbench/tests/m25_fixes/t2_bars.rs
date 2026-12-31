@@ -24,7 +24,7 @@ fn capture(h: &Harness<WorkbenchApp>) -> Snap {
 fn make_app(theme_id: &str, modern: bool) -> Harness<WorkbenchApp> {
     let mut app = WorkbenchApp::with_platform(Vec::new(), rscode_workspace::Platform::MacOs);
     let json = format!(
-        r#"{{ "workbench.colorTheme": "{theme_id}", "workbench.experimental.modernUI": {modern} }}"#
+        r#"{{ "workbench.colorTheme": "{theme_id}", "workbench.experimental.modernUI": {modern}, "workbench.experimental.enableFrozenViews": true }}"#
     );
     app.apply_settings_jsonc(Some(&json), None)
         .expect("apply settings");
@@ -470,7 +470,6 @@ fn t2_status_bar_hover_foreground_brightens_item_text() {
             "LF",
             "Spaces: 4",
             &glyph("git-branch"),
-            &glyph("remote"),
             &glyph("bell"),
             &glyph("bracket"),
             &glyph("error"),

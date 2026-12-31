@@ -419,6 +419,10 @@ fn the_compact_activity_bar_overflows_into_the_additional_views_menu() {
 #[test]
 fn a_view_alone_in_a_new_side_bar_entry_is_not_offered_another_one() {
     let (_ws, mut h) = workspace();
+    h.app.apply_settings_jsonc(
+        Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None,
+    ).unwrap();
+    h.settle();
     // Rehome Timeline to the same slot after moving it out and back.
     activate(&mut h, View::Timeline, Slot::Panel);
     activate(&mut h, View::Timeline, Slot::PrimarySideBar);

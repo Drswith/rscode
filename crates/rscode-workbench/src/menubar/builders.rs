@@ -195,7 +195,7 @@ pub(super) fn build_view_menu(ctx: &MenubarSnapshotContext<'_>) -> Vec<MenubarIt
         cmd_item(ctx, t(nk::MI_MOVE_LEFT_GROUP), CommandId::MOVE_EDITOR_LEFT_GROUP, false, ctx.leaf_count > 1),
         cmd_item(ctx, t(nk::MI_MOVE_RIGHT_GROUP), CommandId::MOVE_EDITOR_RIGHT_GROUP, false, ctx.leaf_count > 1),
     ];
-    vec![
+    let mut items = vec![
         cmd_item(ctx, t(nk::MI_COMMAND_PALETTE), CommandId::SHOW_COMMANDS, false, true),
         MenubarItem::Separator,
         MenubarItem::Submenu { submenu_id: Some("appearance"), label: t(nk::MI_APPEARANCE).to_owned(), disabled: false, items: appearance },
@@ -213,7 +213,14 @@ pub(super) fn build_view_menu(ctx: &MenubarSnapshotContext<'_>) -> Vec<MenubarIt
         cmd_item(ctx, t(nk::PANEL_TERMINAL), CommandId::TOGGLE_TERMINAL, ctx.panel_visible && ctx.panel_tab == PanelTab::Terminal, true),
         MenubarItem::Separator,
         custom_item(t(nk::MI_WORD_WRAP), MenubarAction::ToggleWordWrap, ctx.word_wrap_on, true),
-    ]
+    ];
+    if !ctx.when_ctx.contains(rscode_workspace::WhenContext::FROZEN_VIEWS_ENABLED) {
+        items.retain(|item| !matches!(item, MenubarItem::Action {
+            action: MenubarAction::Command(CommandId::VIEW_DEBUG)
+                | MenubarAction::OpenPanelTab(PanelTab::DebugConsole), ..
+        }));
+    }
+    items
 }
 
 pub(super) fn build_go_menu(ctx: &MenubarSnapshotContext<'_>) -> Vec<MenubarItem> {

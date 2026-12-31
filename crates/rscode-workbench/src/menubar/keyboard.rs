@@ -11,7 +11,6 @@ use cpui::{Key, KeyCode, Ui};
 use crate::vsc_ui::VscMenuEntry;
 use crate::WorkbenchApp;
 
-use super::model::{MENUBAR_TOP_LEVEL_MENUS, TopLevelMenuId};
 use super::render::{entry_enabled, first_enabled, pick_action};
 use super::MenuBarVisibility;
 
@@ -72,7 +71,7 @@ impl WorkbenchApp {
                 && !sc.mods.ctrl
                 && !sc.mods.shift
                 && let KeyCode::Char(ch) = sc.key
-                && let Some(idx) = TopLevelMenuId::index_from_mnemonic(ch)
+                && let Some(idx) = self.visible_menus().position(|id| id.mnemonic() == ch.to_ascii_lowercase())
             {
                 matched_idx = Some(idx);
                 break;
@@ -88,7 +87,7 @@ impl WorkbenchApp {
 
     fn poll_focused_bar_keys(&mut self, ui: &mut Ui<'_>) -> bool {
         let cur = self.menubar_state.focused_top_idx.unwrap_or(0);
-        let len = MENUBAR_TOP_LEVEL_MENUS.len();
+        let len = self.visible_menus().count();
         if ui.take_key(Key::Escape) {
             self.menubar_state
                 .close_all(self.menu_bar_visibility == MenuBarVisibility::Toggle);
@@ -112,7 +111,7 @@ impl WorkbenchApp {
     fn poll_open_dropdown_keys(&mut self, ui: &mut Ui<'_>, open_idx: usize) -> bool {
         let model = self.build_menubar_model();
         let (entries, routes) = model.to_vsc_entries(open_idx);
-        let len = MENUBAR_TOP_LEVEL_MENUS.len();
+        let len = model.menus.len();
 
         if ui.take_key(Key::Escape) {
             if self.menubar_state.in_submenu {

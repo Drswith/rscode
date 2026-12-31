@@ -1,13 +1,11 @@
 //! Integration & framebuffer pixel-swatch tests for `DRS-333` (`ADR-0006` Hard Lock 3A):
 //! - `35px` symmetric Title Bar & `VscCommandCenter` anchored at `win_w / 2` (`<= 0.5px`)
 //! - Zero fake `"rscode"` brand text in macOS Title Bar
-//! - `<= 2/255` Command Center & Menu border RGBA swatches against `specs/vscode-1.151.1-live-dom.json`
+//! - `<= 2/255` Command Center & Menu border RGBA swatches against `the frozen VS Code reference swatches`
 //! - `VscFloatingMenu` pointer-hover brightening (label, shortcut, left check Codicon, submenu chevron)
 //!   and 1-frame repaint on `Escape` close
 //! - `VscTextInput` single `1px` `focusBorder` with ZERO `+1..+3px` outer glow halo
 //! - `VscButton`, `VscBreadcrumbs`, `VscKeybindingLabel` (`18px` + `bottomBorder` bevel), `VscHoverTooltip`
-
-use std::path::PathBuf;
 
 use cpui::{App, Key, Rect, Snapshot, Style, Ui};
 use cpui_test::{Harness, Role, Setup};
@@ -20,21 +18,6 @@ use rscode_workbench::vsc_ui::{
     cpui_theme_from_workbench, set_active_vsc_palette,
 };
 use rscode_workbench::WorkbenchApp;
-use serde_json::Value;
-
-fn load_live_spec() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../specs/vscode-1.151.1-live-dom.json");
-    let raw = std::fs::read_to_string(&path).expect("read live DOM spec");
-    serde_json::from_str(&raw).expect("valid JSON")
-}
-
-fn live_swatch(spec: &Value, mode: &str, region: &str, node: &str, swatch: &str) -> Rgba8 {
-    let hex = spec["modes"][mode]["regions"][region]["nodes"][node]["swatches"][swatch]
-        .as_str()
-        .unwrap_or_else(|| panic!("missing swatch {mode}.{region}.{node}.{swatch}"));
-    Rgba8::parse_vscode_hex(hex).unwrap_or_else(|| panic!("invalid hex `{hex}`"))
-}
 
 fn sample_rgb(snap: &Snapshot, x: f32, y: f32) -> Rgba8 {
     let px = (x.round() as isize).clamp(0, snap.width as isize - 1) as u32;
@@ -113,7 +96,7 @@ fn title_bar_and_command_center_stay_centered_with_custom_classic_menubar() {
     let cc = h.app.last_command_center_rect.expect("command center rect");
     let cc_cx = cc.x + cc.w * 0.5;
     let first_menu = h.app.menubar_state.last_top_rects[0];
-    let last_menu = h.app.menubar_state.last_top_rects[7];
+    let last_menu = h.app.menubar_state.last_top_rects[6];
     assert!(
         (cc_cx - 666.0).abs() <= 1.0,
         "classic menubar mode: command center center_x={cc_cx:.2} (cc={cc:?}, rendered_w={}, first={first_menu:?}, last={last_menu:?}) drifted from 666.0",
@@ -129,11 +112,9 @@ fn title_bar_and_command_center_stay_centered_with_custom_classic_menubar() {
 
 #[test]
 fn command_center_and_title_bar_swatches_match_live_dom_within_2_lsb() {
-    let spec = load_live_spec();
-
-    for (mode_name, theme_id) in [
-        ("dark_2026_modern", "2026-dark"),
-        ("light_2026_modern", "2026-light"),
+    for (mode_name, theme_id, tb_bg, cc_bg, cc_border) in [
+        ("dark_2026_modern", "2026-dark", 0x191A1B, 0x191A1B, 0x2E3031),
+        ("light_2026_modern", "2026-light", 0xFAFAFD, 0xFFFFFF, 0xE5E5E5),
     ] {
         let mut fonts = cpui_test::fonts();
         let kinds = WorkbenchApp::configure_fonts(&mut fonts);
@@ -151,9 +132,9 @@ fn command_center_and_title_bar_swatches_match_live_dom_within_2_lsb() {
 
         let snap = h.snapshot();
         let cc = h.app.last_command_center_rect.expect("command center rect");
-        let exp_tb_bg = live_swatch(&spec, mode_name, "titlebar_command_center_idle", "titlebar", "background_hex");
-        let exp_cc_bg = live_swatch(&spec, mode_name, "titlebar_command_center_idle", "command_center", "background_hex");
-        let exp_cc_border = live_swatch(&spec, mode_name, "titlebar_command_center_idle", "command_center", "border_top_hex");
+        let exp_tb_bg = Rgba8::rgb(tb_bg);
+        let exp_cc_bg = Rgba8::rgb(cc_bg);
+        let exp_cc_border = Rgba8::rgb(cc_border);
 
         assert_swatch_close(
             &format!("{mode_name}.titlebar.bg"),
@@ -211,7 +192,6 @@ impl App for MenuHoverHarness {
 
 #[test]
 fn floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on_escape() {
-    let spec = load_live_spec();
     let dm = WorkbenchColors::dark_modern();
     let entries = vec![
         VscMenuEntry::Item {
@@ -298,9 +278,9 @@ fn floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on
         esc_out.repaint
     );
 
-    for (mode_name, pkg, is_dark) in [
-        ("dark_2026_modern", ThemePackage::dark_2026(), true),
-        ("light_2026_modern", ThemePackage::light_2026(), false),
+    for (mode_name, pkg, is_dark, border) in [
+        ("dark_2026_modern", ThemePackage::dark_2026(), true, 0x2A2B2C),
+        ("light_2026_modern", ThemePackage::light_2026(), false, 0xE4E5E6),
     ] {
         let mut h2 = Harness::with(
             Setup::new()
@@ -322,7 +302,7 @@ fn floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on
             },
         );
         h2.frame();
-        let exp_border = live_swatch(&spec, mode_name, "floating_context_menu_open_and_hover", "menu", "border_top_hex");
+        let exp_border = Rgba8::rgb(border);
         assert_swatch_close(
             &format!("{mode_name}.menu.border"),
             sample_rgb(h2.snapshot(), h2.app.menu_rect.x + h2.app.menu_rect.w * 0.5, h2.app.menu_rect.y),

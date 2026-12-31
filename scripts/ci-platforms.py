@@ -17,8 +17,7 @@ NATIVE_PATHS = (
     "crates/rscode-workspace/src/keymap/", "crates/xtask/src/dist.rs",
 )
 MAC_PATHS = (
-    "crates/rscode/src/macos_menu/", "crates/rscode-workbench/tests/vsc_ui_pair_parity_gate.rs",
-    "specs/ui-pairs/",
+    "crates/rscode/src/macos_menu/",
 )
 
 
@@ -55,7 +54,6 @@ if __name__ == "__main__":
     assert platforms("pull_request", ["README.md", "crates/rscode-core/src/buffer.rs"]) == [LINUX]
     assert platforms("pull_request", ["crates/rscode-terminal/src/pty/windows.rs"]) == [LINUX, WINDOWS]
     assert platforms("pull_request", ["crates/rscode/src/macos_menu/mod.rs"]) == [LINUX, MAC]
-    assert platforms("pull_request", ["specs/ui-pairs/baseline.png"]) == [LINUX, MAC]
     assert platforms("pull_request", ["windows/windows.rs", "mac/macos.rs"]) == ALL
     assert platforms("pull_request", []) == ALL
     assert platforms("pull_request", ["Cargo.lock"]) == ALL

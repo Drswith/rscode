@@ -1,7 +1,7 @@
 //! Skinless VS Code `1.151.1` 3D beveled keybinding keycap primitive (`ADR-0008` Decision A).
 //!
 //! Renders `18px`-tall keycaps (`keybindingLabel.*`, `3px` radius, `1px` top/left/right `border`
-//! and `1px` `bottomBorder` bevel) matching `specs/vscode-1.151.1-live-dom.json` with zero heap
+//! and `1px` `bottomBorder` bevel) matching `specs/vscode-1.151.1-ref/ref-dom-boxes.json` with zero heap
 //! allocations. Consecutive macOS modifier symbols (`⌃`, `⌥`, `⇧`, `⌘`) are split into individual
 //! single-key keycaps separated by `4px`, with `10px` gap between two-step chord strokes.
 

@@ -36,6 +36,8 @@ fn new_harness(workspace: PathBuf) -> (Offscreen, Context, WorkbenchApp) {
     let renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).expect("offscreen");
     let ctx = Context::new(Theme::dark());
     let mut app = WorkbenchApp::new(vec![workspace]);
+    app.apply_settings_jsonc(Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None)
+        .expect("enable frozen views for DAP coverage");
     app.set_font_kinds(kinds);
     (renderer, ctx, app)
 }

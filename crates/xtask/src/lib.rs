@@ -14,9 +14,7 @@
 
 pub mod archive;
 pub mod checksum;
-pub mod cua_pair;
 pub mod dist;
-pub mod dom_spec;
 pub mod elf;
 pub mod glibc;
 pub mod ledger_check;
@@ -28,7 +26,6 @@ pub mod parity;
 pub mod pkg_managers;
 pub mod signing;
 pub mod updater;
-pub mod visual_audit;
 pub mod vscode_src_check;
 pub mod windows;
 
@@ -36,14 +33,7 @@ pub use checksum::{
     ChecksumError, build_release_asset, format_sha256sums, sha256_bytes, sha256_file,
     verify_sha256sums,
 };
-pub use cua_pair::{CuaPairOptions, CuaPairOutcome, run_cua_pair};
 pub use dist::{DistOptions, DistOutcome, DistPlan, plan_dist, run_dist, workspace_root_from_env};
-pub use dom_spec::{
-    CropRect, DEFAULT_DOM_SPEC_REL_PATH, DomRect, ExtractDomSpecOptions, ExtractDomSpecOutcome,
-    LiveDomSpec, LiveModeSpec, LiveRegionSpec, REQUIRED_CAPTURE_ENGINE, REQUIRED_MODES,
-    REQUIRED_REGIONS, REQUIRED_VSCODE_VERSION, ViewportSpec, load_live_dom_spec,
-    run_extract_dom_spec, validate_spec_metadata, verify_live_crops,
-};
 pub use elf::{
     REMOTE_SERVER_MAX_BYTES, StaticElfError, check_linux_static_musl_elf, check_size_ceiling,
     verify_linux_static_musl_elf,
@@ -75,16 +65,6 @@ pub use signing::{
 pub use updater::{
     UpdateError, apply_verified_binary_update, apply_verified_manifest_update,
     verify_update_payload,
-};
-pub use visual_audit::{
-    ALLOWED_STEP_ACTIONS, AuditSummary, CellAuditResult, DiffBbox, DualAuditMetrics,
-    FRAMES_PER_MODE, FULL_WINDOW_HEIGHT, FULL_WINDOW_PIXELS, FULL_WINDOW_WIDTH, GlyphBox,
-    GlyphBoxKind, MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA, MAX_STRUCTURAL_CHANNEL_DELTA,
-    MAX_STRUCTURAL_DIFF_RATIO, TOTAL_UI_PAIR_CELLS, UiStepAction, UiStepFrame, UiStepSuite,
-    VisualAuditOptions, VisualAuditOutcome, clear_triptychs_dir, compute_top_diff_bboxes,
-    has_all_126_crops, has_all_144_crops, load_ui_step_suite, parse_glyph_boxes,
-    pixel_check_full_window, render_diagnostic_triptych, render_diff_heatmap, run_visual_audit,
-    should_emit_triptych, validate_ui_step_suite,
 };
 pub use vscode_src_check::{
     DEFAULT_OUT_REL_PATH, DEFAULT_REF_DOM_REL_PATH, LedgerPathReport, SubsystemReport,

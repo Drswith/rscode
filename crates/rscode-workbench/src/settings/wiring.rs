@@ -92,6 +92,16 @@ impl WorkbenchApp {
     /// Hot-rewires editor, Diff, cursor blink, auto-save, index/search filters, terminal,
     /// explorer, git, and problems subsystems from an immutable [`ResolvedSettings`] snapshot.
     pub fn apply_resolved_settings(&mut self, resolved: ResolvedSettings) {
+        if resolved.workbench_enable_frozen_views() != self.resolved_settings().workbench_enable_frozen_views() {
+            self.menubar_state.close_all(true);
+        }
+        if resolved.workbench_enable_frozen_views() {
+            self.view_containers.enable_frozen_views();
+            let tree_ids = self.ext_ui.tree_views.iter().map(|view| view.view_id.clone()).collect::<Vec<_>>();
+            self.view_containers.sync_extension_trees(&tree_ids);
+        } else {
+            self.hide_frozen_views();
+        }
         let default_eff = EffectiveEditorSettings::from_resolved(&resolved, None);
         let mut lang_map = std::collections::HashMap::with_capacity(ALL_LANGUAGES.len());
         for lang in ALL_LANGUAGES {

@@ -136,6 +136,9 @@ impl MenuWhenEnv {
     /// Checks target availability. Registration and row-specific actions belong to their providers.
     #[must_use]
     pub fn command_enabled(&self, id: CommandId) -> bool {
+        if !self.base.contains(WhenContext::FROZEN_VIEWS_ENABLED) && frozen_command(id.0) {
+            return false;
+        }
         match id {
             super::COMPARE_ACTIVE_FILE => {
                 self.editor_buffer && !self.side_by_side_active && self.workspace_folder_count > 0
@@ -203,6 +206,21 @@ impl MenuWhenEnv {
             _ => true,
         }
     }
+}
+
+// The palette also contains reference-only commands without a local descriptor.
+fn frozen_command(id: &str) -> bool {
+    matches!(id, "workbench.view.debug" | "activityBarContext.run.and.debug"
+        | "statusBarContext.remote.host" | "closeBreakpointWidget" | "npm.debugScript"
+        | "workbench.extensions.actions.installLocalExtensionsInRemote"
+        | "workbench.mcp.openRemoteUserMcpJson" | "testing.callStack.debug")
+        || [
+            "workbench.action.debug.", "workbench.debug.", "editor.debug.", "debug.",
+            "breakpointWidget.", "repl.", "testing.debug", "extension.js-debug.",
+            "extension.node-debug.", "extension.pwa-node-debug.", "workbench.action.remote.",
+            "workbench.action.openRemoteSettings", "workbench.remote.", "remote.",
+            "remoteExplorer.", "opensshremotes.",
+        ].iter().any(|prefix| id.starts_with(prefix))
 }
 
 #[cfg(test)]
@@ -340,6 +358,12 @@ mod tests {
     #[test]
     fn only_registered_handlers_and_explicit_panel_action_dispatch() {
         let mut app = WorkbenchApp::default();
+        assert!(!app.command_enabled(CommandId::VIEW_DEBUG));
+        assert!(!app.command_enabled(CommandId::DEBUG_START_CONTINUE));
+        app.apply_settings_jsonc(
+            Some(r#"{"workbench.experimental.enableFrozenViews":true}"#),
+            None,
+        ).unwrap();
         for id in [
             CommandId::VIEW_DEBUG,
             CommandId::DEBUG_START_CONTINUE,

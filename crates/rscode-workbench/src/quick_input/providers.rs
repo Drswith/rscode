@@ -43,7 +43,7 @@ impl WorkbenchApp {
                     .map(|pane| self.explorer_panes.is_visible(pane));
                 let key = ("move-view", &self.quick_input_query, &registry.moving_view,
                     (&registry.primary, &registry.panel, &registry.secondary, &registry.children),
-                    visible, registry.panel_bar.unpinned, self.problems_visibility, self.nls().locale());
+                    visible, self.resolved_settings().workbench_enable_frozen_views(), registry.panel_bar.unpinned, self.problems_visibility, self.nls().locale());
                 ui.local(key, || Rc::new(self.quick_input_items()))
             }
             QuickInputMode::Tasks | QuickInputMode::TaskPicker => {
@@ -347,7 +347,7 @@ impl WorkbenchApp {
         for (slot, group) in MOVE_SLOTS {
             let views = registry.views_in(slot);
             for container in views {
-                if !registry.is_container(container)
+                if !self.view_container_visible(container) || !registry.is_container(container)
                     || matches!(container, View::Extensions | View::Preview)
                     || source == Some(container)
                     || (slot == ViewSlot::Panel && container.to_panel_tab()
@@ -374,7 +374,7 @@ impl WorkbenchApp {
                         _ => true,
                     };
                     let name = Self::move_view_label(view, self.nls());
-                    if visible && name.to_lowercase().contains(query) {
+                    if visible && self.view_container_visible(view) && name.to_lowercase().contains(query) {
                         let hint = if first { format!("{group} / {title}") } else { String::new() };
                         first = false;
                         items.push(QuickInputItem::new(name, "", hint, QuickInputAction::MoveView(view.clone()))
@@ -401,7 +401,7 @@ impl WorkbenchApp {
             (ViewSlot::SecondarySideBar, &self.view_containers.secondary),
             (ViewSlot::Panel, &self.view_containers.panel),
         ] {
-            for id in list {
+            for id in list.iter().filter(|id| self.view_container_visible(id)) {
                 let title = id.title();
                 if !needle_lower.is_empty()
                     && !title.to_ascii_lowercase().contains(needle_lower)

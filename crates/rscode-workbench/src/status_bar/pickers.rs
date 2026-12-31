@@ -33,7 +33,7 @@ pub(crate) fn status_bar_picker_items(
     query_lower: &str,
 ) -> Vec<QuickInputItem> {
     match mode {
-        QuickInputMode::RemotePicker => vec![
+        QuickInputMode::RemotePicker if app.resolved_settings().workbench_enable_frozen_views() => vec![
             QuickInputItem::new(
                 "Connect to Remote SSH Host...",
                 "Open a workspace over rscode-server",
@@ -47,6 +47,7 @@ pub(crate) fn status_bar_picker_items(
                 QuickInputAction::CloseRemoteOrNoop,
             ),
         ],
+        QuickInputMode::RemotePicker => Vec::new(),
         QuickInputMode::BranchPicker => build_branch_items(app, query_lower),
         QuickInputMode::IndentationPicker => build_indentation_items(app),
         QuickInputMode::EncodingPicker => build_encoding_items(app, query_lower),
@@ -394,5 +395,22 @@ pub(crate) fn poll_branch_picker_updates(app: &mut WorkbenchApp) {
         if let Some(root) = app.workspace_index.as_ref().map(|i| i.root().to_path_buf()) {
             app.branch_picker.spawn_list(root, app.make_wake_cb());
         }
+    }
+}
+
+#[cfg(test)]
+mod frozen_view_tests {
+    use super::*;
+
+    #[test]
+    fn remote_picker_is_hidden_by_default_and_restored_by_opt_in() {
+        let mut app = WorkbenchApp::new(Vec::new());
+        assert!(status_bar_picker_items(&app, QuickInputMode::RemotePicker, "").is_empty());
+        app.apply_settings_jsonc(
+            Some(r#"{"workbench.experimental.enableFrozenViews":true}"#),
+            None,
+        ).expect("enable frozen views");
+        let items = status_bar_picker_items(&app, QuickInputMode::RemotePicker, "");
+        assert!(items.iter().any(|item| item.label == "Connect to Remote SSH Host..."));
     }
 }

@@ -65,12 +65,14 @@ impl WorkbenchApp {
                     .unwrap_or_default(),
                 QuickInputAction::SetQuery("@".to_owned()),
             ));
-            items.push(QuickInputItem::new(
-                "Start Debugging",
-                "debug",
-                "",
-                QuickInputAction::RunCommand(rscode_workspace::CommandId::VIEW_DEBUG),
-            ));
+            if self.command_enabled(rscode_workspace::CommandId::VIEW_DEBUG) {
+                items.push(QuickInputItem::new(
+                    "Start Debugging",
+                    "debug",
+                    "",
+                    QuickInputAction::RunCommand(rscode_workspace::CommandId::VIEW_DEBUG),
+                ));
+            }
             items.push(QuickInputItem::new(
                 "Run Task",
                 "task",

@@ -24,6 +24,8 @@ fn new_terminals_in_a_folder_own_exactly_the_requested_rows() {
 fn panel() -> Harness<WorkbenchApp> {
     let mut fonts = cpui_test::fonts();
     let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
+    app.apply_settings_jsonc(Some(r#"{"workbench.experimental.enableFrozenViews":true}"#), None)
+        .expect("enable frozen views for panel action coverage");
     app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
     let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
     h.settle();
@@ -244,11 +246,7 @@ fn output_toolbar_shares_visibility_without_claiming_additional_views() {
         .filter(|e| e.name() == Some(&ellipsis) && (e.center().1 - clear.1).abs() < 2.)
         .map(|e| e.center())
         .collect::<Vec<_>>();
-    let additional = *more.iter().find(|p| p.0 < clear.0).unwrap();
-    h.secondary_click_at(additional);
-    h.settle();
-    assert!(active_menu_rect().is_none());
-    let overflow = *more.iter().find(|p| p.0 > clear.0).unwrap();
+    let overflow = *more.first().expect("Output more actions");
     h.secondary_click_at(clear);
     h.settle();
     let entries = active_menu_entries();
