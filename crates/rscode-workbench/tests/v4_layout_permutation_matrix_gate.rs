@@ -258,6 +258,11 @@ fn sashes(h: &Desktop) {
         );
         buttons.push(rect);
     }
+    for &(group, rect) in &h.app.buttons {
+        if matches!(group, "activity" | "panel.tabs") {
+            buttons.push(rect);
+        }
+    }
     assert_eq!(
         l.auxiliary_sash.is_some(),
         h.app.workbench.auxiliary_bar_visible
@@ -294,11 +299,24 @@ fn drag(h: &mut Desktop, slot: SashSlot) {
     let before = extent(h);
     let hit = slot.hit_rect();
     let (x, mut y) = center(hit);
-    if !vertical && h.app.workbench.shell_metrics().mode != ShellMode::ModernDefault {
-        assert_eq!(slot.gap, 0.);
-        assert_eq!(hit.h, 8.);
+    if vertical {
+        assert!(hit.contains(slot.x, y));
+    } else {
+        assert_eq!(hit.h, if slot.gap == 0. { 8. } else { 4. });
         y = hit.y + 0.5;
-        assert!(slot.y - y > 2.);
+        if slot.gap == 0. {
+            assert!(slot.y - y > 2.);
+            if slot.invert {
+                assert_eq!(hit.bottom(), slot.y + 1.);
+            } else if let Some(bar) = h.app.workbench.last_layout.activity_bar_rect
+                && bar.y == slot.y
+                && bar.x < hit.right()
+                && bar.right() > hit.x
+                && h.app.workbench.shell_metrics().mode == ShellMode::ModernCompact
+            {
+                assert_eq!(hit.bottom(), slot.y);
+            }
+        }
     }
     let delta = if slot.invert { -24. } else { 24. };
     h.drag_at(
@@ -461,18 +479,29 @@ fn v4_layout_permutation_matrix_gate() {
             .into_iter()
             .enumerate()
             {
-                for (p, panel) in [Dock::Bottom, Dock::Top, Dock::Left, Dock::Right]
+                // Preserve the Latin square and exercise both mirrors of each flush toolbar seam.
+                let aligned = match activity {
+                    Activity::Top => Some(Dock::Top),
+                    Activity::Bottom => Some(Dock::Bottom),
+                    _ => None,
+                };
+                let base = [Dock::Bottom, Dock::Top, Dock::Left, Dock::Right]
                     .into_iter()
                     .enumerate()
-                {
-                    // Latin square for alignment, with independent bits for side and visibility.
-                    let align =
-                        [Align::Center, Align::Justify, Align::Left, Align::Right][(a + p + m) % 4];
-                    let side = if (a / 2 + p + m).is_multiple_of(2) {
-                        Side::Left
-                    } else {
-                        Side::Right
-                    };
+                    .map(|(p, panel)| {
+                        let align = [Align::Center, Align::Justify, Align::Left, Align::Right]
+                            [(a + p + m) % 4];
+                        let side = if (a / 2 + p + m).is_multiple_of(2) {
+                            Side::Left
+                        } else {
+                            Side::Right
+                        };
+                        (panel, align, side)
+                    });
+                let mirrors = aligned.into_iter().flat_map(|panel| {
+                    [Side::Left, Side::Right].map(|side| (panel, Align::Justify, side))
+                });
+                for (p, (panel, align, side)) in base.chain(mirrors).enumerate() {
                     let aux = (a + p / 2 + m).is_multiple_of(2);
                     let settings = serde_json::json!({
                         "workbench.colorTheme": profile,
@@ -523,6 +552,7 @@ fn v4_layout_permutation_matrix_gate() {
                         }
                         let slot = h.app.workbench.last_layout.panel_sash.unwrap();
                         drag(&mut h, slot);
+                        sashes(&h);
                     }
                     round_trip(&mut h);
                     count += 1;
@@ -530,5 +560,5 @@ fn v4_layout_permutation_matrix_gate() {
             }
         }
     }
-    assert_eq!(count, 144);
+    assert_eq!(count, 180);
 }

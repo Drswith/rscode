@@ -246,18 +246,77 @@ pub fn render_sash_overlay(
     SashOutcome::None
 }
 
+impl crate::layout::WorkbenchRects {
+    pub(crate) fn protect_sash_buttons(&mut self, location: crate::ActivityBarLocation, modern: bool) {
+        use crate::ActivityBarLocation::{Bottom, Top};
+        let activity = self.activity_bar_rect.filter(|_| matches!(location, Top | Bottom));
+        for slot in [&mut self.primary_sash, &mut self.auxiliary_sash, &mut self.panel_sash]
+            .into_iter().flatten()
+        {
+            // Classic buttons leave 4px clear, enough for a centered target but not a bottom sash.
+            slot.toolbar = match slot.axis {
+                SashAxis::Horizontal => activity.filter(|bar| {
+                    let adjacent = if slot.invert { bar.bottom() == slot.y } else { modern && bar.y == slot.y };
+                    adjacent && bar.x < slot.x + slot.length && bar.right() > slot.x
+                }),
+                SashAxis::Vertical if modern => {
+                    let adjacent = |r: &cpui::Rect| {
+                        r.x == slot.x && r.y < slot.y + slot.length && r.bottom() > slot.y
+                    };
+                    activity.filter(adjacent).or_else(|| self.panel_rect.filter(adjacent).map(|mut panel| {
+                        // The panel tab strip starts inside its left stroke.
+                        panel.x += crate::vsc_ui::STROKE_THICKNESS;
+                        panel.w -= crate::vsc_ui::STROKE_THICKNESS;
+                        panel
+                    }))
+                }
+                _ => None,
+            };
+        }
+    }
+}
+
 impl crate::layout::SashSlot {
     /// Pointer target, including the overhang on both sides of a compact seam.
     pub fn hit_rect(self) -> cpui::Rect {
         let thickness = sash_hit_width(self.id, self.gap);
-        let mut pad = (thickness - self.gap) * 0.5;
-        // Bottom-docked compact headers leave 2px above the actions. Grow into the editor.
-        if self.axis == SashAxis::Horizontal && self.invert && self.gap == 0. {
-            pad = thickness - crate::vsc_ui::SASH_SIZE * 0.5;
-        }
+        let pad = (thickness - self.gap) * 0.5;
         match self.axis {
-            SashAxis::Vertical => cpui::Rect::new((self.x - pad).max(0.), self.y, thickness, self.length),
-            SashAxis::Horizontal => cpui::Rect::new(self.x, (self.y - pad).max(0.), self.length, thickness),
+            SashAxis::Vertical => {
+                let mut hit = cpui::Rect::new((self.x - pad).max(0.), self.y, thickness, self.length);
+                if let Some(bar) = self.toolbar {
+                    if bar.x > self.x {
+                        hit.w = bar.x - hit.x;
+                    } else if bar.y <= hit.y {
+                        hit.h = (hit.bottom() - bar.bottom()).max(0.);
+                        hit.y = bar.bottom();
+                    } else {
+                        hit.h = bar.y - hit.y;
+                    }
+                }
+                hit
+            }
+            SashAxis::Horizontal => {
+                // Bottom tabs start one rule below the seam. Top activity buttons can be flush.
+                let above = if self.invert && self.gap == 0. {
+                    thickness - crate::vsc_ui::STROKE_THICKNESS
+                } else if self.toolbar.is_some() {
+                    thickness
+                } else {
+                    pad
+                };
+                let mut hit = cpui::Rect::new(self.x, (self.y - above).max(0.), self.length, thickness);
+                // With buttons on both sides, keep the full drag depth beside the activity row.
+                if self.invert && let Some(bar) = self.toolbar {
+                    if bar.x <= self.x {
+                        hit.w = hit.right() - bar.right();
+                        hit.x = bar.right();
+                    } else {
+                        hit.w = bar.x - hit.x;
+                    }
+                }
+                hit
+            }
         }
     }
 }
@@ -283,20 +342,20 @@ pub fn render_sash_slot(
     }.absolute().left(hit.x).top(hit.y).size(hit.w, hit.h).center();
 
     // Keep the painted rule on the seam even when the pointer target is asymmetric.
-    let hit_style = if slot.axis == SashAxis::Horizontal && is_zero_gap {
-        hit_style.pt((2. * (slot.y - hit.y) - hit.h).max(0.))
-    } else {
-        hit_style
-    };
     let (_, resp) = ui.container(hit_style).children_with_response(|ui| {
-        if show_full_line {
-            render_accent_bar(ui, slot.axis, style.accent_color);
-        } else if is_zero_gap {
-            let line = match slot.axis {
-                SashAxis::Vertical => Style::column().w(1).h_fill().bg(style.border_color),
-                SashAxis::Horizontal => Style::row().h(1).w_fill().bg(style.border_color),
+        if is_zero_gap {
+            let (size, color) = if show_full_line {
+                (crate::vsc_ui::SASH_SIZE, style.accent_color)
+            } else {
+                (1., style.border_color)
             };
-            ui.container(line).children(|_| {});
+            let line = match slot.axis {
+                SashAxis::Vertical => Style::column().left(slot.x - hit.x - size * 0.5).top(0).size(size, slot.length),
+                SashAxis::Horizontal => Style::row().left(slot.x - hit.x).top(slot.y - hit.y - size * 0.5).size(slot.length, size),
+            };
+            ui.container(line.absolute().bg(color)).children(|_| {});
+        } else if show_full_line {
+            render_accent_bar(ui, slot.axis, style.accent_color);
         } else if show_resting_dots {
             render_three_dots(ui, slot.axis, style.grip_color);
         }
