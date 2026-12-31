@@ -61,7 +61,7 @@ fn m12_defaults_to_dark_2026_and_modern_default_shell() {
     assert_eq!(m.mode, ShellMode::ModernDefault);
     assert_eq!(m.corner_radius, 8.0);
     assert_eq!(m.spacing, 4.0);
-    assert_eq!(m.tab_style, EditorTabStyle::Connected);
+    assert_eq!(m.tab_style, EditorTabStyle::Pill);
     assert!(!m.tab_action_reserve_space);
     assert!(!m.uppercase_view_headers);
     assert!(!m.activity_bar_compact);
@@ -232,7 +232,7 @@ fn m12_pill_tabs_reserve_space_and_compact_activity_bar() {
     let mut h_pill = Harness::with(setup_pill, app_pill);
     assert!(!h_pill.frame().repaint);
     let snap_pill = h_pill.snapshot().pixels.clone();
-    assert_ne!(snap_conn, snap_pill, "pill tabs must visually differ from connected tabs");
+    assert!(snap_conn == snap_pill, "legacy connected must render the same pills");
 
     // Compact Activity Bar narrows width from 48 -> 36 and paints rounded active chip.
     let (setup_cmp, kinds_cmp) = make_setup();

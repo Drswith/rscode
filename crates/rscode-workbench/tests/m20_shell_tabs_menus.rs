@@ -1,5 +1,5 @@
 //! Headless verification suite for `DRS-342` (`M20 [V3.1]` Wave 2):
-//! 1. Modern UI Connected Tabs (external rail, bottomless active tab, concave shoulders, Classic `activeBorderTop`).
+//! 1. Modern UI Pill Tabs (external rail, continuous baseline, Classic `activeBorderTop`).
 //! 2. Modern Activity Bar `1px` rounded vertical card border pixels.
 //! 3. Title Bar button `MouseDown` pressed fill (`toolbar.activeBackground`).
 //! 4. Right-click Title Bar blank & layout controls opening `TitleBarContext` and toggling `Command Center` / `Menu Bar`.
@@ -119,7 +119,7 @@ fn tab_titles_with_spaces_stay_on_one_line_in_preview_and_regular_tabs() {
 }
 
 #[test]
-fn modern_connected_tabs_bottomless_shoulders_and_classic_top_border() {
+fn modern_pill_tabs_continuous_border_and_classic_top_border() {
     let ws = prepare_workspace(&[
         ("src/app.ts", "export const x = 1;\n"),
         ("README.md", "# Hello\n"),
@@ -139,7 +139,7 @@ fn modern_connected_tabs_bottomless_shoulders_and_classic_top_border() {
         above_card
     );
 
-    // Find active tab label center & bottom edge inside editor card (31px tab bar).
+    // Find active tab label center & bottom edge inside editor card (33px tab bar).
     let active_lbl = find_label_in_rect(&h, er, "app.ts").expect("active tab app.ts");
     let (ax, _) = active_lbl.center();
     let rail_x = er.x + er.w - 80.0;
@@ -149,9 +149,9 @@ fn modern_connected_tabs_bottomless_shoulders_and_classic_top_border() {
         .unwrap_or(er.y + 30.0);
     let under_active = sample_rgb(snap, ax, tab_bottom_y);
     assert!(
-        channel_diff(under_active, dark_colors.editor_bg) <= 2,
-        "active connected tab must have 0px bottom border (editor_bg {:?}), got {:?} at ({ax}, {tab_bottom_y})",
-        dark_colors.editor_bg,
+        channel_diff(under_active, dark_colors.card_border) <= 2,
+        "active pill must have 1px bottom border (card_border {:?}), got {:?} at ({ax}, {tab_bottom_y})",
+        dark_colors.card_border,
         under_active
     );
 
@@ -172,45 +172,9 @@ fn modern_connected_tabs_bottomless_shoulders_and_classic_top_border() {
         er.y
     );
 
-    // Locate the real vertical 1px `card_border` divider separating the active tab from the
-    // inactive rail across a 15px vertical span (immune to anti-aliased glyph pixels near `×`),
-    // then assert the concave shoulder arc bridges straight vertical -> straight horizontal border.
-    let inactive_lbl = find_label_in_rect(&h, er, "README.md").expect("inactive tab README.md");
-    let search_start = (ax + 10.0).round() as usize;
-    let search_end = (inactive_lbl.rect().x).round() as usize;
-    let div_x = (search_start..search_end).find(|&sx| {
-        (8..=22).all(|dy| {
-            let y = er.y + dy as f32;
-            channel_diff(sample_rgb(snap, sx as f32, y), dark_colors.card_border) <= 3
-                && channel_diff(
-                    sample_rgb(snap, sx as f32 + 1.0, y),
-                    dark_colors.connected_tabs_bg,
-                ) <= 3
-        })
-    });
-    let dx = div_x.expect("15px solid vertical card_border divider between active tab and rail") as f32;
-    assert!(
-        channel_diff(sample_rgb(snap, dx, tab_bottom_y - 6.0), dark_colors.card_border) <= 3,
-        "vertical border should reach top of concave shoulder at ({dx}, {})",
-        tab_bottom_y - 6.0
-    );
-    let shoulder_hits = (0..6)
-        .flat_map(|ox| (0..6).map(move |oy| (dx + ox as f32, tab_bottom_y - 5.0 + oy as f32)))
-        .filter(|&(sx, sy)| {
-            let p = sample_rgb(snap, sx, sy);
-            channel_diff(p, dark_colors.editor_bg) > 1
-                && channel_diff(p, dark_colors.connected_tabs_bg) > 1
-        })
-        .count();
-    assert!(
-        shoulder_hits >= 5,
-        "expected crisp concave shoulder arc pixels near ({dx}, {tab_bottom_y}), got {shoulder_hits}"
-    );
-    assert!(
-        channel_diff(sample_rgb(snap, dx + 6.0, tab_bottom_y), dark_colors.card_border) <= 3,
-        "horizontal bottom border should resume after concave shoulder at ({}, {tab_bottom_y})",
-        dx + 6.0
-    );
+    for x in ax as i32..rail_x as i32 {
+        assert!(channel_diff(sample_rgb(snap, x as f32, tab_bottom_y), dark_colors.card_border) <= 3);
+    }
 
     // Light 2026 sanity check.
     let light_colors = ThemePackage::light_2026().colors;
@@ -234,9 +198,9 @@ fn modern_connected_tabs_bottomless_shoulders_and_classic_top_border() {
     assert!(
         channel_diff(
             sample_rgb(lsnap, l_active.center().0, l_bottom_y),
-            light_colors.editor_bg
+            light_colors.card_border
         ) <= 2,
-        "light 2026 active tab must be bottomless"
+        "light 2026 active tab must retain the bottom border"
     );
 
     // Classic mode preserves 1px activeBorderTop indicator matching live Electron `02_01`.

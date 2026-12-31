@@ -50,9 +50,9 @@ pub enum ShellMode {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EditorTabStyle {
     /// Active tab merges seamlessly into `editor.background`; inactive tabs sit in connected trough.
-    #[default]
     Connected,
     /// Active tab rendered as a rounded capsule pill.
+    #[default]
     Pill,
 }
 
@@ -108,7 +108,7 @@ impl ShellMetrics {
             mode: ShellMode::ModernDefault,
             corner_radius: DEFAULT_CARD_RADIUS,
             spacing: DEFAULT_CARD_SPACING,
-            tab_style: EditorTabStyle::Connected,
+            tab_style: EditorTabStyle::Pill,
             fit_tabs: true,
             shrink_pinned_tabs: false,
             tab_action_reserve_space: false,
@@ -124,7 +124,7 @@ impl ShellMetrics {
             mode: ShellMode::ModernCompact,
             corner_radius: 0.0,
             spacing: 0.0,
-            tab_style: EditorTabStyle::Connected,
+            tab_style: EditorTabStyle::Pill,
             fit_tabs: true,
             shrink_pinned_tabs: false,
             tab_action_reserve_space: false,
@@ -173,20 +173,12 @@ impl ShellMetrics {
                 .clamp(0.0, 16.0);
             (ShellMode::ModernDefault, radius, gap)
         };
-        let tab_style = if resolved
-            .workbench_modern_ui_tab_style()
-            .trim()
-            .eq_ignore_ascii_case("pill")
-        {
-            EditorTabStyle::Pill
-        } else {
-            EditorTabStyle::Connected
-        };
         Self {
             mode,
             corner_radius,
             spacing,
-            tab_style,
+            // Legacy "connected" settings use the same capsule as "pill".
+            tab_style: EditorTabStyle::Pill,
             fit_tabs,
             shrink_pinned_tabs,
             tab_action_reserve_space: resolved.workbench_tab_action_reserve_space(),
@@ -259,22 +251,39 @@ impl ShellMetrics {
         if self.is_modern() { 28.0 } else { 22.0 }
     }
 
-    /// Returns the effective Editor Tab Bar height (`32px` Modern, `35px` Classic).
+    /// Returns the effective Editor Tab Bar height (`32px` Modern, `24px` compact, `35px` Classic).
     #[must_use]
     pub const fn editor_tab_bar_height(&self) -> f32 {
-        if self.is_modern() { 32.0 } else { 35.0 }
+        match self.mode {
+            ShellMode::ModernDefault => 32.0,
+            ShellMode::ModernCompact => 24.0,
+            ShellMode::Classic => 35.0,
+        }
     }
 
-    /// Returns the effective Editor Tab height (`31px` Modern, `35px` Classic).
+    /// Returns the effective Editor Tab height (`25px` Modern, `20px` compact, `35px` Classic).
     #[must_use]
     pub const fn editor_tab_height(&self) -> f32 {
-        if self.is_modern() { 31.0 } else { 35.0 }
+        match self.mode {
+            ShellMode::ModernDefault => 25.0,
+            ShellMode::ModernCompact => 20.0,
+            ShellMode::Classic => 35.0,
+        }
     }
 
-    /// Returns the effective Panel Header / Tab height (`32px` Modern, `35px` Classic).
+    // Horizontal view drag targets keep their pitch independently of panel density.
+    pub(crate) const fn activity_bar_row_height(&self) -> f32 {
+        if self.is_modern() { crate::layout::ACTIVITY_BAR_ROW_HEIGHT } else { 35.0 }
+    }
+
+    /// Returns the effective Panel Header / Tab height (`32px` Modern, `26px` compact, `35px` Classic).
     #[must_use]
     pub const fn panel_header_height(&self) -> f32 {
-        if self.is_modern() { 32.0 } else { 35.0 }
+        match self.mode {
+            ShellMode::ModernDefault => 32.0,
+            ShellMode::ModernCompact => 26.0,
+            ShellMode::Classic => 35.0,
+        }
     }
 
     /// Selects between uppercase (`Classic` or explicit opt-in) and sentence-case view headers.
@@ -360,7 +369,7 @@ mod tests {
         assert_eq!(m_def.mode, ShellMode::ModernDefault);
         assert_eq!(m_def.corner_radius, 8.0);
         assert_eq!(m_def.spacing, 4.0);
-        assert_eq!(m_def.tab_style, EditorTabStyle::Connected);
+        assert_eq!(m_def.tab_style, EditorTabStyle::Pill);
         assert!(!m_def.uppercase_view_headers);
         assert!(!m_def.tab_action_reserve_space);
         assert!(!m_def.activity_bar_compact);
@@ -368,7 +377,7 @@ mod tests {
         assert_eq!(m_def.status_bar_height(), 28.0);
         assert_eq!(m_def.status_bar_item_height(), 24.0);
         assert_eq!(m_def.pane_header_height(), 28.0);
-        assert_eq!(m_def.editor_tab_height(), 31.0);
+        assert_eq!(m_def.editor_tab_height(), 25.0);
         assert_eq!(m_def.header_label("EXPLORER", "Explorer"), "Explorer");
 
         let custom = ResolvedSettings::from_jsonc_layers(

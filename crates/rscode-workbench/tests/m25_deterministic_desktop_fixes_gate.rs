@@ -448,7 +448,7 @@ fn m25_panel_tab_bar_uses_unified_measure_and_draw_font() {
     let body = &rest[..rest.find("\npub(super) fn ").unwrap_or(rest.len())];
     assert!(!body.contains("Font::ui("), "panel_label must not mix Font::ui with system_font()");
     // Split `panel_label()` into Modern and Classic branches and verify font unity on EACH branch.
-    let mod_start = body.find("} else if modern_active.is_some() {").expect("Modern branch in panel_label");
+    let mod_start = body.find("} else if modern {").expect("Modern branch in panel_label");
     let mod_rest = &body[mod_start..];
     let cls_rel = mod_rest.find("} else {").expect("Classic branch in panel_label");
     let modern_branch = &mod_rest[..cls_rel];

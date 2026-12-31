@@ -87,7 +87,7 @@ fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32,
             id.localized_title(&app.nls_catalog)
         };
         let width = if modern {
-            super::text_width(ui, label)
+            super::text_width(ui, label).round()
         } else {
             let font = crate::vsc_ui::system_font::classic_panel_label_font();
             if label.is_empty() {

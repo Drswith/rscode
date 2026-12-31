@@ -219,10 +219,9 @@ fn t2_terminal_osc_title_preserves_process_title_in_panel_header() {
     h.app.kill_active_terminal();
 }
 
-/// ADR-0013 §2.6 (#6): Hovering an inactive Modern panel tab hides BOTH adjacent `|` dividers
-/// with symmetric horizontal slot margins around the hover pill.
+/// ADR-0014 keeps the hover margins and removes dividers in every state.
 #[test]
-fn t2_panel_tab_hover_hides_both_adjacent_dividers_with_symmetric_margins() {
+fn panel_tab_pills_have_symmetric_margins_without_dividers() {
     let mut h = make_app("Dark 2026", true);
     h.app.panel_visible = true;
     h.app.panel_tab = PanelTab::Terminal;
@@ -268,26 +267,21 @@ fn t2_panel_tab_hover_hides_both_adjacent_dividers_with_symmetric_margins() {
         })
     };
 
-    // Idle state MUST render the 1x16 vertical dividers between adjacent inactive tabs.
     let idle = capture(&h);
-    let left_div_x = find_divider_col(&idle, prob_out_x0, prob_out_x1)
-        .expect("idle panel tab bar must draw | divider between Problems and Output");
-    let right_div_x = find_divider_col(&idle, out_dbg_x0, out_dbg_x1)
-        .expect("idle panel tab bar must draw | divider between Output and Debug Console");
-
-    // Hover `Output`: BOTH left (Problems|Output) and right (Output|Debug Console) dividers vanish.
+    assert_eq!(find_divider_col(&idle, prob_out_x0, prob_out_x1), None);
+    assert_eq!(find_divider_col(&idle, out_dbg_x0, out_dbg_x1), None);
     h.move_to(output_el.center());
     h.frame();
     let hov_out = capture(&h);
     assert_eq!(
-        find_divider_col(&hov_out, left_div_x - 2, left_div_x + 2),
+        find_divider_col(&hov_out, prob_out_x0, prob_out_x1),
         None,
-        "hovering Output must hide left | divider at x={left_div_x}"
+        "hovering Output must hide left | divider"
     );
     assert_eq!(
-        find_divider_col(&hov_out, right_div_x - 2, right_div_x + 2),
+        find_divider_col(&hov_out, out_dbg_x0, out_dbg_x1),
         None,
-        "hovering Output must hide right | divider at x={right_div_x}"
+        "hovering Output must hide right | divider"
     );
 
     // Hover `Debug Console` (adjacent to active `Terminal`): no left `|` divider, no right `|` divider,
@@ -296,9 +290,9 @@ fn t2_panel_tab_hover_hides_both_adjacent_dividers_with_symmetric_margins() {
     h.frame();
     let hov_dbg = capture(&h);
     assert_eq!(
-        find_divider_col(&hov_dbg, right_div_x - 2, right_div_x + 2),
+        find_divider_col(&hov_dbg, out_dbg_x0, out_dbg_x1),
         None,
-        "hovering Debug Console must hide left | divider at x={right_div_x}"
+        "hovering Debug Console must hide left | divider"
     );
     assert_eq!(
         find_divider_col(&hov_dbg, dbg_term_x0, dbg_term_x1),
@@ -308,27 +302,7 @@ fn t2_panel_tab_hover_hides_both_adjacent_dividers_with_symmetric_margins() {
 
     // Measure horizontal pill edges above glyph ink by diffing against idle frame.
     let py = (panel.y + 7.0).round() as usize;
-    let seam = dbg_term_x1 - 16;
-    // The 7px concave arc starts at different rows in each column. Compare the
-    // actual idle shoulder to the last solid pill pixel above it, including AA.
-    let top = panel.y.round() as i32;
-    let mut overlap_columns = 0;
-    for x in seam - 7..seam {
-        let color = |snap: &Snap, y: i32| px_rgb(snap, x as f32, y as f32);
-        let shoulder_top = (top + 26..=top + 32)
-            .find(|&y| color(&idle, y) != rail_rgb)
-            .expect("visible shoulder or bottom stroke");
-        let is_pill = |y| rgb_dist(color(&hov_dbg, y), hover_rgb) <= 1;
-        if let Some(pill_bottom) = (top + 16..=top + 32).rev().find(|&y| is_pill(y)) {
-            assert!(pill_bottom < shoulder_top, "pill touches shoulder at {x}");
-            overlap_columns += 1;
-        }
-        for y in shoulder_top..=top + 32 {
-            assert!(!is_pill(y));
-            assert_eq!(color(&hov_dbg, y), color(&idle, y), "shoulder changed at {x},{y}");
-        }
-    }
-    assert!(overlap_columns >= 4);
+    assert!(rgb_dist(px_rgb(&hov_dbg, debug_el.center().0, py as f32), hover_rgb) <= 1);
     let mut pill_xs = Vec::new();
     for x in out_dbg_x0..dbg_term_x1 {
         if rgb_dist(

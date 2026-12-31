@@ -61,7 +61,7 @@ fn move_to(h: &mut Harness<WorkbenchApp>, point: (f32, f32)) {
 fn combo_primary_and_chevron_own_adjacent_hits_and_different_actions() {
     let mut h = panel();
     let (x, y) = icon(&h, "add");
-    let seam = x.round() + 8.;
+    let seam = x.round() + 11.;
     move_to(&mut h, (seam - 1., y));
     let new = active_tooltip_id().expect("primary hover");
     move_to(&mut h, (seam, y));

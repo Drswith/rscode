@@ -110,22 +110,7 @@ pub(crate) fn render_terminal_toolbar(
         ]).with_titles(["New Terminal", "Split Terminal", "Kill Terminal"]).with_overflow();
         if toolbar.visible(0) {
             let (primary, chevron) = ui.row().items_center().children(|ui| {
-                // dropdown.css:38–44. The negative margin moves the shared hit edge
-                // left without shrinking the primary's symmetric paint surface.
-                let overlap = 3;
-                let segment = |width| Style::row().size(width, 22).rounded(4).center();
-                let active = crate::vsc_ui::VscPalette::current().toolbar_active_bg;
-                let new_r = ui.container(segment(22))
-                    .hover(|s| s.bg(hover_bg))
-                    .active(|s| s.bg(active))
-                    .children(|ui| {
-                        render_codicon(ui, icons, font_kinds, "add", "+", 16., muted);
-                        ui.container(Style::row().absolute().left(0).right(overlap).top(0).bottom(0))
-                            .children_with_response(|_| {}).1
-                    });
-                if new_r.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
+                let new_r = icon(ui, "add", "+");
                 new_terminal_hover(ui, &new_r, keymap, when_ctx);
                 if new_r.clicked() || action::keyboard_activated(new_r.id()) {
                     picked = if ui.input().shortcuts.iter().any(|s| s.mods.alt) {
@@ -135,19 +120,9 @@ pub(crate) fn render_terminal_toolbar(
                     };
                 }
 
-                let prof_r = ui
-                    .container(segment(16 - overlap).pr(overlap))
-                    .hover(|s| s.bg(hover_bg))
-                    .active(|s| s.bg(active))
-                    .children(|ui| {
-                        render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 12., crate::vsc_ui::codicon_ink(muted));
-                        ui.container(Style::row().absolute().left(-overlap).right(0).top(0).bottom(0))
-                            .children_with_response(|_| {})
-                            .1
-                    });
-                if prof_r.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
+                let prof_r = VscIconButton::show(ui, hover_bg, |ui, _| {
+                    render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 12., crate::vsc_ui::codicon_ink(muted));
+                });
                 action::bind(ui, &prof_r, "", "Launch Profile...");
                 let launch = super::profiles::dropdown(ui, &prof_r, profiles, keymap, when_ctx);
                 if launch != TerminalPanelAction::None {
